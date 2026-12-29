@@ -1,0 +1,439 @@
+<template>
+  <div class="wash-page">
+    <van-nav-bar
+      title="会员洗码池"
+      left-arrow
+      right-text="刷新"
+      fixed
+      placeholder
+      @click-left="router.back()"
+      @click-right="fetchWashInfo"
+    />
+
+    <div class="page-body">
+      <div v-if="loading && !washInfo" class="loading-box">
+        <van-loading size="24px" color="#d4af37">加载洗码池数据...</van-loading>
+      </div>
+
+      <template v-else>
+        <section class="wash-hero gold-card">
+          <div class="hero-header">
+            <span class="hero-label">预计可领洗码返水</span>
+            <van-tag type="warning" plain round>
+              VIP {{ washInfo?.vipLevel ?? 0 }} · 洗码率 {{ formatRate(washInfo?.washRate) }}
+            </van-tag>
+          </div>
+
+          <div class="hero-amount mono-num gold-text">
+            ¥ {{ formatMoney(washInfo?.estimatedWashAmount) }}
+          </div>
+
+          <div class="hero-metrics">
+            <div class="metric-item">
+              <div class="metric-label">待洗码有效投注</div>
+              <div class="metric-value mono-num">
+                ¥ {{ formatMoney(washInfo?.pendingBetAmount) }}
+              </div>
+            </div>
+            <div class="metric-divider" />
+            <div class="metric-item">
+              <div class="metric-label">最低领取门槛</div>
+              <div class="metric-value mono-num">
+                ¥ {{ formatMoney(minClaimThreshold) }}
+              </div>
+            </div>
+          </div>
+
+          <div class="claim-btn-wrap">
+            <van-button
+              round
+              block
+              type="primary"
+              :loading="claiming"
+              :disabled="claiming || loading"
+              loading-text="正在洗码入账..."
+              @click="handleClaimWash"
+            >
+              一键洗码
+            </van-button>
+          </div>
+
+          <div class="threshold-tip" :class="{ 'is-ready': isReachThreshold }">
+            <template v-if="isReachThreshold">
+              已达到最低洗码门槛（{{ formatMoney(minClaimThreshold) }}），点击上方按钮即可实时领取入账
+            </template>
+            <template v-else>
+              当前预计返水未达最低门槛 {{ formatMoney(minClaimThreshold) }}，继续投注即可自动累计
+            </template>
+          </div>
+        </section>
+
+        <section class="rules-card gold-card">
+          <div class="rules-title">洗码返水规则说明</div>
+          <ul class="rules-list">
+            <li>自研彩票与三方游戏有效投注结算后，系统自动按当前 VIP 洗码率累计至会员洗码池。</li>
+            <li>VIP 0 ~ VIP 10 对应洗码比例范围为 <span class="mono-num">0.10% ~ 1.00%</span>，等级越高返水越多。</li>
+            <li>洗码池最低领取门槛为 <span class="mono-num">¥ 1.00</span>，手动点击「一键洗码」后清零洗码池。</li>
+            <li>洗码返水实时入账主钱包，并同步增加 <span class="mono-num">1x</span> 有效打码量。</li>
+          </ul>
+        </section>
+
+        <!-- 洗码记录 -->
+        <section class="records-card gold-card">
+          <div class="section-head">
+            <span class="section-title">{{ t('wash.recordsTitle') }}</span>
+            <span class="section-sub">{{ t('wash.recordsSub') }}</span>
+          </div>
+
+          <div v-if="loadingRecords && washRecords.length === 0" class="records-loading">
+            <van-loading size="20px" color="#d4af37">{{ t('wash.recordsLoading') }}</van-loading>
+          </div>
+
+          <van-empty
+            v-else-if="washRecords.length === 0"
+            :description="t('wash.recordsEmpty')"
+            image-size="56"
+          />
+
+          <div v-else class="record-list">
+            <div
+              v-for="(rec, idx) in washRecords"
+              :key="String(rec.id ?? rec.orderNo ?? idx)"
+              class="record-item"
+            >
+              <div class="record-item__top">
+                <div class="record-title">
+                  <van-tag type="warning" plain round>VIP{{ rec.vipLevel ?? 0 }}</van-tag>
+                  <span class="mono-num">{{ rec.orderNo || `#${rec.id}` }}</span>
+                </div>
+                <span class="record-amount mono-num gold-text">
+                  +¥ {{ formatMoney(rec.washAmount ?? rec.amount ?? 0) }}
+                </span>
+              </div>
+              <div class="record-item__metrics mono-num">
+                <span>{{ t('wash.betAmountLabel') }}: ¥ {{ formatMoney(rec.betAmount) }}</span>
+                <span>{{ t('wash.rateLabel') }}: {{ formatRate(rec.washRate) }}</span>
+              </div>
+              <div class="record-item__time">
+                {{ formatDateTime(rec.createTime || rec.createdAt) }}
+              </div>
+            </div>
+
+            <div v-if="hasMoreRecords" class="load-more-wrap">
+              <van-button
+                size="small"
+                plain
+                type="primary"
+                round
+                :loading="loadingRecords"
+                @click="loadMoreRecords"
+              >
+                {{ t('common.loadMore') }}
+              </van-button>
+            </div>
+          </div>
+        </section>
+      </template>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue';
+import { useRouter } from 'vue-router';
+import { showSuccessToast, showToast } from 'vant';
+import { growthApi } from '@/api/growth';
+import type { WashInfo, WashRecordItem } from '@/api/types';
+import { useI18n } from '@/shared/i18n';
+import { compareMoney, formatMoney, toDecimal } from '@/shared/utils/decimal';
+import { formatDateTime } from '@/shared/utils/format';
+import { useAuthStore } from '@/stores/auth';
+import { ApiError } from '@/utils/http';
+
+const router = useRouter();
+const authStore = useAuthStore();
+const { t } = useI18n();
+
+const washInfo = ref<WashInfo | null>(null);
+const loading = ref(false);
+const claiming = ref(false);
+
+const washRecords = ref<WashRecordItem[]>([]);
+const recordPage = ref(1);
+const recordPageSize = 10;
+const recordTotal = ref(0);
+const loadingRecords = ref(false);
+const hasMoreRecords = computed(() => washRecords.value.length < recordTotal.value);
+
+const minClaimThreshold = computed(() => washInfo.value?.minClaimAmount || '1.00');
+
+const isReachThreshold = computed(() => {
+  if (!washInfo.value) return false;
+  if (typeof washInfo.value.canClaim === 'boolean') {
+    return washInfo.value.canClaim;
+  }
+  return compareMoney(washInfo.value.estimatedWashAmount, minClaimThreshold.value) >= 0;
+});
+
+function formatRate(rate?: string | number): string {
+  if (rate === undefined || rate === null || rate === '') return '0.00%';
+  const raw = String(rate).trim();
+  if (raw.endsWith('%')) return raw;
+  const dec = toDecimal(raw);
+  if (dec.gt(0) && dec.lt(0.05)) {
+    return `${dec.mul(100).toFixed(2)}%`;
+  }
+  return `${dec.toFixed(2)}%`;
+}
+
+async function fetchWashInfo(): Promise<void> {
+  if (loading.value) return;
+  loading.value = true;
+  const epochSnapshot = authStore.sessionEpoch;
+  try {
+    const data = await growthApi.getWashInfo();
+    if (epochSnapshot !== authStore.sessionEpoch) return;
+    washInfo.value = data;
+  } catch (error) {
+    showToast(error instanceof ApiError ? error.message : '加载洗码池信息失败');
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function handleClaimWash(): Promise<void> {
+  if (claiming.value) return;
+  if (!isReachThreshold.value) {
+    showToast(`未达到最低洗码门槛 ¥ ${formatMoney(minClaimThreshold.value)}`);
+    return;
+  }
+
+  claiming.value = true;
+  try {
+    const res = await growthApi.claimWash();
+    showSuccessToast(`洗码成功，已入账 ¥ ${formatMoney(res.amount)}`);
+    await Promise.all([fetchWashInfo(), fetchWashRecords(1, false)]);
+  } catch (error) {
+    showToast(error instanceof ApiError ? error.message : '洗码领取失败');
+  } finally {
+    claiming.value = false;
+  }
+}
+
+async function fetchWashRecords(targetPage: number, append: boolean): Promise<void> {
+  if (loadingRecords.value) return;
+  loadingRecords.value = true;
+  const epochSnapshot = authStore.sessionEpoch;
+  try {
+    const res = await growthApi.getWashRecords({ page: targetPage, size: recordPageSize });
+    if (epochSnapshot !== authStore.sessionEpoch) return;
+    if (Array.isArray(res)) {
+      washRecords.value = res;
+      recordTotal.value = res.length;
+      recordPage.value = 1;
+    } else {
+      const list = res.records ?? res.list ?? res.items ?? [];
+      washRecords.value = append ? [...washRecords.value, ...list] : list;
+      recordTotal.value = typeof res.total === 'number' ? res.total : list.length;
+      recordPage.value = res.page ?? res.pageNo ?? targetPage;
+    }
+  } catch {
+    // 洗码记录加载失败时保持页面主体可用
+  } finally {
+    loadingRecords.value = false;
+  }
+}
+
+async function loadMoreRecords(): Promise<void> {
+  if (!hasMoreRecords.value || loadingRecords.value) return;
+  await fetchWashRecords(recordPage.value + 1, true);
+}
+
+onMounted(() => {
+  void fetchWashInfo();
+  void fetchWashRecords(1, false);
+});
+</script>
+
+<style scoped>
+.page-body {
+  padding: 14px 16px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.loading-box {
+  display: flex;
+  justify-content: center;
+  padding: 48px 0;
+}
+
+.wash-hero {
+  background: var(--gold-card-gradient);
+}
+
+.hero-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hero-label {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.hero-amount {
+  margin: 12px 0 16px;
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+
+.hero-metrics {
+  display: flex;
+  align-items: center;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(13, 15, 20, 0.55);
+  border: 1px solid var(--border-subtle);
+}
+
+.metric-item {
+  flex: 1;
+}
+
+.metric-divider {
+  width: 1px;
+  height: 30px;
+  background: var(--border-subtle);
+  margin: 0 12px;
+}
+
+.metric-label {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.metric-value {
+  margin-top: 4px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.claim-btn-wrap {
+  margin-top: 16px;
+}
+
+.threshold-tip {
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: center;
+  line-height: 1.5;
+}
+
+.threshold-tip.is-ready {
+  color: var(--status-success);
+}
+
+.rules-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--gold-light);
+  margin-bottom: 10px;
+}
+
+.rules-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.section-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--gold-light);
+}
+
+.section-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.records-loading {
+  display: flex;
+  justify-content: center;
+  padding: 24px 0;
+}
+
+.record-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.record-item {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.record-item__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.record-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.record-amount {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.record-item__metrics {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.record-item__time {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.load-more-wrap {
+  display: flex;
+  justify-content: center;
+  padding-top: 6px;
+}
+</style>

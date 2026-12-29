@@ -1,0 +1,251 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ==========================================================================
+   皇冠黑金（Black-Gold）语义化主题与自适应桌面居中布局
+   彻底杜绝老系统 font-size: 0 / rem 缩放崩溃问题，采用标准 px + clamp 自适应
+   ========================================================================== */
+
+:root,
+.van-theme-dark {
+  /* 语义化背景层级 */
+  --bg-canvas: #07080b;
+  --bg-shell: #0d0f14;
+  --bg-card: #151821;
+  --bg-elevated: #1c202c;
+  --bg-glass: rgba(21, 24, 33, 0.88);
+
+  /* 语义化文字 */
+  --text-primary: #f6efe0;
+  --text-secondary: #a89f8c;
+  --text-muted: #6e6759;
+
+  /* 黑金品牌色 */
+  --gold-primary: #d4af37;
+  --gold-light: #f4dc8f;
+  --gold-dark: #9c7a1c;
+  --gold-gradient: linear-gradient(135deg, #f4dc8f 0%, #d4af37 52%, #a67c1e 100%);
+  --gold-card-gradient: linear-gradient(145deg, #241f14 0%, #17151a 55%, #111319 100%);
+  --border-gold: rgba(212, 175, 55, 0.24);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+
+  /* 状态色 */
+  --status-success: #2ebd85;
+  --status-danger: #e55353;
+  --status-warning: #eab308;
+  --status-info: #60a5fa;
+
+  /* 容器尺寸与安全区 */
+  --shell-max-width: 430px;
+  --tabbar-height: 58px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  /* Vant 4 暗黑黑金变量覆盖 */
+  --van-primary-color: #d4af37;
+  --van-success-color: #2ebd85;
+  --van-danger-color: #e55353;
+  --van-warning-color: #eab308;
+  --van-text-color: #f6efe0;
+  --van-text-color-2: #a89f8c;
+  --van-text-color-3: #6e6759;
+  --van-background: #0d0f14;
+  --van-background-2: #151821;
+  --van-background-3: #1c202c;
+  --van-border-color: rgba(212, 175, 55, 0.16);
+  --van-cell-background: #151821;
+  --van-cell-text-color: #f6efe0;
+  --van-cell-value-color: #a89f8c;
+  --van-cell-border-color: rgba(255, 255, 255, 0.06);
+  --van-cell-group-background: #151821;
+  --van-nav-bar-background: rgba(13, 15, 20, 0.94);
+  --van-nav-bar-title-text-color: #f4dc8f;
+  --van-nav-bar-icon-color: #d4af37;
+  --van-nav-bar-text-color: #d4af37;
+  --van-tabbar-background: rgba(13, 15, 20, 0.96);
+  --van-tabbar-item-active-color: #d4af37;
+  --van-tabbar-item-text-color: #847c6c;
+  --van-tabs-nav-background: #151821;
+  --van-tab-text-color: #a89f8c;
+  --van-tab-active-text-color: #f4dc8f;
+  --van-tabs-bottom-bar-color: #d4af37;
+  --van-field-label-color: #a89f8c;
+  --van-field-input-text-color: #f6efe0;
+  --van-field-placeholder-text-color: #6e6759;
+  --van-button-primary-background: linear-gradient(135deg, #f4dc8f 0%, #d4af37 55%, #a67c1e 100%);
+  --van-button-primary-border-color: #d4af37;
+  --van-button-primary-color: #120f08;
+  --van-dialog-background: #151821;
+  --van-dialog-header-text-color: #f4dc8f;
+  --van-dialog-message-text-color: #d7cfbe;
+  --van-popup-background: #151821;
+  --van-toast-background: rgba(22, 25, 34, 0.95);
+  --van-toast-text-color: #f6efe0;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  font-size: 14px;
+  line-height: 1.5;
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+  color: var(--text-primary);
+  background-color: var(--bg-canvas);
+  background-image:
+    radial-gradient(circle at 50% 0%, rgba(212, 175, 55, 0.1) 0%, transparent 48%),
+    radial-gradient(circle at 80% 90%, rgba(156, 122, 28, 0.06) 0%, transparent 40%);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+#app {
+  min-height: 100dvh;
+  display: flex;
+  justify-content: center;
+}
+
+/* 移动端占满 100%，PC 端居中 430px 黑金手机壳 */
+.h5-shell {
+  position: relative;
+  width: 100%;
+  max-width: var(--shell-max-width);
+  min-height: 100dvh;
+  padding-top: var(--safe-top);
+  background-color: var(--bg-shell);
+  display: flex;
+  flex-direction: column;
+  overflow-x: clip;
+}
+
+@media (min-width: 431px) {
+  .h5-shell {
+    border-left: 1px solid var(--border-gold);
+    border-right: 1px solid var(--border-gold);
+    box-shadow:
+      0 0 56px rgba(0, 0, 0, 0.85),
+      0 0 28px rgba(212, 175, 55, 0.1);
+  }
+}
+
+/* 固定顶部导航栏与底部 Tabbar 强制居中不超过 430px */
+.h5-shell .van-nav-bar--fixed,
+.h5-shell .van-tabbar--fixed {
+  position: fixed;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: var(--shell-max-width);
+  z-index: 99;
+}
+
+.h5-shell .van-tabbar--fixed {
+  bottom: 0;
+}
+
+.gold-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-gold);
+  border-radius: 14px;
+  padding: 16px;
+}
+
+.gold-text {
+  background: var(--gold-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.mono-num {
+  font-variant-numeric: tabular-nums;
+  font-family: 'SF Mono', 'Roboto Mono', Consolas, monospace;
+}
+
+/* 消除 Vant 暗黑主题下部分边框刺眼问题 */
+.van-hairline--top-bottom::after,
+.van-hairline-unset--top-bottom::after {
+  border-color: var(--border-subtle);
+}
+
+/* App 级按钮按压微反馈 */
+.tap-press {
+  touch-action: manipulation;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.14s ease;
+}
+
+.tap-press:active {
+  transform: scale(0.97);
+  opacity: 0.88;
+}
+
+/* 路由切换动效：page-fade 与 slide-fade */
+.page-fade-enter-active,
+.page-fade-leave-active {
+  transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.page-fade-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.page-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+.slide-fade-enter-active,
+.slide-fade-leave-active {
+  transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.slide-fade-enter-from {
+  opacity: 0;
+  transform: translateX(16px);
+}
+
+.slide-fade-leave-to {
+  opacity: 0;
+  transform: translateX(-12px);
+}
+
+/* Vant PullRefresh 暗黑黑金提示文字 */
+.van-pull-refresh__head {
+  color: var(--text-secondary);
+  font-size: 12px;
+}

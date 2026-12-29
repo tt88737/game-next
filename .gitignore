@@ -1,0 +1,40 @@
+# Dependencies & Build Outputs
+node_modules/
+dist/
+dist-ssr/
+*.local
+target/
+*.jar.original
+*.war
+*.ear
+
+# Env & Secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+*.keystore
+*.jks
+
+# Uploads & Runtime Logs
+uploads/
+logs/
+*.log
+*.pid
+
+# Android / Capacitor Build Artifacts
+h5-web/android/.gradle/
+h5-web/android/app/build/
+h5-web/android/build/
+h5-web/android/capacitor-cordova-android-plugins/build/
+h5-web/android/local.properties
+*.apk
+*.aab
+
+# IDE & OS Files
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
