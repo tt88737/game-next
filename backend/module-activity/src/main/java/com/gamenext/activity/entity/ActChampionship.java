@@ -25,5 +25,9 @@ public class ActChampionship {
 
     private Integer status;
 
+    private String rewardTiersJson;
+
+    private Integer fillVirtualBots;
+
     private LocalDateTime createTime;
 }

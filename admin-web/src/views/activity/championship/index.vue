@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
-import { Plus, Refresh, Search } from '@element-plus/icons-vue'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { Delete, Plus, Refresh, Search } from '@element-plus/icons-vue'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { createChampionship, fetchChampionshipList } from '@/api/activity'
-import type { ChampionshipRecord } from '@/types/api'
+import type { ChampionshipRecord, ChampionshipRewardTier } from '@/types/api'
 import { extractPageList, formatAmount, formatDateTime, isValidPositiveAmount } from '@/utils/format'
 
 const loading = ref(false)
@@ -21,11 +21,23 @@ const dialogVisible = ref(false)
 const submitting = ref(false)
 const formRef = ref<FormInstance>()
 
+const DEFAULT_REWARD_TIERS: ChampionshipRewardTier[] = [
+  { rank: 1, rate: 50 },
+  { rank: 2, rate: 30 },
+  { rank: 3, rate: 20 }
+]
+
 const form = reactive({
   title: '',
   prizePool: '',
-  timeRange: [] as string[]
+  timeRange: [] as string[],
+  rewardTiers: DEFAULT_REWARD_TIERS.map((item) => ({ ...item })),
+  fillVirtualBots: true
 })
+
+const totalRewardRate = computed(() =>
+  Number(form.rewardTiers.reduce((sum, item) => sum + Number(item.rate || 0), 0).toFixed(2))
+)
 
 const rules: FormRules = {
   title: [{ required: true, message: '请输入锦标赛名称', trigger: 'blur' }],
@@ -87,10 +99,67 @@ function handleReset(): void {
   void loadList()
 }
 
+function formatRewardTiers(raw?: string | null): string {
+  if (!raw || !raw.trim()) return '未配置'
+  try {
+    const parsed = JSON.parse(raw) as Array<Record<string, unknown>>
+    if (!Array.isArray(parsed) || parsed.length === 0) return '未配置'
+    return parsed
+      .map((item, idx) => {
+        const rank = Number(item.rank ?? idx + 1)
+        const rawRate = Number(item.rate ?? item.percent ?? item.ratio ?? 0)
+        const pct = rawRate > 0 && rawRate <= 1 ? Number((rawRate * 100).toFixed(2)) : rawRate
+        return `第${rank}名 ${pct}%`
+      })
+      .join(' / ')
+  } catch {
+    return raw
+  }
+}
+
+function isVirtualBotsEnabled(val?: boolean | number | null): boolean {
+  return val === true || val === 1
+}
+
+function applyRewardTemplate(type: 'top3' | 'top5'): void {
+  if (type === 'top3') {
+    form.rewardTiers = [
+      { rank: 1, rate: 50 },
+      { rank: 2, rate: 30 },
+      { rank: 3, rate: 20 }
+    ]
+    return
+  }
+  form.rewardTiers = [
+    { rank: 1, rate: 40 },
+    { rank: 2, rate: 25 },
+    { rank: 3, rate: 15 },
+    { rank: 4, rate: 12 },
+    { rank: 5, rate: 8 }
+  ]
+}
+
+function addRewardTier(): void {
+  form.rewardTiers.push({
+    rank: form.rewardTiers.length + 1,
+    rate: 0
+  })
+}
+
+function removeRewardTier(index: number): void {
+  if (form.rewardTiers.length <= 1) return
+  form.rewardTiers.splice(index, 1)
+  form.rewardTiers.forEach((item, idx) => {
+    item.rank = idx + 1
+  })
+}
+
 function openCreateDialog(): void {
   form.title = ''
   form.prizePool = ''
   form.timeRange = []
+  form.rewardTiers = DEFAULT_REWARD_TIERS.map((item) => ({ ...item }))
+  form.fillVirtualBots = true
   dialogVisible.value = true
   formRef.value?.clearValidate()
 }
@@ -106,13 +175,31 @@ async function submitCreate(): Promise<void> {
     return
   }
 
+  if (form.rewardTiers.length === 0) {
+    ElMessage.warning('请至少配置 1 档名次奖励比例')
+    return
+  }
+  if (Math.abs(totalRewardRate.value - 100) > 0.01) {
+    ElMessage.warning(`名次奖励比例合计必须为 100%，当前为 ${totalRewardRate.value}%`)
+    return
+  }
+
+  const rewardTiersJson = JSON.stringify(
+    form.rewardTiers.map((item, idx) => ({
+      rank: idx + 1,
+      rate: Number(item.rate)
+    }))
+  )
+
   submitting.value = true
   try {
     await createChampionship({
       title: form.title.trim(),
       prizePool: form.prizePool.trim(),
       startTime,
-      endTime
+      endTime,
+      rewardTiersJson,
+      fillVirtualBots: form.fillVirtualBots
     })
     ElMessage.success('锦标赛创建成功')
     dialogVisible.value = false
@@ -152,12 +239,24 @@ onMounted(() => {
     <el-table v-loading="loading" :data="tableData" border stripe>
       <el-table-column prop="id" label="赛事ID" width="90" />
       <el-table-column prop="title" label="锦标赛名称" min-width="200" />
-      <el-table-column label="总奖池" width="150" align="right">
+      <el-table-column label="总奖池" width="140" align="right">
         <template #default="{ row }">
           <span class="amount-positive">{{ formatAmount(row.rewardPool ?? row.prizePool, 2) }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="状态" width="110" align="center">
+      <el-table-column label="名次奖励阶梯" min-width="220" show-overflow-tooltip>
+        <template #default="{ row }">
+          <span>{{ formatRewardTiers(row.rewardTiersJson) }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="热场陪跑" width="110" align="center">
+        <template #default="{ row }">
+          <el-tag :type="isVirtualBotsEnabled(row.fillVirtualBots) ? 'success' : 'info'" size="small">
+            {{ isVirtualBotsEnabled(row.fillVirtualBots) ? '已开启' : '未开启' }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="状态" width="100" align="center">
         <template #default="{ row }">
           <el-tag :type="statusMeta(row.status).type" size="small">
             {{ statusMeta(row.status).text }}
@@ -184,8 +283,8 @@ onMounted(() => {
       />
     </div>
 
-    <el-dialog v-model="dialogVisible" title="新建锦标赛" width="520px" destroy-on-close>
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="110px">
+    <el-dialog v-model="dialogVisible" title="新建锦标赛" width="600px" destroy-on-close>
+      <el-form ref="formRef" :model="form" :rules="rules" label-width="120px">
         <el-form-item label="锦标赛名称" prop="title">
           <el-input v-model="form.title" placeholder="例如：周末争霸赛" maxlength="64" />
         </el-form-item>
@@ -202,6 +301,59 @@ onMounted(() => {
             end-placeholder="结束时间"
             style="width: 100%"
           />
+        </el-form-item>
+        <el-form-item label="名次奖励阶梯" required>
+          <div style="width: 100%">
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap">
+              <el-button size="small" @click="applyRewardTemplate('top3')">
+                默认 1/2/3 名 (50%/30%/20%)
+              </el-button>
+              <el-button size="small" @click="applyRewardTemplate('top5')">
+                前 5 名 (40%/25%/15%/12%/8%)
+              </el-button>
+              <el-button size="small" type="primary" plain :icon="Plus" @click="addRewardTier">
+                新增名次
+              </el-button>
+            </div>
+            <div
+              v-for="(tier, index) in form.rewardTiers"
+              :key="index"
+              style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px"
+            >
+              <span style="width: 64px; color: var(--el-text-color-regular)">
+                第 {{ index + 1 }} 名
+              </span>
+              <el-input-number
+                v-model="tier.rate"
+                :min="0"
+                :max="100"
+                :precision="2"
+                :step="5"
+                style="width: 160px"
+              />
+              <span>%</span>
+              <el-button
+                v-if="form.rewardTiers.length > 1"
+                type="danger"
+                link
+                :icon="Delete"
+                @click="removeRewardTier(index)"
+              >
+                移除
+              </el-button>
+            </div>
+            <el-text :type="Math.abs(totalRewardRate - 100) <= 0.01 ? 'success' : 'danger'" size="small">
+              当前合计比例：{{ totalRewardRate }}%（需等于 100%）
+            </el-text>
+          </div>
+        </el-form-item>
+        <el-form-item label="冷启动热场陪跑">
+          <div style="display: flex; align-items: center; gap: 12px">
+            <el-switch v-model="form.fillVirtualBots" />
+            <el-text type="info" size="small">
+              开启后，榜单不足 5 人时自动补充合规热场陪跑展示
+            </el-text>
+          </div>
         </el-form-item>
       </el-form>
       <template #footer>

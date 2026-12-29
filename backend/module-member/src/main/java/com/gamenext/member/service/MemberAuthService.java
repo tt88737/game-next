@@ -79,11 +79,16 @@ public class MemberAuthService {
 
     @Transactional(rollbackFor = Exception.class)
     public H5AuthResp register(H5RegisterReq req) {
-        return register(req, null);
+        return register(req, null, null, null);
     }
 
     @Transactional(rollbackFor = Exception.class)
     public H5AuthResp register(H5RegisterReq req, String clientIp) {
+        return register(req, clientIp, null, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public H5AuthResp register(H5RegisterReq req, String clientIp, String userAgent, String deviceFp) {
         checkRegisterIpRateLimit(clientIp);
         String account = req.getAccount().trim();
         Long count = memberUserMapper.selectCount(
@@ -133,6 +138,9 @@ public class MemberAuthService {
             buildAgentClosure(user.getId(), parentId, now);
         }
 
+        String effectiveFp = StringUtils.hasText(deviceFp) ? deviceFp : req.getDeviceFp();
+        memberRiskService.recordLoginSuccess(user.getId(), user.getAccount(), clientIp, userAgent, effectiveFp);
+
         String token = jwtTokenProvider.generateToken(
                 new LoginUser(user.getId(), user.getAccount(), LoginUser.TYPE_H5, List.of("MEMBER"))
         );
@@ -140,10 +148,14 @@ public class MemberAuthService {
     }
 
     public H5AuthResp login(H5LoginReq req) {
-        return login(req, null, null);
+        return login(req, null, null, null);
     }
 
     public H5AuthResp login(H5LoginReq req, String loginIp, String userAgent) {
+        return login(req, loginIp, userAgent, null);
+    }
+
+    public H5AuthResp login(H5LoginReq req, String loginIp, String userAgent, String deviceFp) {
         String account = req.getAccount().trim();
         String rateLimitKey = account.toLowerCase(Locale.ROOT);
         if (isFailLocked(REDIS_LOGIN_FAIL_PREFIX, localLoginFailMap, rateLimitKey, MAX_LOGIN_FAILURES)) {
@@ -161,7 +173,8 @@ public class MemberAuthService {
             throw new BizException(ErrorCode.FORBIDDEN, "该会员账号已被冻结");
         }
         clearFails(REDIS_LOGIN_FAIL_PREFIX, localLoginFailMap, rateLimitKey);
-        memberRiskService.recordLoginSuccess(user.getId(), user.getAccount(), loginIp, userAgent);
+        String effectiveFp = StringUtils.hasText(deviceFp) ? deviceFp : req.getDeviceFp();
+        memberRiskService.recordLoginSuccess(user.getId(), user.getAccount(), loginIp, userAgent, effectiveFp);
         String token = jwtTokenProvider.generateToken(
                 new LoginUser(user.getId(), user.getAccount(), LoginUser.TYPE_H5, List.of("MEMBER"))
         );

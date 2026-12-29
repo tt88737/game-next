@@ -151,8 +151,32 @@ export interface H5PayChannelItem {
   minAmount: string | number;
   maxAmount: string | number;
   bonusRate: string | number;
+  bonusTiersJson?: string;
+  circuitOpenUntil?: string | null;
   sortOrder?: number;
   remark?: string;
+}
+
+/** 首页实时奖池与中奖喜报播报条目 */
+export interface JackpotWinnerItem {
+  id?: string | number;
+  usernameMasked?: string;
+  accountMasked?: string;
+  gameName?: string;
+  winAmount?: string | number;
+  amount?: string | number;
+  createTime?: string;
+}
+
+/** 首页奖池与爆奖跑马灯响应 */
+export interface JackpotTickerResp {
+  poolAmount?: string | number;
+  totalPool?: string | number;
+  jackpotAmount?: string | number;
+  winners?: JackpotWinnerItem[];
+  records?: JackpotWinnerItem[];
+  list?: JackpotWinnerItem[];
+  items?: JackpotWinnerItem[];
 }
 
 /** 充值下单请求 */
@@ -504,6 +528,9 @@ export interface CheckInInfo {
   minRecharge: string;
   nextDay?: number;
   nextReward?: string;
+  missedDays?: number;
+  canMakeup?: boolean;
+  makeupCost?: number | string;
   tiers: CheckInTierItem[];
 }
 
@@ -512,6 +539,25 @@ export interface ClaimCheckInResult {
   orderNo?: string;
   dayNo?: number;
   rewardAmount: string;
+}
+
+/** 连续签到积分补签响应 */
+export interface MakeupCheckInResult {
+  orderNo?: string;
+  dayNo?: number;
+  streakDays?: number;
+  costScore?: number;
+  rewardAmount?: string;
+}
+
+/** 客户端/桌面安装见面礼领取响应 */
+export interface AppInstallBonusResult {
+  claimed?: boolean;
+  alreadyClaimed?: boolean;
+  rewardAmount?: string;
+  amount?: string;
+  orderNo?: string;
+  message?: string;
 }
 
 /** 首充礼包档位 */
@@ -598,6 +644,18 @@ export interface ClaimNewUserGiftResult {
   rewardAmount: string;
 }
 
+/** 锦标赛多档奖励阶梯 */
+export interface ChampionshipRewardTier {
+  rank?: number;
+  rankFrom?: number;
+  rankTo?: number;
+  label?: string;
+  rate?: number | string;
+  percent?: number | string;
+  ratio?: number | string;
+  rewardRate?: number | string;
+}
+
 /** 锦标赛活动项 */
 export interface ChampionshipItem {
   id: string;
@@ -609,6 +667,12 @@ export interface ChampionshipItem {
   prizePool?: string;
   joined: boolean;
   myBetAmount?: string;
+  myRank?: number | null;
+  gapToPrev?: string | number | null;
+  prevBetAmount?: string | number | null;
+  rewardTiers?: ChampionshipRewardTier[];
+  rewardTiersJson?: string;
+  fillVirtualBots?: boolean;
 }
 
 /** 锦标赛实时排名项 */
@@ -617,6 +681,25 @@ export interface ChampionshipRankItem {
   userId: string;
   memberAccount?: string;
   betAmount: string;
+  isBot?: boolean;
+  isVirtual?: boolean;
+  virtual?: boolean;
+  bot?: boolean;
+  isMe?: boolean;
+  currentUser?: boolean;
+  rewardRate?: number | string;
+}
+
+/** 锦标赛实时排名响应（兼容数组或带阶梯/差额的对象结构） */
+export interface ChampionshipRanksResponse {
+  ranks?: ChampionshipRankItem[];
+  list?: ChampionshipRankItem[];
+  rewardTiers?: ChampionshipRewardTier[];
+  rewardTiersJson?: string;
+  myRank?: number | null;
+  myBetAmount?: string | number;
+  gapToPrev?: string | number | null;
+  prevBetAmount?: string | number | null;
 }
 
 /** 积分商城账户信息 */
@@ -925,6 +1008,31 @@ export interface ClaimReliefResult {
   orderNo?: string;
   rewardAmount?: string;
   amount?: string;
+}
+
+/** 首充当日净负盈利兜底包（对齐 GET /h5/activity/first-loss-back） */
+export interface FirstLossBackInfo {
+  enabled?: boolean;
+  firstRechargeAmount?: string | number;
+  netLoss?: string | number;
+  lossAmount?: string | number;
+  rebateRate?: string | number;
+  rate?: string | number;
+  maxReward?: string | number;
+  capAmount?: string | number;
+  rewardAmount?: string | number;
+  eligible?: boolean;
+  claimed?: boolean;
+  reason?: string;
+  statusText?: string;
+  firstRechargeDate?: string;
+}
+
+/** 领取首充包赔体验金响应 */
+export interface ClaimFirstLossBackResult {
+  orderNo?: string;
+  rewardAmount?: string | number;
+  amount?: string | number;
 }
 
 /* ==================== Phase C+D：代理团队详情、推广海报与专享福利 ==================== */

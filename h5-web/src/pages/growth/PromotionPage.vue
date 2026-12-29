@@ -136,15 +136,27 @@
                   </div>
                   <div class="poster-link-url mono-num">{{ inviteLink }}</div>
                 </div>
-                <van-button
-                  size="small"
-                  round
-                  type="primary"
-                  :disabled="!overview?.inviteCode"
-                  @click="copyInviteLink"
-                >
-                  {{ t('promotion.copyLink') }}
-                </van-button>
+                <div class="poster-btn-group">
+                  <van-button
+                    size="small"
+                    round
+                    plain
+                    type="warning"
+                    :disabled="!overview?.inviteCode"
+                    @click="openCanvasPosterPopup"
+                  >
+                    二维码海报
+                  </van-button>
+                  <van-button
+                    size="small"
+                    round
+                    type="primary"
+                    :disabled="!overview?.inviteCode"
+                    @click="copyInviteLink"
+                  >
+                    {{ t('promotion.copyLink') }}
+                  </van-button>
+                </div>
               </div>
             </div>
           </van-swipe-item>
@@ -170,6 +182,11 @@
         <div class="section-head">
           <span class="section-title">{{ t('promotion.giftCodeTitle') }}</span>
           <span class="section-sub">{{ t('promotion.giftCodeSub') }}</span>
+        </div>
+
+        <div class="gift-rule-notice">
+          <div>• <strong>扣款说明：</strong>生成礼包码时，礼包总额将从您当前<strong>主钱包可用余额</strong>中实时扣除冻结；未领取完的余款可联系客服或等待过期退回。</div>
+          <div>• <strong>新客裂变提示：</strong>将礼包码发给受邀好友，新客注册后前往「个人中心 → 礼包码兑换」输入即可立领现金彩金，助力提升首充转化。</div>
         </div>
 
         <van-form class="gift-code-form" @submit="handleCreateGiftCode">
@@ -261,18 +278,26 @@
           <button
             type="button"
             class="filter-pill tap-press"
-            :class="{ 'is-active': levelFilter === '' }"
-            @click="switchLevelFilter('')"
+            :class="{ 'is-active': filterMode === 'all' }"
+            @click="switchTeamFilter('all')"
           >
             {{ t('promotion.filterAll') }}
           </button>
           <button
             type="button"
             class="filter-pill tap-press"
-            :class="{ 'is-active': levelFilter === 1 }"
-            @click="switchLevelFilter(1)"
+            :class="{ 'is-active': filterMode === 'direct' }"
+            @click="switchTeamFilter('direct')"
           >
             {{ t('promotion.filterDirect') }}
+          </button>
+          <button
+            type="button"
+            class="filter-pill tap-press"
+            :class="{ 'is-active': filterMode === 'unrecharged' }"
+            @click="switchTeamFilter('unrecharged')"
+          >
+            未首充待催单
           </button>
         </div>
 
@@ -404,11 +429,38 @@
         </div>
       </section>
     </div>
+
+    <!-- Canvas 专属二维码裂变海报弹窗 -->
+    <van-popup
+      v-model:show="canvasPosterVisible"
+      round
+      closeable
+      class="canvas-poster-popup"
+    >
+      <div class="canvas-poster-sheet">
+        <div class="canvas-poster-title gold-text">专属推广裂变海报</div>
+        <div class="canvas-poster-sub">扫码直达注册页 · 自动绑定您的专属邀请码</div>
+
+        <div class="canvas-preview-wrap">
+          <canvas ref="posterCanvasRef" class="poster-canvas" width="600" height="880" />
+          <img v-if="posterDataUrl" :src="posterDataUrl" alt="推广裂变海报" class="poster-preview-img" />
+        </div>
+
+        <div class="canvas-poster-actions">
+          <van-button round block plain type="warning" @click="copyInviteLink">
+            复制邀请链接
+          </van-button>
+          <van-button round block type="primary" @click="saveCanvasPoster">
+            一键保存海报图片
+          </van-button>
+        </div>
+      </div>
+    </van-popup>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { showSuccessToast, showToast } from 'vant';
 import { growthApi } from '@/api/growth';
@@ -426,6 +478,7 @@ import { formatMoney, toDecimal } from '@/shared/utils/decimal';
 import { formatDateTime } from '@/shared/utils/format';
 import { useAuthStore } from '@/stores/auth';
 import { ApiError } from '@/utils/http';
+import { generateQrMatrix } from '@/utils/qrcode';
 
 const router = useRouter();
 const authStore = useAuthStore();
@@ -442,8 +495,14 @@ const teamRecords = ref<TeamSubordinateItem[]>([]);
 const teamPage = ref(1);
 const teamPageSize = 10;
 const teamTotal = ref(0);
-const levelFilter = ref<'' | 1>('');
+type TeamFilterMode = 'all' | 'direct' | 'unrecharged';
+
+const filterMode = ref<TeamFilterMode>('all');
 const loadingTeam = ref(false);
+
+const canvasPosterVisible = ref(false);
+const posterCanvasRef = ref<HTMLCanvasElement | null>(null);
+const posterDataUrl = ref('');
 
 const posters = ref<SharePosterItem[]>([]);
 const failedPosterImages = ref<Record<string, boolean>>({});
@@ -553,8 +612,11 @@ async function fetchSubordinates(targetPage: number, append: boolean): Promise<v
   loadingTeam.value = true;
   const epochSnapshot = authStore.sessionEpoch;
   try {
+    const levelParam = filterMode.value === 'direct' ? 1 : '';
+    const onlyUnrecharged = filterMode.value === 'unrecharged';
     const res = await growthApi.getTeamSubordinates({
-      level: levelFilter.value,
+      level: levelParam,
+      onlyUnrecharged,
       page: targetPage,
       size: teamPageSize,
     });
@@ -563,13 +625,21 @@ async function fetchSubordinates(targetPage: number, append: boolean): Promise<v
     todayTeamDeposit.value = res.todayTeamDeposit ?? res.todayDeposit ?? '0';
     todayTeamBet.value = res.todayTeamBet ?? res.todayBet ?? '0';
 
-    const list = Array.isArray(res.records)
+    const rawList = Array.isArray(res.records)
       ? res.records
       : Array.isArray(res.list)
         ? res.list
         : [];
+    const list = onlyUnrecharged
+      ? rawList.filter((m) => Number(m.totalDeposit ?? 0) <= 0)
+      : rawList;
     teamPage.value = res.page ?? targetPage;
-    teamTotal.value = typeof res.total === 'number' ? res.total : list.length;
+    teamTotal.value =
+      onlyUnrecharged && list.length !== rawList.length
+        ? list.length
+        : typeof res.total === 'number'
+          ? res.total
+          : list.length;
     teamRecords.value = append ? [...teamRecords.value, ...list] : list;
   } catch (error) {
     showToast(error instanceof ApiError ? error.message : t('common.operationFailed'));
@@ -578,11 +648,149 @@ async function fetchSubordinates(targetPage: number, append: boolean): Promise<v
   }
 }
 
-async function switchLevelFilter(nextLevel: '' | 1): Promise<void> {
-  if (levelFilter.value === nextLevel) return;
+async function switchTeamFilter(nextMode: TeamFilterMode): Promise<void> {
+  if (filterMode.value === nextMode) return;
   void hapticLight();
-  levelFilter.value = nextLevel;
+  filterMode.value = nextMode;
   await fetchSubordinates(1, false);
+}
+
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function renderCanvasPoster(): void {
+  const canvas = posterCanvasRef.value;
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const W = canvas.width;
+  const H = canvas.height;
+
+  // 背景黑金渐变
+  const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+  bgGrad.addColorStop(0, '#1e1911');
+  bgGrad.addColorStop(0.5, '#12151f');
+  bgGrad.addColorStop(1, '#090b10');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // 金色外框
+  ctx.strokeStyle = 'rgba(212, 175, 55, 0.55)';
+  ctx.lineWidth = 4;
+  drawRoundedRect(ctx, 22, 22, W - 44, H - 44, 24);
+  ctx.stroke();
+
+  // 品牌标题
+  ctx.fillStyle = '#f4dc8f';
+  ctx.font = 'bold 34px "PingFang SC", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(`♛ ${siteName.value || '皇冠黑金'}`, W / 2, 92);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 30px "PingFang SC", Arial, sans-serif';
+  ctx.fillText('诚邀合伙人 · 尊享六级返佣', W / 2, 148);
+
+  ctx.fillStyle = '#b9c0d4';
+  ctx.font = '20px "PingFang SC", Arial, sans-serif';
+  ctx.fillText('首充即送 100% 专属福利金 · 实时结算', W / 2, 188);
+
+  // 白色二维码容器
+  const qrCardSize = 360;
+  const qrCardX = (W - qrCardSize) / 2;
+  const qrCardY = 232;
+  ctx.fillStyle = '#ffffff';
+  drawRoundedRect(ctx, qrCardX, qrCardY, qrCardSize, qrCardSize, 20);
+  ctx.fill();
+
+  try {
+    const matrix = generateQrMatrix(inviteLink.value);
+    const modCount = matrix.length;
+    const quietZone = 24;
+    const drawArea = qrCardSize - quietZone * 2;
+    const cellSize = drawArea / modCount;
+    ctx.fillStyle = '#0d0f14';
+    for (let r = 0; r < modCount; r++) {
+      for (let c = 0; c < modCount; c++) {
+        if (matrix[r][c]) {
+          ctx.fillRect(
+            qrCardX + quietZone + c * cellSize,
+            qrCardY + quietZone + r * cellSize,
+            Math.ceil(cellSize),
+            Math.ceil(cellSize),
+          );
+        }
+      }
+    }
+  } catch {
+    ctx.fillStyle = '#333333';
+    ctx.font = '18px Arial, sans-serif';
+    ctx.fillText('二维码生成失败', W / 2, qrCardY + qrCardSize / 2);
+  }
+
+  // 邀请码卡片
+  ctx.fillStyle = 'rgba(212, 175, 55, 0.14)';
+  drawRoundedRect(ctx, 72, 632, W - 144, 118, 16);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(212, 175, 55, 0.45)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.fillStyle = '#b9c0d4';
+  ctx.font = '20px "PingFang SC", Arial, sans-serif';
+  ctx.fillText('专属邀请码', W / 2, 672);
+
+  ctx.fillStyle = '#f4dc8f';
+  ctx.font = 'bold 42px monospace';
+  ctx.fillText(overview.value?.inviteCode || '--', W / 2, 724);
+
+  ctx.fillStyle = '#8b93a7';
+  ctx.font = '18px "PingFang SC", Arial, sans-serif';
+  ctx.fillText('长按或扫码注册 · 自动锁定团队返佣关系', W / 2, 804);
+
+  posterDataUrl.value = canvas.toDataURL('image/png');
+}
+
+async function openCanvasPosterPopup(): Promise<void> {
+  void hapticLight();
+  canvasPosterVisible.value = true;
+  await nextTick();
+  renderCanvasPoster();
+}
+
+function saveCanvasPoster(): void {
+  if (!posterDataUrl.value) {
+    renderCanvasPoster();
+  }
+  if (!posterDataUrl.value) {
+    showToast('海报生成失败，请重试');
+    return;
+  }
+  const link = document.createElement('a');
+  link.href = posterDataUrl.value;
+  link.download = `invite-poster-${overview.value?.inviteCode || 'vip'}.png`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  showSuccessToast('海报已生成并开始下载，如未自动保存请长按海报图片');
 }
 
 async function fetchAgentGiftCodes(): Promise<void> {
@@ -1169,5 +1377,76 @@ onMounted(() => {
   gap: 8px;
   font-size: 11px;
   color: var(--text-secondary);
+}
+
+.poster-btn-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.gift-rule-notice {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(212, 175, 55, 0.08);
+  border: 1px solid rgba(212, 175, 55, 0.24);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.canvas-poster-popup {
+  width: min(92vw, 380px);
+  background: var(--bg-card, #141720);
+  border: 1px solid rgba(212, 175, 55, 0.35);
+}
+
+.canvas-poster-sheet {
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.canvas-poster-title {
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.canvas-poster-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.canvas-preview-wrap {
+  width: 100%;
+  max-width: 260px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(212, 175, 55, 0.3);
+}
+
+.poster-canvas {
+  display: none;
+}
+
+.poster-preview-img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.canvas-poster-actions {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 4px;
 }
 </style>

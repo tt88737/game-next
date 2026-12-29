@@ -14,6 +14,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -43,6 +44,9 @@ class OpsConfigAlignIntegrationTest {
 
     @Autowired
     private MemberRebateRecordMapper rebateRecordMapper;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Test
     void shouldAlignPayChannelsActivityRulesAndRebateConfigs() throws Exception {
@@ -270,9 +274,14 @@ class OpsConfigAlignIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0));
 
-        memberGrowthService.handleBetSettled(new BetSettledEvent(
-                "OPS-BET-001", playerId, "WINGO", new BigDecimal("100.0000")
-        ));
+        jdbcTemplate.update("UPDATE sys_config SET config_value = '0' WHERE config_key = 'rebate_anti_self_brush'");
+        try {
+            memberGrowthService.handleBetSettled(new BetSettledEvent(
+                    "OPS-BET-001", playerId, "WINGO", new BigDecimal("100.0000")
+            ));
+        } finally {
+            jdbcTemplate.update("UPDATE sys_config SET config_value = '1' WHERE config_key = 'rebate_anti_self_brush'");
+        }
 
         MvcResult promoRes1 = mockMvc.perform(get("/api/v1/h5/growth/promotion/overview")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + agentToken))

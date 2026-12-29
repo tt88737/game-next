@@ -2,6 +2,8 @@ package com.gamenext.finance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gamenext.common.api.MemberBriefDTO;
 import com.gamenext.common.api.MemberQueryApi;
 import com.gamenext.common.api.SysConfigQueryApi;
@@ -39,6 +41,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
@@ -57,6 +60,7 @@ public class FinanceRechargeService {
     private final MemberQueryApi memberQueryApi;
     private final SysConfigQueryApi sysConfigQueryApi;
     private final ApplicationEventPublisher eventPublisher;
+    private final ObjectMapper objectMapper;
 
     @Transactional(rollbackFor = Exception.class)
     public RechargeOrderVO createOrder(RechargeCreateReq req) {
@@ -72,9 +76,13 @@ public class FinanceRechargeService {
 
         BigDecimal amount = req.getAmount().setScale(4, RoundingMode.HALF_UP);
         FinancePayChannel matchedChannel = payChannelService.findByNameOrCode(channelKey);
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         if (matchedChannel != null) {
             if (matchedChannel.getStatus() == null || matchedChannel.getStatus() != 1) {
                 throw new BizException(ErrorCode.BIZ_ERROR, "该支付通道已停用，请选择其他通道");
+            }
+            if (matchedChannel.getCircuitOpenUntil() != null && matchedChannel.getCircuitOpenUntil().isAfter(now)) {
+                throw new BizException(ErrorCode.BIZ_ERROR, "该通道临时维护，请选择其他通道");
             }
             if ("WITHDRAW".equalsIgnoreCase(matchedChannel.getBizScene())) {
                 throw new BizException(ErrorCode.PARAM_ERROR, "该通道仅支持代付，不支持充值");
@@ -87,10 +95,7 @@ public class FinanceRechargeService {
             }
         }
 
-        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
-        BigDecimal bonusRate = (matchedChannel != null && matchedChannel.getBonusRate() != null)
-                ? matchedChannel.getBonusRate()
-                : BigDecimal.ZERO;
+        BigDecimal bonusRate = resolveEffectiveBonusRate(matchedChannel, amount);
         BigDecimal feeRate = (matchedChannel != null && matchedChannel.getFeeRate() != null)
                 ? matchedChannel.getFeeRate()
                 : BigDecimal.ZERO;
@@ -131,9 +136,11 @@ public class FinanceRechargeService {
                     .remark(order.getRemark())
                     .build());
             if (!payResult.isSuccess()) {
+                payChannelService.recordChannelFailure(matchedChannel.getId());
                 throw new BizException(ErrorCode.BIZ_ERROR,
                         StringUtils.hasText(payResult.getErrorMsg()) ? payResult.getErrorMsg() : "拉起支付网关失败");
             }
+            payChannelService.resetChannelFailures(matchedChannel.getId());
             order.setThirdPartyOrderNo(payResult.getThirdPartyOrderNo());
             order.setPayActionType(StringUtils.hasText(payResult.getPayActionType()) ? payResult.getPayActionType() : "REDIRECT");
             order.setPayUrl(payResult.getPayUrl() == null ? "" : payResult.getPayUrl());
@@ -295,6 +302,7 @@ public class FinanceRechargeService {
         }
 
         creditWalletAndPublish(order, remark, now);
+        payChannelService.resetChannelFailures(channel.getId());
         return new NotifyHandleOutcome(
                 FinanceGatewayNotifyLog.VERIFY_PASS,
                 FinanceGatewayNotifyLog.PROCESS_SUCCESS,
@@ -318,10 +326,21 @@ public class FinanceRechargeService {
         ledgerHelper.appendLedgerAfterBalanceUpdate(
                 order.getUserId(), BIZ_RECHARGE, order.getOrderNo(), order.getAmount(), remark, now);
 
-        if (order.getBonusAmount() != null && order.getBonusAmount().compareTo(BigDecimal.ZERO) > 0) {
-            walletMapper.addBalance(order.getUserId(), order.getBonusAmount(), now);
+        BigDecimal bonusAmount = order.getBonusAmount();
+        if ((bonusAmount == null || bonusAmount.compareTo(BigDecimal.ZERO) == 0) && order.getChannelId() != null) {
+            FinancePayChannel channel = payChannelService.findById(order.getChannelId());
+            if (channel != null) {
+                BigDecimal rate = resolveEffectiveBonusRate(channel, order.getAmount());
+                if (rate.compareTo(BigDecimal.ZERO) > 0) {
+                    bonusAmount = order.getAmount().multiply(rate).setScale(4, RoundingMode.HALF_UP);
+                }
+            }
+        }
+
+        if (bonusAmount != null && bonusAmount.compareTo(BigDecimal.ZERO) > 0) {
+            walletMapper.addBalance(order.getUserId(), bonusAmount, now);
             ledgerHelper.appendLedgerAfterBalanceUpdate(
-                    order.getUserId(), BIZ_RECHARGE_BONUS, order.getOrderNo(), order.getBonusAmount(), "通道充值赠送", now);
+                    order.getUserId(), BIZ_RECHARGE_BONUS, order.getOrderNo(), bonusAmount, "通道充值赠送", now);
         }
 
         eventPublisher.publishEvent(new RechargeApprovedEvent(order.getOrderNo(), order.getUserId(), order.getAmount()));
@@ -383,6 +402,45 @@ public class FinanceRechargeService {
         vo.setRemark(o.getRemark());
         vo.setCreateTime(o.getCreateTime());
         return vo;
+    }
+
+    public void recordChannelFailure(Long channelId) {
+        payChannelService.recordChannelFailure(channelId);
+    }
+
+    public void resetChannelFailures(Long channelId) {
+        payChannelService.resetChannelFailures(channelId);
+    }
+
+    BigDecimal resolveEffectiveBonusRate(FinancePayChannel channel, BigDecimal amount) {
+        if (channel == null) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal baseRate = channel.getBonusRate() != null ? channel.getBonusRate() : BigDecimal.ZERO;
+        String tiersJson = channel.getBonusTiersJson();
+        if (!StringUtils.hasText(tiersJson) || amount == null) {
+            return baseRate;
+        }
+        try {
+            List<BonusTier> tiers = objectMapper.readValue(tiersJson, new TypeReference<>() {
+            });
+            if (tiers == null || tiers.isEmpty()) {
+                return baseRate;
+            }
+            return tiers.stream()
+                    .filter(t -> t != null && t.minAmount() != null && t.bonusRate() != null)
+                    .sorted(Comparator.comparing(BonusTier::minAmount).reversed())
+                    .filter(t -> amount.compareTo(t.minAmount()) >= 0)
+                    .map(BonusTier::bonusRate)
+                    .findFirst()
+                    .map(baseRate::max)
+                    .orElse(baseRate);
+        } catch (Exception ignored) {
+            return baseRate;
+        }
+    }
+
+    private record BonusTier(BigDecimal minAmount, BigDecimal bonusRate) {
     }
 
     public record NotifyHandleOutcome(int verifyStatus, int processStatus, String errorMsg, String responseBody) {

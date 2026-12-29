@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { Refresh, Search } from '@element-plus/icons-vue'
+import { Download, Refresh, Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import Decimal from 'decimal.js'
 import { fetchDailyReport } from '@/api/report'
+import TrendChartCard from '@/components/TrendChartCard.vue'
 import type { DailyReportRecord } from '@/types/api'
+import { exportToCsv } from '@/utils/csv'
 import { extractPageList, formatAmount } from '@/utils/format'
 
 const loading = ref(false)
@@ -112,6 +114,54 @@ function handleReset(): void {
   void loadDailyReport()
 }
 
+const chartData = computed(() => {
+  const sorted = [...tableData.value].sort((a, b) => {
+    const da = a.statDate || a.reportDate || a.date || ''
+    const db = b.statDate || b.reportDate || b.date || ''
+    return da.localeCompare(db)
+  })
+  return {
+    categories: sorted.map((row) => row.statDate || row.reportDate || row.date || '-'),
+    series: [
+      {
+        name: '充值总额',
+        color: '#10b981',
+        data: sorted.map((row) => Number(row.rechargeAmount || 0))
+      },
+      {
+        name: '提现总额',
+        color: '#f59e0b',
+        data: sorted.map((row) => Number(row.withdrawAmount || 0))
+      },
+      {
+        name: '平台净盈亏',
+        color: '#2563eb',
+        data: sorted.map((row) => Number(row.netProfit || 0))
+      }
+    ]
+  }
+})
+
+function handleExportCsv(): void {
+  if (tableData.value.length === 0) {
+    ElMessage.warning('暂无可导出的运营日报数据')
+    return
+  }
+  const [startDate, endDate] = dateRange.value || ['', '']
+  const headers = ['统计日期', '新增注册', '充值总额', '提现总额', '有效投注', '派彩总额', '平台净盈亏']
+  const rows = tableData.value.map((row) => [
+    row.statDate || row.reportDate || row.date || '-',
+    row.registerCount ?? row.newMemberCount ?? row.memberCount ?? 0,
+    formatAmount(row.rechargeAmount, 2),
+    formatAmount(row.withdrawAmount, 2),
+    formatAmount(row.validBet ?? row.validBetAmount ?? row.betAmount, 2),
+    formatAmount(row.winAmount ?? row.payoutAmount, 2),
+    formatAmount(row.netProfit, 2)
+  ])
+  exportToCsv(`daily-report-${startDate || 'all'}_${endDate || 'all'}.csv`, headers, rows)
+  ElMessage.success('运营日报 CSV 导出成功')
+}
+
 onMounted(() => {
   void loadDailyReport()
 })
@@ -139,8 +189,28 @@ onMounted(() => {
         <el-button type="primary" :icon="Search" @click="loadDailyReport">查询</el-button>
         <el-button :icon="Refresh" @click="handleReset">重置近7天</el-button>
       </div>
-      <el-tag type="warning" effect="plain">查询日期跨度限制：最多 90 天</el-tag>
+      <div class="flex items-center gap-2">
+        <el-tag type="warning" effect="plain">查询日期跨度限制：最多 90 天</el-tag>
+        <el-button
+          type="success"
+          :icon="Download"
+          :disabled="tableData.length === 0"
+          @click="handleExportCsv"
+        >
+          导出 CSV
+        </el-button>
+      </div>
     </div>
+
+    <TrendChartCard
+      title="充提金额与平台净盈亏趋势"
+      subtitle="按日对比充值、提现与净盈亏走势"
+      type="line"
+      :loading="loading"
+      :categories="chartData.categories"
+      :series="chartData.series"
+      empty-text="当前日期区间暂无趋势数据"
+    />
 
     <div v-if="tableData.length > 0" class="summary-strip">
       <span>区间汇总：</span>

@@ -1,6 +1,7 @@
 import { emitUnauthorized } from '@/shared/events/auth-events';
 import { clearAccessToken, getAccessToken } from '@/shared/storage/token';
 import type { Result } from '@/shared/types/api';
+import { getDeviceFingerprint } from '@/utils/device';
 
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '/api/v1';
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -71,6 +72,7 @@ async function request<T>(method: HttpMethod, path: string, options: HttpRequest
 
   const requestHeaders: Record<string, string> = {
     Accept: 'application/json',
+    'X-Device-Fp': getDeviceFingerprint(),
     ...headers,
   };
 

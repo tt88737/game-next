@@ -6,6 +6,7 @@ import com.gamenext.common.result.PageQuery;
 import com.gamenext.common.result.PageResult;
 import com.gamenext.report.dto.AdvancedReportVO;
 import com.gamenext.report.dto.AgentReportVO;
+import com.gamenext.report.dto.CohortReportVO;
 import com.gamenext.report.dto.DailyReportVO;
 import com.gamenext.report.dto.DashboardReportVO;
 import com.gamenext.report.dto.GameReportVO;
@@ -334,5 +335,71 @@ public class ReportService {
 
     private BigDecimal safeWin(ReportMapper.BetSummaryRow row) {
         return row != null && row.getWinAmount() != null ? row.getWinAmount() : BigDecimal.ZERO;
+    }
+
+    public List<CohortReportVO> getCohortReport(int days, String channelCode) {
+        if (days < 1 || days > MAX_DAILY_RANGE_DAYS) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "统计天数须在 1-90 之间");
+        }
+        String normChannel = StringUtils.hasText(channelCode) ? channelCode.trim() : null;
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        LocalDate start = today.minusDays(days - 1L);
+        LocalDateTime startTime = start.atStartOfDay();
+        LocalDateTime endTime = today.plusDays(1).atStartOfDay();
+
+        Map<LocalDate, Long> regCountMap = new HashMap<>();
+        for (ReportMapper.CohortRegRow row : reportMapper.dailyCohortRegister(startTime, endTime, normChannel)) {
+            if (row.getRegDate() != null) {
+                regCountMap.put(row.getRegDate(), row.getRegCount());
+            }
+        }
+
+        Map<LocalDate, Map<Long, Long>> retentionMap = new HashMap<>();
+        for (ReportMapper.CohortLoginRow row : reportMapper.dailyCohortRetention(startTime, endTime, normChannel)) {
+            if (row.getRegDate() == null || row.getLoginDate() == null) {
+                continue;
+            }
+            long diff = ChronoUnit.DAYS.between(row.getRegDate(), row.getLoginDate());
+            if (diff == 1 || diff == 3 || diff == 7 || diff == 14 || diff == 30) {
+                retentionMap.computeIfAbsent(row.getRegDate(), k -> new HashMap<>())
+                        .put(diff, row.getActiveCount());
+            }
+        }
+
+        List<CohortReportVO> result = new ArrayList<>();
+        for (LocalDate d = today; !d.isBefore(start); d = d.minusDays(1)) {
+            long regCount = regCountMap.getOrDefault(d, 0L);
+            Map<Long, Long> dayMap = retentionMap.getOrDefault(d, Map.of());
+            long d1 = dayMap.getOrDefault(1L, 0L);
+            long d3 = dayMap.getOrDefault(3L, 0L);
+            long d7 = dayMap.getOrDefault(7L, 0L);
+            long d14 = dayMap.getOrDefault(14L, 0L);
+            long d30 = dayMap.getOrDefault(30L, 0L);
+
+            CohortReportVO vo = new CohortReportVO();
+            vo.setRegDate(d.toString());
+            vo.setRegCount(regCount);
+            vo.setD1Count(d1);
+            vo.setD3Count(d3);
+            vo.setD7Count(d7);
+            vo.setD14Count(d14);
+            vo.setD30Count(d30);
+            vo.setD1Rate(calcRate(d1, regCount));
+            vo.setD3Rate(calcRate(d3, regCount));
+            vo.setD7Rate(calcRate(d7, regCount));
+            vo.setD14Rate(calcRate(d14, regCount));
+            vo.setD30Rate(calcRate(d30, regCount));
+            result.add(vo);
+        }
+        return result;
+    }
+
+    private BigDecimal calcRate(long activeCount, long regCount) {
+        if (regCount <= 0 || activeCount <= 0) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        return BigDecimal.valueOf(activeCount)
+                .multiply(new BigDecimal("100"))
+                .divide(BigDecimal.valueOf(regCount), 2, RoundingMode.HALF_UP);
     }
 }

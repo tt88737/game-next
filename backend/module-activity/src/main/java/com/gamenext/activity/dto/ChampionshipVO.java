@@ -14,5 +14,7 @@ public class ChampionshipVO {
     private LocalDateTime endTime;
     private BigDecimal prizePool;
     private Integer status;
+    private String rewardTiersJson;
+    private Integer fillVirtualBots;
     private LocalDateTime createTime;
 }

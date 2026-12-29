@@ -13,12 +13,16 @@ import com.gamenext.activity.entity.ActNewUserGift;
 import com.gamenext.activity.entity.ActRewardClaim;
 import com.gamenext.activity.entity.ActTierConfig;
 import com.gamenext.activity.entity.ActTurntableSlot;
+import com.gamenext.activity.entity.MallScoreAccount;
+import com.gamenext.activity.entity.MallScoreLedger;
 import com.gamenext.activity.mapper.ActChampionshipEntryMapper;
 import com.gamenext.activity.mapper.ActChampionshipMapper;
 import com.gamenext.activity.mapper.ActNewUserGiftMapper;
 import com.gamenext.activity.mapper.ActRewardClaimMapper;
 import com.gamenext.activity.mapper.ActTierConfigMapper;
 import com.gamenext.activity.mapper.ActTurntableSlotMapper;
+import com.gamenext.activity.mapper.MallScoreAccountMapper;
+import com.gamenext.activity.mapper.MallScoreLedgerMapper;
 import com.gamenext.common.api.GameStatsQueryApi;
 import com.gamenext.common.api.MemberBriefDTO;
 import com.gamenext.common.api.MemberQueryApi;
@@ -53,15 +57,19 @@ import java.util.stream.Collectors;
 public class ActivityService {
 
     public static final String ACT_CHECK_IN = "CHECK_IN";
+    public static final String ACT_CHECK_IN_MAKEUP = "CHECK_IN_MAKEUP";
     public static final String ACT_FIRST_RECHARGE = "FIRST_RECHARGE";
     public static final String ACT_TURNTABLE = "TURNTABLE";
     public static final String ACT_NEW_USER = "NEW_USER";
     public static final String ACT_BIND_CARD = "BIND_CARD";
     public static final String ACT_OLD_MEMBER_RETURN = "OLD_MEMBER_RETURN";
+    public static final String ACT_APP_INSTALL_BONUS = "APP_INSTALL_BONUS";
 
     private static final BigDecimal DEFAULT_BIND_CARD_BONUS = new BigDecimal("8.00");
     private static final int DEFAULT_RETURN_DAYS = 7;
     private static final BigDecimal DEFAULT_RETURN_BONUS = new BigDecimal("18.00");
+    private static final long DEFAULT_CHECKIN_MAKEUP_SCORE_COST = 50L;
+    private static final BigDecimal DEFAULT_APP_INSTALL_BONUS = new BigDecimal("8.00");
 
     private static final BigDecimal DEFAULT_CHECK_IN_MIN_RECHARGE = new BigDecimal("100");
     private static final List<BigDecimal> CHECK_IN_REWARDS = List.of(
@@ -107,6 +115,8 @@ public class ActivityService {
     private final ActChampionshipEntryMapper championshipEntryMapper;
     private final ActTierConfigMapper tierConfigMapper;
     private final ActTurntableSlotMapper turntableSlotMapper;
+    private final MallScoreAccountMapper scoreAccountMapper;
+    private final MallScoreLedgerMapper scoreLedgerMapper;
     private final WalletQueryApi walletQueryApi;
     private final WalletMutationApi walletMutationApi;
     private final GameStatsQueryApi gameStatsQueryApi;
@@ -217,6 +227,135 @@ public class ActivityService {
                 "rewardAmount", rewardAmount,
                 "orderNo", orderNo
         );
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> makeupCheckIn() {
+        Long userId = SecurityUtils.getCurrentUserId();
+        memberQueryApi.checkNotBlacklisted(userId, "ACTIVITY", "您已被限制参与活动领奖");
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        String todayStr = today.format(DateTimeFormatter.ISO_LOCAL_DATE);
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+
+        boolean alreadyMakeup = rewardClaimMapper.selectCount(
+                new LambdaQueryWrapper<ActRewardClaim>()
+                        .eq(ActRewardClaim::getUserId, userId)
+                        .eq(ActRewardClaim::getActType, ACT_CHECK_IN_MAKEUP)
+                        .eq(ActRewardClaim::getPeriodKey, todayStr)
+        ) > 0;
+        if (alreadyMakeup) {
+            throw new BizException(ErrorCode.DUPLICATE_DATA, "今日已补签，每天最多补签 1 次");
+        }
+
+        BigDecimal costDec = sysConfigQueryApi.getDecimal(
+                "checkin_makeup_score_cost",
+                BigDecimal.valueOf(DEFAULT_CHECKIN_MAKEUP_SCORE_COST)
+        );
+        long scoreCost = (costDec == null || costDec.longValue() <= 0)
+                ? DEFAULT_CHECKIN_MAKEUP_SCORE_COST
+                : costDec.longValue();
+
+        int updated = scoreAccountMapper.deductScoreIfSufficient(userId, scoreCost, now);
+        if (updated == 0) {
+            throw new BizException(ErrorCode.BIZ_ERROR, "积分不足，补签需要 " + scoreCost + " 积分");
+        }
+
+        String orderNo = ActivityNoGenerator.nextNo("MKP");
+        MallScoreAccount latestAcc = scoreAccountMapper.selectById(userId);
+        MallScoreLedger ledger = new MallScoreLedger();
+        ledger.setUserId(userId);
+        ledger.setBizType(ACT_CHECK_IN_MAKEUP);
+        ledger.setBizNo(orderNo);
+        ledger.setDelta(-scoreCost);
+        ledger.setScoreAfter(latestAcc != null ? latestAcc.getScore() : 0L);
+        ledger.setRemark("连续签到积分补签");
+        ledger.setCreateTime(now);
+        scoreLedgerMapper.insert(ledger);
+
+        List<ActRewardClaim> claims = rewardClaimMapper.selectList(
+                new LambdaQueryWrapper<ActRewardClaim>()
+                        .eq(ActRewardClaim::getUserId, userId)
+                        .eq(ActRewardClaim::getActType, ACT_CHECK_IN)
+        );
+        Set<String> claimedDates = claims.stream().map(ActRewardClaim::getPeriodKey).collect(Collectors.toSet());
+        List<BigDecimal> checkInRewards = loadCheckInRewards();
+        int prevStreak = calcStreakDays(claimedDates, today, false);
+        int dayNo = (prevStreak % checkInRewards.size()) + 1;
+        BigDecimal rewardAmount = checkInRewards.get(dayNo - 1);
+
+        ActRewardClaim claim = new ActRewardClaim();
+        claim.setUserId(userId);
+        claim.setActType(ACT_CHECK_IN_MAKEUP);
+        claim.setPeriodKey(todayStr);
+        claim.setGearNo(dayNo);
+        claim.setRewardAmount(rewardAmount);
+        claim.setRewardDesc("积分补签第" + dayNo + "天");
+        claim.setOrderNo(orderNo);
+        claim.setCreateTime(now);
+        try {
+            rewardClaimMapper.insert(claim);
+        } catch (DuplicateKeyException ex) {
+            throw new BizException(ErrorCode.DUPLICATE_DATA, "今日已补签，每天最多补签 1 次");
+        }
+
+        walletMutationApi.creditBonus(
+                userId,
+                "ACT_CHECK_IN_MAKEUP",
+                orderNo,
+                rewardAmount,
+                BigDecimal.ONE,
+                "连续签到积分补签第" + dayNo + "天奖励"
+        );
+
+        return Map.of(
+                "dayNo", dayNo,
+                "rewardAmount", rewardAmount,
+                "scoreCost", scoreCost,
+                "orderNo", orderNo
+        );
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> claimAppInstallBonus() {
+        Long userId = SecurityUtils.getCurrentUserId();
+        memberQueryApi.checkNotBlacklisted(userId, "ACTIVITY", "您已被限制参与活动领奖");
+        boolean alreadyClaimed = rewardClaimMapper.selectCount(
+                new LambdaQueryWrapper<ActRewardClaim>()
+                        .eq(ActRewardClaim::getUserId, userId)
+                        .eq(ActRewardClaim::getActType, ACT_APP_INSTALL_BONUS)
+                        .eq(ActRewardClaim::getPeriodKey, "ALL")
+        ) > 0;
+        if (alreadyClaimed) {
+            throw new BizException(ErrorCode.ORDER_ALREADY_HANDLED, "客户端安装见面礼已领取，请勿重复领取");
+        }
+
+        BigDecimal bonus = getPositiveConfigDecimal("app_install_bonus_amount", DEFAULT_APP_INSTALL_BONUS);
+        String orderNo = ActivityNoGenerator.nextNo("APP");
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+
+        ActRewardClaim claim = new ActRewardClaim();
+        claim.setUserId(userId);
+        claim.setActType(ACT_APP_INSTALL_BONUS);
+        claim.setPeriodKey("ALL");
+        claim.setGearNo(1);
+        claim.setRewardAmount(bonus);
+        claim.setRewardDesc("客户端安装见面礼");
+        claim.setOrderNo(orderNo);
+        claim.setCreateTime(now);
+        try {
+            rewardClaimMapper.insert(claim);
+        } catch (DuplicateKeyException e) {
+            throw new BizException(ErrorCode.ORDER_ALREADY_HANDLED, "客户端安装见面礼已领取，请勿重复领取");
+        }
+
+        walletMutationApi.creditBonus(userId, ACT_APP_INSTALL_BONUS, orderNo, bonus, BigDecimal.ONE, "客户端安装见面礼");
+        BigDecimal balance = queryCurrentBalance(userId);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("amount", bonus);
+        result.put("balance", balance);
+        result.put("orderNo", orderNo);
+        return result;
     }
 
     public PageResult<Map<String, Object>> pageCheckInRecords(PageQuery query, Long userId, String memberAccount, String periodKey) {
@@ -580,6 +719,17 @@ public class ActivityService {
 
     // ======================== 5. 锦标赛 ========================
 
+    private static final String DEFAULT_REWARD_TIERS_JSON =
+            "[{\"rankFrom\":1,\"rankTo\":1,\"ratio\":0.50},{\"rankFrom\":2,\"rankTo\":2,\"ratio\":0.30},{\"rankFrom\":3,\"rankTo\":3,\"ratio\":0.20}]";
+    private static final List<String> VIRTUAL_BOT_ACCOUNTS = List.of("vi***82", "ka***19", "lu***05", "ze***64", "ha***37");
+    private static final List<BigDecimal> VIRTUAL_BOT_SCORES = List.of(
+            new BigDecimal("380.00"),
+            new BigDecimal("260.00"),
+            new BigDecimal("180.00"),
+            new BigDecimal("120.00"),
+            new BigDecimal("60.00")
+    );
+
     public List<Map<String, Object>> listH5Championships() {
         Long userId = SecurityUtils.getCurrentUserId();
         List<ActChampionship> list = championshipMapper.selectList(
@@ -603,6 +753,8 @@ public class ActivityService {
             m.put("endTime", c.getEndTime());
             m.put("prizePool", c.getPrizePool());
             m.put("status", c.getStatus());
+            m.put("rewardTiersJson", resolveRewardTiersJson(c.getRewardTiersJson()));
+            m.put("fillVirtualBots", c.getFillVirtualBots() != null ? c.getFillVirtualBots() : 1);
             m.put("joined", my != null);
             m.put("myBetAmount", my != null ? my.getBetAmount() : BigDecimal.ZERO);
             return m;
@@ -633,31 +785,93 @@ public class ActivityService {
         }
     }
 
+    @SuppressWarnings("unchecked")
     public List<Map<String, Object>> getChampionshipRanks(Long championshipId) {
+        return (List<Map<String, Object>>) getChampionshipDetail(championshipId).get("ranks");
+    }
+
+    public Map<String, Object> getChampionshipDetail(Long championshipId) {
+        ActChampionship champ = championshipMapper.selectById(championshipId);
+        if (champ == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "锦标赛不存在");
+        }
+        Long currentUserId = SecurityUtils.getCurrentUserId();
+        int fillVirtualBots = champ.getFillVirtualBots() != null ? champ.getFillVirtualBots() : 1;
+        String rewardTiersJson = resolveRewardTiersJson(champ.getRewardTiersJson());
+
         List<ActChampionshipEntry> entries = championshipEntryMapper.selectList(
                 new LambdaQueryWrapper<ActChampionshipEntry>()
                         .eq(ActChampionshipEntry::getChampionshipId, championshipId)
                         .orderByDesc(ActChampionshipEntry::getBetAmount)
                         .orderByAsc(ActChampionshipEntry::getId)
         );
-        if (entries.isEmpty()) {
-            return Collections.emptyList();
-        }
-        Map<Long, MemberBriefDTO> memberMap = memberQueryApi.batchGetMembers(
-                entries.stream().map(ActChampionshipEntry::getUserId).toList()
-        );
-        List<Map<String, Object>> ranks = new ArrayList<>();
-        for (int i = 0; i < entries.size(); i++) {
-            ActChampionshipEntry e = entries.get(i);
+        Map<Long, MemberBriefDTO> memberMap = entries.isEmpty()
+                ? Collections.emptyMap()
+                : memberQueryApi.batchGetMembers(entries.stream().map(ActChampionshipEntry::getUserId).toList());
+
+        List<Map<String, Object>> combined = new ArrayList<>();
+        for (ActChampionshipEntry e : entries) {
             MemberBriefDTO m = memberMap.get(e.getUserId());
             Map<String, Object> row = new LinkedHashMap<>();
-            row.put("rank", i + 1);
             row.put("userId", e.getUserId());
             row.put("memberAccount", m != null ? m.getAccount() : "用户" + e.getUserId());
-            row.put("betAmount", e.getBetAmount());
-            ranks.add(row);
+            row.put("betAmount", e.getBetAmount() != null ? e.getBetAmount() : BigDecimal.ZERO);
+            row.put("isBot", false);
+            combined.add(row);
         }
-        return ranks;
+
+        if (fillVirtualBots == 1 && combined.size() < 5) {
+            int need = 5 - combined.size();
+            for (int i = 0; i < need; i++) {
+                Map<String, Object> botRow = new LinkedHashMap<>();
+                botRow.put("userId", null);
+                botRow.put("memberAccount", VIRTUAL_BOT_ACCOUNTS.get(i));
+                botRow.put("betAmount", VIRTUAL_BOT_SCORES.get(i));
+                botRow.put("isBot", true);
+                combined.add(botRow);
+            }
+        }
+
+        combined.sort((a, b) -> {
+            BigDecimal scoreA = (BigDecimal) a.get("betAmount");
+            BigDecimal scoreB = (BigDecimal) b.get("betAmount");
+            int cmp = scoreB.compareTo(scoreA);
+            if (cmp != 0) {
+                return cmp;
+            }
+            boolean botA = Boolean.TRUE.equals(a.get("isBot"));
+            boolean botB = Boolean.TRUE.equals(b.get("isBot"));
+            return Boolean.compare(botA, botB);
+        });
+
+        Integer myRank = null;
+        BigDecimal myScore = BigDecimal.ZERO;
+        BigDecimal gapToPrev = null;
+
+        for (int i = 0; i < combined.size(); i++) {
+            Map<String, Object> row = combined.get(i);
+            int rank = i + 1;
+            row.put("rank", rank);
+            if (!Boolean.TRUE.equals(row.get("isBot")) && currentUserId.equals(row.get("userId"))) {
+                myRank = rank;
+                myScore = (BigDecimal) row.get("betAmount");
+                if (i > 0) {
+                    BigDecimal prevScore = (BigDecimal) combined.get(i - 1).get("betAmount");
+                    gapToPrev = prevScore.subtract(myScore).max(BigDecimal.ZERO);
+                } else {
+                    gapToPrev = BigDecimal.ZERO;
+                }
+            }
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("ranks", combined);
+        result.put("myRank", myRank);
+        result.put("myScore", myScore);
+        result.put("gapToPrev", gapToPrev);
+        result.put("rewardTiersJson", rewardTiersJson);
+        result.put("fillVirtualBots", fillVirtualBots);
+        return result;
     }
 
     public PageResult<ChampionshipVO> pageAdminChampionships(PageQuery query, String title, Integer status) {
@@ -681,6 +895,8 @@ public class ActivityService {
         champ.setEndTime(req.getEndTime());
         champ.setPrizePool(req.getPrizePool());
         champ.setStatus(1);
+        champ.setRewardTiersJson(resolveRewardTiersJson(req.getRewardTiersJson()));
+        champ.setFillVirtualBots(req.getFillVirtualBots() != null && req.getFillVirtualBots() == 0 ? 0 : 1);
         champ.setCreateTime(LocalDateTime.now(ZoneOffset.UTC));
         championshipMapper.insert(champ);
         return toChampionshipVO(champ);
@@ -694,8 +910,14 @@ public class ActivityService {
         vo.setEndTime(c.getEndTime());
         vo.setPrizePool(c.getPrizePool());
         vo.setStatus(c.getStatus());
+        vo.setRewardTiersJson(resolveRewardTiersJson(c.getRewardTiersJson()));
+        vo.setFillVirtualBots(c.getFillVirtualBots() != null ? c.getFillVirtualBots() : 1);
         vo.setCreateTime(c.getCreateTime());
         return vo;
+    }
+
+    private String resolveRewardTiersJson(String raw) {
+        return StringUtils.hasText(raw) ? raw.trim() : DEFAULT_REWARD_TIERS_JSON;
     }
 
     // ======================== Helpers ========================

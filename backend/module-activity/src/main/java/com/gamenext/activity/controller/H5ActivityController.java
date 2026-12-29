@@ -1,5 +1,6 @@
 package com.gamenext.activity.controller;
 
+import com.gamenext.activity.dto.FirstLossBackInfoVO;
 import com.gamenext.activity.dto.GiftCodeRedeemReq;
 import com.gamenext.activity.dto.H5ReliefInfoVO;
 import com.gamenext.activity.dto.H5TaskItemVO;
@@ -8,6 +9,7 @@ import com.gamenext.activity.dto.NewUserClaimReq;
 import com.gamenext.activity.dto.PddWheelInfoVO;
 import com.gamenext.activity.dto.SuperJackpotVO;
 import com.gamenext.activity.service.ActivityService;
+import com.gamenext.activity.service.FirstRechargeLossBackService;
 import com.gamenext.activity.service.GiftCodeService;
 import com.gamenext.activity.service.Marketing1to1Service;
 import com.gamenext.activity.service.PddWheelService;
@@ -32,6 +34,7 @@ public class H5ActivityController {
     private final TaskReliefService taskReliefService;
     private final SuperJackpotService superJackpotService;
     private final Marketing1to1Service marketing1to1Service;
+    private final FirstRechargeLossBackService firstRechargeLossBackService;
 
     @GetMapping("/check-in/info")
     public Result<Map<String, Object>> checkInInfo() {
@@ -41,6 +44,16 @@ public class H5ActivityController {
     @PostMapping("/check-in/claim")
     public Result<Map<String, Object>> claimCheckIn() {
         return Result.ok(activityService.claimCheckIn());
+    }
+
+    @PostMapping("/check-in/makeup")
+    public Result<Map<String, Object>> makeupCheckIn() {
+        return Result.ok(activityService.makeupCheckIn());
+    }
+
+    @PostMapping("/app-install-bonus/claim")
+    public Result<Map<String, Object>> claimAppInstallBonus() {
+        return Result.ok(activityService.claimAppInstallBonus());
     }
 
     @GetMapping("/first-recharge/info")
@@ -92,6 +105,11 @@ public class H5ActivityController {
     @GetMapping("/championship/{id}/ranks")
     public Result<List<Map<String, Object>>> championshipRanks(@PathVariable("id") Long id) {
         return Result.ok(activityService.getChampionshipRanks(id));
+    }
+
+    @GetMapping("/championship/{id}/detail")
+    public Result<Map<String, Object>> championshipDetail(@PathVariable("id") Long id) {
+        return Result.ok(activityService.getChampionshipDetail(id));
     }
 
     // ======================== Phase B：口令红包 / 邀请转盘 / 任务 / 救济金 ========================
@@ -205,5 +223,17 @@ public class H5ActivityController {
     @PostMapping("/redeposit-bonus/{tierId}/claim")
     public Result<Map<String, Object>> claimRedepositBonus(@PathVariable("tierId") Long tierId) {
         return Result.ok(marketing1to1Service.claimRedepositBonus(tierId));
+    }
+
+    // ======================== Spec 38：首充当日净负盈利兜底包 ========================
+
+    @GetMapping("/first-loss-back")
+    public Result<FirstLossBackInfoVO> firstLossBackInfo() {
+        return Result.ok(firstRechargeLossBackService.getInfo());
+    }
+
+    @PostMapping("/first-loss-back/claim")
+    public Result<Map<String, Object>> claimFirstLossBack() {
+        return Result.ok(firstRechargeLossBackService.claim());
     }
 }

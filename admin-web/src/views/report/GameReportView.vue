@@ -4,6 +4,7 @@ import { Download, Refresh, Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import Decimal from 'decimal.js'
 import { exportGameReportCsv, fetchGameReport } from '@/api/report'
+import TrendChartCard from '@/components/TrendChartCard.vue'
 import type { GameReportRecord } from '@/types/api'
 import { extractPageList, formatAmount } from '@/utils/format'
 
@@ -203,6 +204,27 @@ function handleReset(): void {
   void loadGameReport()
 }
 
+const chartData = computed(() => {
+  const top15 = [...tableData.value]
+    .sort((a, b) => Number(getValidBet(b) || 0) - Number(getValidBet(a) || 0))
+    .slice(0, 15)
+  return {
+    categories: top15.map((row) => getDimensionName(row)),
+    series: [
+      {
+        name: '有效投注',
+        color: '#2563eb',
+        data: top15.map((row) => Number(getValidBet(row) || 0))
+      },
+      {
+        name: '平台盈亏',
+        color: '#10b981',
+        data: top15.map((row) => Number(getProfit(row) || 0))
+      }
+    ]
+  }
+})
+
 onMounted(() => {
   void loadGameReport()
 })
@@ -249,6 +271,16 @@ onMounted(() => {
         导出 CSV
       </el-button>
     </div>
+
+    <TrendChartCard
+      title="各游戏/厂商有效投注与平台盈亏对比"
+      subtitle="按有效投注降序展示前 15 项维度"
+      type="bar"
+      :loading="loading"
+      :categories="chartData.categories"
+      :series="chartData.series"
+      empty-text="当前条件暂无游戏盈亏对比数据"
+    />
 
     <div v-if="tableData.length > 0" class="summary-strip">
       <span>区间汇总：</span>

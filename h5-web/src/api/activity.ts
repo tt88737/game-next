@@ -2,12 +2,15 @@ import { http } from '@/utils/http';
 import type {
   ActivityTaskItem,
   ActivityTaskOverview,
+  AppInstallBonusResult,
   ApplyNewUserGiftPayload,
   ChampionshipItem,
   ChampionshipRankItem,
+  ChampionshipRanksResponse,
   CheckInInfo,
   ClaimActivityTaskResult,
   ClaimCheckInResult,
+  ClaimFirstLossBackResult,
   ClaimFirstRechargeResult,
   ClaimNewUserGiftPayload,
   ClaimNewUserGiftResult,
@@ -15,9 +18,11 @@ import type {
   ClaimSpecialBonusResult,
   ClaimSuperJackpotResult,
   DailyRankInfo,
+  FirstLossBackInfo,
   FirstRechargeInfo,
   GiftCodeRedeemResult,
   InvitationBonusInfo,
+  MakeupCheckInResult,
   MarketingClaimResult,
   NewUserGiftItem,
   NewUserGiftOverview,
@@ -42,6 +47,20 @@ export const activityApi = {
   /** 每日签到领奖（非幂等写接口，禁止重放） */
   claimCheckIn(): Promise<ClaimCheckInResult> {
     return http.post<ClaimCheckInResult>('/h5/activity/check-in/claim', undefined, {
+      noMutationReplay: true,
+    });
+  },
+
+  /** 连续签到积分补签（非幂等写接口，禁止重放） */
+  makeupCheckIn(): Promise<MakeupCheckInResult> {
+    return http.post<MakeupCheckInResult>('/h5/activity/check-in/makeup', undefined, {
+      noMutationReplay: true,
+    });
+  },
+
+  /** 领取客户端/桌面安装见面礼（非幂等写接口，禁止重放） */
+  claimAppInstallBonus(): Promise<AppInstallBonusResult> {
+    return http.post<AppInstallBonusResult>('/h5/activity/app-install-bonus/claim', undefined, {
       noMutationReplay: true,
     });
   },
@@ -104,10 +123,22 @@ export const activityApi = {
   },
 
   /** 查询锦标赛实时排名 */
-  getChampionshipRanks(id: string): Promise<ChampionshipRankItem[]> {
-    return http.get<ChampionshipRankItem[]>(
+  getChampionshipRanks(id: string): Promise<ChampionshipRankItem[] | ChampionshipRanksResponse> {
+    return http.get<ChampionshipRankItem[] | ChampionshipRanksResponse>(
       `/h5/activity/championship/${encodeURIComponent(id)}/ranks`,
     );
+  },
+
+  /** 查询首充当日净负盈利兜底包状态 */
+  getFirstLossBack(): Promise<FirstLossBackInfo> {
+    return http.get<FirstLossBackInfo>('/h5/activity/first-loss-back');
+  },
+
+  /** 一键领取首充包赔体验金（非幂等写接口，禁止重放） */
+  claimFirstLossBack(): Promise<ClaimFirstLossBackResult> {
+    return http.post<ClaimFirstLossBackResult>('/h5/activity/first-loss-back/claim', undefined, {
+      noMutationReplay: true,
+    });
   },
 
   /** 核销口令红包/兑换码（非幂等写接口，禁止重放） */

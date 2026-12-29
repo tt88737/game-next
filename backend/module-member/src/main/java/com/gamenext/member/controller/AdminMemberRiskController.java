@@ -6,6 +6,7 @@ import com.gamenext.common.result.Result;
 import com.gamenext.member.dto.MemberBlacklistCreateReq;
 import com.gamenext.member.dto.MemberBlacklistVO;
 import com.gamenext.member.dto.MemberLoginLogVO;
+import com.gamenext.member.dto.SameDeviceSummaryVO;
 import com.gamenext.member.dto.SameIpSummaryVO;
 import com.gamenext.member.service.MemberRiskService;
 import jakarta.validation.Valid;
@@ -36,6 +37,12 @@ public class AdminMemberRiskController {
     @GetMapping("/same-ip")
     public Result<List<SameIpSummaryVO>> listSameIpAccounts() {
         return Result.ok(memberRiskService.listSameIpAccounts());
+    }
+
+    @PreAuthorize("@perm.has('member:risk:list')")
+    @GetMapping("/same-device")
+    public Result<List<SameDeviceSummaryVO>> listSameDeviceAccounts() {
+        return Result.ok(memberRiskService.listSameDeviceAccounts());
     }
 
     @PreAuthorize("@perm.has('member:risk:list')")

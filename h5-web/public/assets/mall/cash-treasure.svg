@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#26190a"/>
+      <stop offset="55%" stop-color="#15100c"/>
+      <stop offset="100%" stop-color="#090807"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="52%" cy="44%" r="54%">
+      <stop offset="0%" stop-color="#ffdf85" stop-opacity="0.38"/>
+      <stop offset="55%" stop-color="#d4af37" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff2bd"/>
+      <stop offset="50%" stop-color="#d4af37"/>
+      <stop offset="100%" stop-color="#966812"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#bg)"/>
+  <rect width="400" height="300" fill="url(#glow)"/>
+  <!-- Sparkles & Coins -->
+  <circle cx="88" cy="96" r="18" fill="none" stroke="url(#gold)" stroke-width="3" opacity="0.55"/>
+  <text x="88" y="102" text-anchor="middle" fill="#f4dc8f" font-family="Arial,sans-serif" font-weight="900" font-size="16" opacity="0.7">¥</text>
+  <circle cx="316" cy="84" r="22" fill="none" stroke="url(#gold)" stroke-width="3.5" opacity="0.65"/>
+  <text x="316" y="91" text-anchor="middle" fill="#f4dc8f" font-family="Arial,sans-serif" font-weight="900" font-size="19" opacity="0.8">¥</text>
+  <!-- Treasure Chest -->
+  <g transform="translate(128, 70)">
+    <!-- Lid -->
+    <path d="M 12 46 Q 72 6 132 46 L 140 66 L 4 66 Z" fill="#23190e" stroke="url(#gold)" stroke-width="3.5"/>
+    <!-- Body -->
+    <rect x="8" y="66" width="128" height="72" rx="10" fill="#17120c" stroke="url(#gold)" stroke-width="3.5"/>
+    <!-- Gold Straps -->
+    <rect x="30" y="34" width="12" height="104" rx="3" fill="url(#gold)" opacity="0.85"/>
+    <rect x="102" y="34" width="12" height="104" rx="3" fill="url(#gold)" opacity="0.85"/>
+    <!-- Lock -->
+    <rect x="60" y="56" width="24" height="28" rx="6" fill="url(#gold)"/>
+    <circle cx="72" cy="68" r="4" fill="#17120c"/>
+    <rect x="70" y="70" width="4" height="8" rx="2" fill="#17120c"/>
+  </g>
+  <!-- Badge -->
+  <rect x="24" y="22" width="106" height="28" rx="14" fill="rgba(212,175,55,0.2)" stroke="#d4af37" stroke-width="1.2"/>
+  <text x="77" y="41" text-anchor="middle" fill="#f4dc8f" font-family="Arial,sans-serif" font-weight="800" font-size="12">LUCKY DRAW</text>
+  <!-- Title -->
+  <text x="26" y="254" fill="url(#gold)" font-family="Arial,sans-serif" font-weight="900" font-size="22" letter-spacing="0.8">CASH TREASURE</text>
+  <text x="26" y="278" fill="#c7b593" font-family="PingFang SC,Arial,sans-serif" font-size="12" font-weight="600">幸运夺宝宝箱 · 满额即开派奖</text>
+</svg>

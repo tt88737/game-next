@@ -9,4 +9,5 @@ import lombok.EqualsAndHashCode;
 public class TeamPageQuery extends PageQuery {
 
     private Integer distance;
+    private Boolean onlyUnrecharged;
 }

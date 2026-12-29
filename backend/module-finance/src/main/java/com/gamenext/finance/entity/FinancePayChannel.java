@@ -34,6 +34,11 @@ public class FinancePayChannel {
     private BigDecimal feeRate;
     private BigDecimal fixedFee;
     private BigDecimal dailyLimit;
+    private Integer weight;
+    private Integer failThreshold;
+    private Integer consecutiveFails;
+    private LocalDateTime circuitOpenUntil;
+    private String bonusTiersJson;
     private Integer sortOrder;
     private Integer status;
     private String remark;

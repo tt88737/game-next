@@ -21,6 +21,11 @@ public interface WalletQueryApi {
     RechargeStatsDTO getApprovedRechargeStats(Long userId, LocalDateTime dayStart, LocalDateTime dayEnd);
 
     /**
+     * 查询会员历史首笔已审核入账充值时间（无记录时返回 null）。
+     */
+    LocalDateTime getFirstApprovedRechargeTime(Long userId);
+
+    /**
      * 批量查询会员历史累计已审充值总额。
      */
     Map<Long, BigDecimal> batchSumApprovedRecharge(Collection<Long> userIds);

@@ -20,6 +20,8 @@ public class MemberLoginLog {
 
     private String loginIp;
 
+    private String deviceFp;
+
     private String userAgent;
 
     private String loginStatus;

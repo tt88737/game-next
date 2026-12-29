@@ -40,6 +40,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
@@ -283,7 +285,42 @@ public class MallService {
             );
         }
 
+        // 自动开启下一期同类夺宝活动，确保商城始终有可参与期次
+        MallProduct nextRound = new MallProduct();
+        nextRound.setTitle(nextRaffleTitle(product.getTitle()));
+        nextRound.setKind(KIND_RAFFLE);
+        nextRound.setCoverUrl(product.getCoverUrl());
+        nextRound.setScoreCost(product.getScoreCost());
+        nextRound.setStock(product.getStock() != null ? product.getStock() : 1);
+        nextRound.setTaskNum(product.getTaskNum());
+        nextRound.setSoldNum(0);
+        nextRound.setPrizeCash(product.getPrizeCash());
+        nextRound.setPresetCode(null);
+        nextRound.setWinCode(null);
+        nextRound.setWinnerUserId(null);
+        nextRound.setStatus(0);
+        nextRound.setCreateTime(now);
+        nextRound.setUpdateTime(now);
+        productMapper.insert(nextRound);
+
         return new DrawResult(winCode, winnerUserId);
+    }
+
+    private static final Pattern RAFFLE_ROUND_PATTERN = Pattern.compile("[（(]第(\\d+)期[）)]");
+
+    private String nextRaffleTitle(String title) {
+        if (!StringUtils.hasText(title)) {
+            return "幸运夺宝（新一期）";
+        }
+        Matcher matcher = RAFFLE_ROUND_PATTERN.matcher(title);
+        if (matcher.find()) {
+            long nextIssue = Long.parseLong(matcher.group(1)) + 1L;
+            return matcher.replaceFirst("（第" + nextIssue + "期）");
+        }
+        if (title.endsWith("（新一期）")) {
+            return title;
+        }
+        return title + "（新一期）";
     }
 
     public PageResult<Map<String, Object>> pageH5Orders(PageQuery query, Integer kind) {

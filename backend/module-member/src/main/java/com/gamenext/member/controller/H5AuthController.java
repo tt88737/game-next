@@ -31,14 +31,26 @@ public class H5AuthController {
     @PostMapping("/register")
     public Result<H5AuthResp> register(@Valid @RequestBody H5RegisterReq req, HttpServletRequest request) {
         String ip = extractClientIp(request);
-        return Result.ok(memberAuthService.register(req, ip));
+        String ua = request.getHeader("User-Agent");
+        String deviceFp = extractDeviceFp(req.getDeviceFp(), request);
+        return Result.ok(memberAuthService.register(req, ip, ua, deviceFp));
     }
 
     @PostMapping("/login")
     public Result<H5AuthResp> login(@Valid @RequestBody H5LoginReq req, HttpServletRequest request) {
         String ip = extractClientIp(request);
         String ua = request.getHeader("User-Agent");
-        return Result.ok(memberAuthService.login(req, ip, ua));
+        String deviceFp = extractDeviceFp(req.getDeviceFp(), request);
+        return Result.ok(memberAuthService.login(req, ip, ua, deviceFp));
+    }
+
+    private String extractDeviceFp(String bodyFp, HttpServletRequest request) {
+        String fp = StringUtils.hasText(bodyFp) ? bodyFp.trim() : request.getHeader("X-Device-Fp");
+        if (!StringUtils.hasText(fp)) {
+            return "";
+        }
+        String trimmed = fp.trim();
+        return trimmed.length() <= 64 ? trimmed : trimmed.substring(0, 64);
     }
 
     private String extractClientIp(HttpServletRequest request) {

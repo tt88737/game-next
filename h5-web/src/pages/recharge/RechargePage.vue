@@ -25,8 +25,8 @@
             @click="pickChannel(ch)"
           >
             <span class="channel-btn__name">{{ ch.channelName }}</span>
-            <span v-if="hasBonus(ch.bonusRate)" class="channel-btn__bonus">
-              赠 {{ formatBonusRate(ch.bonusRate) }}%
+            <span v-if="getChannelBadgeText(ch)" class="channel-btn__bonus">
+              {{ getChannelBadgeText(ch) }}
             </span>
           </button>
         </div>
@@ -63,10 +63,25 @@
             <span class="channel-info__value mono-num gold-text">{{ limitText }}</span>
           </div>
           <div v-if="hasBonus(activeChannel.bonusRate)" class="channel-info__row">
-            <span class="channel-info__label">通道赠送</span>
+            <span class="channel-info__label">基础赠送</span>
             <span class="channel-info__value gold-text">
               赠 {{ formatBonusRate(activeChannel.bonusRate) }}%
             </span>
+          </div>
+          <div v-if="activeBonusTiers.length > 0" class="bonus-tiers-box">
+            <div class="bonus-tiers-head">阶梯加赠（点击金额快速填入）</div>
+            <div class="bonus-tiers-list">
+              <button
+                v-for="tier in activeBonusTiers"
+                :key="tier.minAmount"
+                type="button"
+                class="bonus-tier-pill tap-press"
+                :class="{ 'is-hit': matchedBonusTier?.minAmount === tier.minAmount }"
+                @click="pickPreset(String(tier.minAmount))"
+              >
+                满 ¥{{ tier.minAmount }} 赠 {{ formatBonusRate(tier.bonusRate) }}%
+              </button>
+            </div>
           </div>
           <div v-if="activeChannel.remark" class="channel-info__remark">
             {{ activeChannel.remark }}
@@ -103,6 +118,19 @@
             clearable
           />
         </van-cell-group>
+
+        <div v-if="isPositiveMoney(amountInput) && effectiveBonusRate > 0" class="bonus-estimate-tip">
+          <van-icon name="gift-o" />
+          <span>
+            本笔预计额外赠送 <strong class="mono-num gold-text">¥ {{ estimatedBonusAmount }}</strong>
+            （{{ formatBonusRate(effectiveBonusRate) }}%）
+            <template v-if="nextBonusTierHint"> · {{ nextBonusTierHint }}</template>
+          </span>
+        </div>
+        <div v-else-if="nextBonusTierHint" class="bonus-estimate-tip is-hint">
+          <van-icon name="info-o" />
+          <span>{{ nextBonusTierHint }}</span>
+        </div>
 
         <div v-if="isUsdtChannel && isPositiveMoney(amountInput)" class="usdt-estimate-tip">
           <van-icon name="exchange" />
@@ -526,6 +554,87 @@ function hasBonus(rate: string | number | undefined): boolean {
 function formatBonusRate(rate: string | number | undefined): string {
   return toDecimal(rate).mul(100).toDecimalPlaces(2).toString();
 }
+
+interface BonusTier {
+  minAmount: number;
+  bonusRate: number;
+}
+
+function parseBonusTiers(json?: string): BonusTier[] {
+  if (!json || typeof json !== 'string') return [];
+  try {
+    const parsed = JSON.parse(json);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((item) => ({
+        minAmount: Number(item?.minAmount ?? 0),
+        bonusRate: Number(item?.bonusRate ?? 0),
+      }))
+      .filter(
+        (item) =>
+          Number.isFinite(item.minAmount) &&
+          item.minAmount > 0 &&
+          Number.isFinite(item.bonusRate) &&
+          item.bonusRate > 0,
+      )
+      .sort((a, b) => a.minAmount - b.minAmount);
+  } catch {
+    return [];
+  }
+}
+
+function getChannelBadgeText(ch: H5PayChannelItem): string {
+  const tiers = parseBonusTiers(ch.bonusTiersJson);
+  if (tiers.length > 0) {
+    const maxRate = Math.max(...tiers.map((t) => t.bonusRate));
+    return `最高赠 ${formatBonusRate(maxRate)}%`;
+  }
+  if (hasBonus(ch.bonusRate)) {
+    return `赠 ${formatBonusRate(ch.bonusRate)}%`;
+  }
+  return '';
+}
+
+const activeBonusTiers = computed<BonusTier[]>(() => {
+  return parseBonusTiers(activeChannel.value?.bonusTiersJson);
+});
+
+const numericAmount = computed(() => {
+  const n = Number(amountInput.value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+});
+
+const matchedBonusTier = computed<BonusTier | null>(() => {
+  if (numericAmount.value <= 0 || activeBonusTiers.value.length === 0) return null;
+  let matched: BonusTier | null = null;
+  for (const tier of activeBonusTiers.value) {
+    if (numericAmount.value >= tier.minAmount) {
+      matched = tier;
+    }
+  }
+  return matched;
+});
+
+const effectiveBonusRate = computed(() => {
+  if (matchedBonusTier.value) {
+    return matchedBonusTier.value.bonusRate;
+  }
+  const base = Number(activeChannel.value?.bonusRate ?? 0);
+  return Number.isFinite(base) && base > 0 ? base : 0;
+});
+
+const estimatedBonusAmount = computed(() => {
+  if (numericAmount.value <= 0 || effectiveBonusRate.value <= 0) return '0.00';
+  return toDecimal(numericAmount.value).mul(effectiveBonusRate.value).toFixed(2);
+});
+
+const nextBonusTierHint = computed(() => {
+  if (activeBonusTiers.value.length === 0) return '';
+  const next = activeBonusTiers.value.find((t) => numericAmount.value < t.minAmount);
+  if (!next) return '';
+  const gap = toDecimal(next.minAmount).minus(numericAmount.value).toFixed(2);
+  return `再充 ¥${gap} 可享 ${formatBonusRate(next.bonusRate)}% 阶梯加赠`;
+});
 
 function pickChannel(channel: H5PayChannelItem): void {
   void hapticLight();
@@ -1098,5 +1207,59 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.bonus-tiers-box {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(212, 175, 55, 0.22);
+}
+
+.bonus-tiers-head {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.bonus-tiers-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bonus-tier-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #f4dc8f;
+  background: rgba(212, 175, 55, 0.08);
+  border: 1px solid rgba(212, 175, 55, 0.28);
+  cursor: pointer;
+}
+
+.bonus-tier-pill.is-hit {
+  background: linear-gradient(90deg, #f4dc8f, #d4af37);
+  color: #141720;
+  border-color: #d4af37;
+}
+
+.bonus-estimate-tip {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(212, 175, 55, 0.12);
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  color: #f4dc8f;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bonus-estimate-tip.is-hint {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: var(--text-secondary);
 }
 </style>

@@ -67,6 +67,19 @@ public interface ReportMapper {
         private BigDecimal winAmount;
     }
 
+    @Data
+    class CohortRegRow {
+        private LocalDate regDate;
+        private long regCount;
+    }
+
+    @Data
+    class CohortLoginRow {
+        private LocalDate regDate;
+        private LocalDate loginDate;
+        private long activeCount;
+    }
+
     @Select("""
             <script>
             SELECT COUNT(*) FROM member_user
@@ -353,4 +366,44 @@ public interface ReportMapper {
     List<GameStatsRow> aggregateThirdGameReport(@Param("startTime") LocalDateTime startTime,
                                                 @Param("endTime") LocalDateTime endTime,
                                                 @Param("excludeTest") boolean excludeTest);
+
+    @Select("""
+            <script>
+            SELECT CAST(u.create_time AS DATE) AS reg_date, COUNT(*) AS reg_count
+            FROM member_user u
+            WHERE u.is_test = 0
+              AND u.create_time &gt;= #{startTime}
+              AND u.create_time &lt; #{endTime}
+            <if test="channelCode != null and channelCode != ''">
+              AND u.channel_code = #{channelCode}
+            </if>
+            GROUP BY CAST(u.create_time AS DATE)
+            </script>
+            """)
+    List<CohortRegRow> dailyCohortRegister(@Param("startTime") LocalDateTime startTime,
+                                           @Param("endTime") LocalDateTime endTime,
+                                           @Param("channelCode") String channelCode);
+
+    @Select("""
+            <script>
+            SELECT CAST(u.create_time AS DATE) AS reg_date,
+                   CAST(l.created_at AS DATE) AS login_date,
+                   COUNT(DISTINCT l.user_id) AS active_count
+            FROM member_user u
+            INNER JOIN member_login_log l ON l.user_id = u.id
+            WHERE u.is_test = 0
+              AND l.login_status = 'SUCCESS'
+              AND u.create_time &gt;= #{startTime}
+              AND u.create_time &lt; #{endTime}
+              AND l.created_at &gt;= #{startTime}
+              AND l.created_at &lt; #{endTime}
+            <if test="channelCode != null and channelCode != ''">
+              AND u.channel_code = #{channelCode}
+            </if>
+            GROUP BY CAST(u.create_time AS DATE), CAST(l.created_at AS DATE)
+            </script>
+            """)
+    List<CohortLoginRow> dailyCohortRetention(@Param("startTime") LocalDateTime startTime,
+                                              @Param("endTime") LocalDateTime endTime,
+                                              @Param("channelCode") String channelCode);
 }

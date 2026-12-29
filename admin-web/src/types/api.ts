@@ -700,6 +700,14 @@ export interface NewUserGiftRecord {
 }
 
 /**
+ * 锦标赛名次奖励阶梯项
+ */
+export interface ChampionshipRewardTier {
+  rank: number
+  rate: number
+}
+
+/**
  * 锦标赛活动记录
  */
 export interface ChampionshipRecord {
@@ -707,6 +715,8 @@ export interface ChampionshipRecord {
   title: string
   prizePool?: string | number
   rewardPool?: string | number
+  rewardTiersJson?: string | null
+  fillVirtualBots?: boolean | number | null
   status?: number
   startTime: string
   endTime: string
@@ -718,6 +728,8 @@ export interface CreateChampionshipParams {
   prizePool: string | number
   startTime: string
   endTime: string
+  rewardTiersJson?: string
+  fillVirtualBots?: boolean
 }
 
 /**
@@ -983,6 +995,13 @@ export interface FinancePayChannelRecord {
   minAmount: string | number
   maxAmount: string | number
   bonusRate: string | number
+  bonusTiersJson?: string | null
+  weight?: number | null
+  failThreshold?: number | null
+  consecutiveFails?: number | null
+  circuitOpenUntil?: string | null
+  circuitOpen?: boolean | null
+  successRate24h?: number | string | null
   sortOrder: number
   status: number
   remark?: string | null
@@ -1006,6 +1025,9 @@ export interface SaveFinancePayChannelParams {
   minAmount: number | string
   maxAmount: number | string
   bonusRate: number | string
+  bonusTiersJson?: string
+  weight?: number
+  failThreshold?: number
   sortOrder: number
   status: number
   remark?: string
@@ -1317,6 +1339,20 @@ export interface SameIpGroupRecord {
 }
 
 /**
+ * 同设备指纹关联排查记录
+ */
+export interface SameDeviceGroupRecord {
+  deviceFp?: string
+  deviceFingerprint?: string
+  fp?: string
+  userCount?: number
+  accountCount?: number
+  usernames?: string[] | string
+  accounts?: string[] | string
+  lastLoginTime?: string
+}
+
+/**
  * 会员黑名单类型
  */
 export type MemberBlacklistType = 'ACTIVITY' | 'BETTING'
@@ -1599,6 +1635,28 @@ export interface AdvancedReportResponse {
   depositTiers?: AdvancedDepositTiers | null
   retentionSummary?: AdvancedRetentionSummary | null
   safeDaily?: AdvancedSafeDailyRecord[]
+}
+
+/**
+ * Cohort 留存队列分析记录
+ */
+export interface CohortRetentionRecord {
+  regDate?: string
+  statDate?: string
+  date?: string
+  regCount?: number
+  registerCount?: number
+  newUsers?: number
+  d1Count?: number | null
+  d1Rate?: number | string | null
+  d3Count?: number | null
+  d3Rate?: number | string | null
+  d7Count?: number | null
+  d7Rate?: number | string | null
+  d14Count?: number | null
+  d14Rate?: number | string | null
+  d30Count?: number | null
+  d30Rate?: number | string | null
 }
 
 /**
@@ -2145,4 +2203,40 @@ export interface ThirdHighWinAlertRecord {
   multiplier?: string | number
   createTime?: string
   settleTime?: string
+}
+
+/**
+ * ==================== Spec 38 (Wave B)：沉默会员流失唤醒雷达 ====================
+ */
+
+export interface WakeupRadarRecord {
+  userId: string | number
+  id?: string | number
+  account?: string
+  username?: string
+  memberAccount?: string
+  lastLoginTime?: string | null
+  registerTime?: string | null
+  createTime?: string | null
+  inactiveDays?: number
+  historyRecharge?: string | number
+  totalRecharge?: string | number
+  balance?: string | number
+  neverRecharged?: boolean
+  hasRecharged?: boolean
+}
+
+export interface WakeupBatchParams {
+  userIds: Array<string | number>
+  sendSiteMessage: boolean
+  messageTitle?: string
+  messageContent?: string
+  bonusAmount?: number
+  turnoverMultiplier?: number
+}
+
+export interface WakeupBatchResult {
+  totalCount?: number
+  messageSentCount?: number
+  bonusGrantedCount?: number
 }

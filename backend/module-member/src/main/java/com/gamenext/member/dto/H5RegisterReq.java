@@ -21,4 +21,6 @@ public class H5RegisterReq {
 
     @Size(max = 32, message = "渠道编码长度不能超过 32")
     private String channelCode;
+
+    private String deviceFp;
 }

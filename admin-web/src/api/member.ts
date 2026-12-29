@@ -16,9 +16,13 @@ import type {
   PageQuery,
   PageResult,
   RiskPenaltyRecord,
+  SameDeviceGroupRecord,
   SameIpGroupRecord,
   SaveMemberGroupParams,
-  UpdateMemberTestFlagParams
+  UpdateMemberTestFlagParams,
+  WakeupBatchParams,
+  WakeupBatchResult,
+  WakeupRadarRecord
 } from '@/types/api'
 
 export interface MemberQuery extends PageQuery {
@@ -92,6 +96,17 @@ export function fetchMemberLoginLogs(
 export function fetchSameIpGroups(): Promise<SameIpGroupRecord[] | PageResult<SameIpGroupRecord>> {
   return http.get<SameIpGroupRecord[] | PageResult<SameIpGroupRecord>>(
     '/admin/member/risk/same-ip'
+  )
+}
+
+/**
+ * 查询同设备指纹关联排查列表
+ */
+export function fetchSameDeviceRisk(): Promise<
+  SameDeviceGroupRecord[] | PageResult<SameDeviceGroupRecord>
+> {
+  return http.get<SameDeviceGroupRecord[] | PageResult<SameDeviceGroupRecord>>(
+    '/admin/member/risk/same-device'
   )
 }
 
@@ -310,6 +325,39 @@ export function resetMemberPassword(id: string | number, newPassword: string): P
   return http.post<void, { newPassword: string }>(
     `/admin/member/users/${id}/reset-password`,
     { newPassword },
+    { noMutationReplay: true }
+  )
+}
+
+export interface WakeupRadarQuery {
+  inactiveDays?: number
+  onlyNeverRecharged?: boolean
+  minHistoryRecharge?: number
+  pageNo?: number
+  pageSize?: number
+}
+
+/**
+ * 查询沉默/流失会员唤醒雷达列表
+ */
+export function fetchWakeupRadar(
+  params?: WakeupRadarQuery
+): Promise<PageResult<WakeupRadarRecord> | WakeupRadarRecord[]> {
+  return http.get<PageResult<WakeupRadarRecord> | WakeupRadarRecord[]>(
+    '/admin/member/wakeup-radar',
+    { params }
+  )
+}
+
+/**
+ * 一键批量唤醒沉默会员（发送站内信 / 发放唤醒彩金）
+ */
+export function submitWakeupBatch(
+  data: WakeupBatchParams
+): Promise<WakeupBatchResult | void> {
+  return http.post<WakeupBatchResult | void, WakeupBatchParams>(
+    '/admin/member/wakeup-batch',
+    data,
     { noMutationReplay: true }
   )
 }

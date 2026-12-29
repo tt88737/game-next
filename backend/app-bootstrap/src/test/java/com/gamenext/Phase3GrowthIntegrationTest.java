@@ -13,6 +13,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -43,6 +44,9 @@ class Phase3GrowthIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private FinanceWalletMapper walletMapper;
@@ -103,17 +107,22 @@ class Phase3GrowthIntegrationTest {
                 .andExpect(jsonPath("$.code").value(0));
 
         // 4. 账号 B 在 GameSim 下注 1000.00（LOSE）-> A 获 1 级返佣 6.0000；B 经验 +1000=11000；B 洗码池 +1000
-        mockMvc.perform(post("/api/v1/h5/game/third/sim-round")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenB)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "gameCode", "FORTUNE_TIGER",
-                                "roundOrderNo", "SIM_P3_0001",
-                                "betAmount", "1000.00",
-                                "outcome", "LOSE"
-                        ))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(0));
+        jdbcTemplate.update("UPDATE sys_config SET config_value = '0' WHERE config_key = 'rebate_anti_self_brush'");
+        try {
+            mockMvc.perform(post("/api/v1/h5/game/third/sim-round")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenB)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of(
+                                    "gameCode", "FORTUNE_TIGER",
+                                    "roundOrderNo", "SIM_P3_0001",
+                                    "betAmount", "1000.00",
+                                    "outcome", "LOSE"
+                            ))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value(0));
+        } finally {
+            jdbcTemplate.update("UPDATE sys_config SET config_value = '1' WHERE config_key = 'rebate_anti_self_brush'");
+        }
 
         // 5. 账号 C 人工加款 200 并下注彩票 100.00（有效投注 98.00）并开奖结算
         mockMvc.perform(post("/api/v1/admin/finance/manual-adjust")
@@ -156,10 +165,15 @@ class Phase3GrowthIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0));
 
-        mockMvc.perform(post("/api/v1/admin/game/lottery/issues/" + issueId + "/draw-now")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(0));
+        jdbcTemplate.update("UPDATE sys_config SET config_value = '0' WHERE config_key = 'rebate_anti_self_brush'");
+        try {
+            mockMvc.perform(post("/api/v1/admin/game/lottery/issues/" + issueId + "/draw-now")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value(0));
+        } finally {
+            jdbcTemplate.update("UPDATE sys_config SET config_value = '1' WHERE config_key = 'rebate_anti_self_brush'");
+        }
 
         // 6. 校验账号 A 推广概览与团队列表：1级1人、团队2人、待领返佣 6.0000 + 98*0.0030(0.2940) = 6.2940
         MvcResult overviewARes = mockMvc.perform(get("/api/v1/h5/growth/promotion/overview")

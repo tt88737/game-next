@@ -4,12 +4,18 @@ import { getAccessToken } from '@/utils/token'
 import type {
   AdvancedReportResponse,
   AgentReportRecord,
+  CohortRetentionRecord,
   DailyReportRecord,
   DashboardReport,
   GameReportRecord,
   PageQuery,
   PageResult
 } from '@/types/api'
+
+export interface CohortReportQuery {
+  days?: number
+  channelCode?: string
+}
 
 export interface DailyReportQuery {
   startDate: string
@@ -60,6 +66,18 @@ export function fetchAdvancedReport(days = 7): Promise<AdvancedReportResponse> {
   return http.get<AdvancedReportResponse>('/admin/reports/advanced', {
     params: { days }
   })
+}
+
+/**
+ * 获取 Cohort 留存矩阵分析报表
+ */
+export function fetchCohortReport(
+  params?: CohortReportQuery
+): Promise<CohortRetentionRecord[] | PageResult<CohortRetentionRecord>> {
+  return http.get<CohortRetentionRecord[] | PageResult<CohortRetentionRecord>>(
+    '/admin/report/cohort',
+    { params }
+  )
 }
 
 /**

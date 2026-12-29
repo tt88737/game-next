@@ -7,18 +7,21 @@ import {
   deleteMemberBlacklist,
   fetchMemberBlacklist,
   fetchMemberLoginLogs,
+  fetchSameDeviceRisk,
   fetchSameIpGroups
 } from '@/api/member'
+import MemberQuickDrawer from '@/components/MemberQuickDrawer.vue'
 import type {
   MemberBlacklistRecord,
   MemberBlacklistType,
   MemberLoginLogRecord,
   PageResult,
+  SameDeviceGroupRecord,
   SameIpGroupRecord
 } from '@/types/api'
 import { extractPageList, formatDateTime } from '@/utils/format'
 
-const activeTab = ref<'login-logs' | 'same-ip' | 'blacklist'>('login-logs')
+const activeTab = ref<'login-logs' | 'same-ip' | 'same-device' | 'blacklist'>('login-logs')
 
 // Tab 1: 登录日志
 const logLoading = ref(false)
@@ -34,6 +37,14 @@ const logQuery = reactive({
 // Tab 2: 同 IP 关联排查
 const sameIpLoading = ref(false)
 const sameIpData = ref<SameIpGroupRecord[]>([])
+
+// Tab 3: 同设备指纹关联排查
+const sameDeviceLoading = ref(false)
+const sameDeviceData = ref<SameDeviceGroupRecord[]>([])
+
+// 会员快捷抽屉
+const quickDrawerVisible = ref(false)
+const quickDrawerAccount = ref('')
 
 // Tab 3: 黑白名单管理
 const blacklistLoading = ref(false)
@@ -126,6 +137,31 @@ async function loadSameIpGroups(): Promise<void> {
   }
 }
 
+async function loadSameDeviceRisk(): Promise<void> {
+  sameDeviceLoading.value = true
+  try {
+    const res = await fetchSameDeviceRisk()
+    sameDeviceData.value = unwrapList(res).list
+  } finally {
+    sameDeviceLoading.value = false
+  }
+}
+
+function openQuickDrawer(account: string): void {
+  const acc = account.trim()
+  if (!acc) return
+  quickDrawerAccount.value = acc
+  quickDrawerVisible.value = true
+}
+
+function openBlacklistForAccount(account: string): void {
+  form.username = account.trim()
+  form.blockType = 'ACTIVITY'
+  form.reason = '同设备指纹多账号关联风控'
+  dialogVisible.value = true
+  formRef.value?.clearValidate()
+}
+
 async function loadBlacklist(): Promise<void> {
   blacklistLoading.value = true
   try {
@@ -206,6 +242,8 @@ watch(activeTab, (tab) => {
     void loadLoginLogs()
   } else if (tab === 'same-ip' && sameIpData.value.length === 0) {
     void loadSameIpGroups()
+  } else if (tab === 'same-device' && sameDeviceData.value.length === 0) {
+    void loadSameDeviceRisk()
   } else if (tab === 'blacklist' && blacklistData.value.length === 0) {
     void loadBlacklist()
   }
@@ -315,6 +353,61 @@ onMounted(() => {
                 >
                   {{ name }}
                 </el-tag>
+                <span v-if="formatAccounts(row.usernames ?? row.accounts).length === 0">-</span>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="最近登录时间" width="180">
+            <template #default="{ row }">
+              {{ formatDateTime(row.lastLoginTime) }}
+            </template>
+          </el-table-column>
+        </el-table>
+      </el-tab-pane>
+
+      <el-tab-pane label="同设备指纹关联" name="same-device">
+        <div class="search-bar">
+          <el-button type="primary" :icon="Refresh" :loading="sameDeviceLoading" @click="loadSameDeviceRisk">
+            刷新设备指纹排查
+          </el-button>
+        </div>
+
+        <el-table v-loading="sameDeviceLoading" :data="sameDeviceData" border stripe>
+          <el-table-column label="设备指纹 Hash" min-width="220" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span class="font-mono text-xs">
+                {{ row.deviceFp || row.deviceFingerprint || row.fp || '-' }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column label="关联账号数" width="120" align="center">
+            <template #default="{ row }">
+              <el-tag type="danger" size="small">
+                {{ row.userCount ?? row.accountCount ?? formatAccounts(row.usernames ?? row.accounts).length }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="关联会员账号（点击查看详情 / 拉黑）" min-width="360">
+            <template #default="{ row }">
+              <div class="flex flex-wrap items-center gap-2">
+                <div
+                  v-for="name in formatAccounts(row.usernames ?? row.accounts)"
+                  :key="name"
+                  class="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+                >
+                  <el-button type="primary" link size="small" @click="openQuickDrawer(name)">
+                    {{ name }}
+                  </el-button>
+                  <el-button
+                    v-perm="'member:risk:save'"
+                    type="danger"
+                    link
+                    size="small"
+                    @click="openBlacklistForAccount(name)"
+                  >
+                    拉黑
+                  </el-button>
+                </div>
                 <span v-if="formatAccounts(row.usernames ?? row.accounts).length === 0">-</span>
               </div>
             </template>
@@ -443,5 +536,7 @@ onMounted(() => {
         <el-button type="primary" :loading="submitting" @click="submitBlacklist">确认添加</el-button>
       </template>
     </el-dialog>
+
+    <MemberQuickDrawer v-model="quickDrawerVisible" :account="quickDrawerAccount" />
   </div>
 </template>

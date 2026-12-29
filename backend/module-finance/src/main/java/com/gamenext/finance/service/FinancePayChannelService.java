@@ -1,6 +1,7 @@
 package com.gamenext.finance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.gamenext.common.exception.BizException;
 import com.gamenext.common.exception.ErrorCode;
 import com.gamenext.finance.dto.FinancePayChannelVO;
@@ -8,9 +9,11 @@ import com.gamenext.finance.dto.PayChannelSaveReq;
 import com.gamenext.finance.entity.FinancePayChannel;
 import com.gamenext.finance.gateway.GatewayCryptoUtils;
 import com.gamenext.finance.mapper.FinancePayChannelMapper;
+import com.gamenext.finance.mapper.FinanceRechargeOrderMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
@@ -18,9 +21,12 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -30,8 +36,10 @@ public class FinancePayChannelService {
     private static final Set<String> ALLOWED_BIZ_SCENES = Set.of("RECHARGE", "WITHDRAW", "BOTH");
     private static final Set<String> ALLOWED_GATEWAYS = Set.of("OFFLINE", "MOCK", "HMAC_STANDARD");
     private static final BigDecimal MIN_ALLOWED_AMOUNT = BigDecimal.ONE;
+    private static final int DEFAULT_CIRCUIT_MINUTES = 15;
 
     private final FinancePayChannelMapper payChannelMapper;
+    private final FinanceRechargeOrderMapper rechargeOrderMapper;
 
     public List<FinancePayChannelVO> listAdminChannels() {
         List<FinancePayChannel> list = payChannelMapper.selectList(
@@ -39,7 +47,9 @@ public class FinancePayChannelService {
                         .orderByAsc(FinancePayChannel::getSortOrder)
                         .orderByAsc(FinancePayChannel::getId)
         );
-        return list.stream().map(c -> toVO(c, true)).toList();
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        Map<Long, Double> rateMap = loadRecentSuccessRates(now);
+        return list.stream().map(c -> toVO(c, true, now, rateMap.getOrDefault(c.getId(), 100.0))).toList();
     }
 
     public List<FinancePayChannelVO> listEnabledH5Channels() {
@@ -50,7 +60,33 @@ public class FinancePayChannelService {
                         .orderByAsc(FinancePayChannel::getSortOrder)
                         .orderByAsc(FinancePayChannel::getId)
         );
-        return list.stream().map(c -> toVO(c, false)).toList();
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        return list.stream().map(c -> toVO(c, false, now, null)).toList();
+    }
+
+    private Map<Long, Double> loadRecentSuccessRates(LocalDateTime now) {
+        List<FinanceRechargeOrderMapper.ChannelOrderStats> stats =
+                rechargeOrderMapper.countRecentChannelStats(now.minusHours(24));
+        if (stats == null || stats.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return stats.stream().collect(Collectors.toMap(
+                FinanceRechargeOrderMapper.ChannelOrderStats::getChannelId,
+                s -> {
+                    long total = s.getTotalCount() == null ? 0L : s.getTotalCount();
+                    if (total <= 0L) {
+                        return 100.0;
+                    }
+                    long success = s.getSuccessCount() == null ? 0L : s.getSuccessCount();
+                    double rate = (success * 100.0) / total;
+                    return Math.round(rate * 10.0) / 10.0;
+                },
+                (a, b) -> a
+        ));
+    }
+
+    public FinancePayChannel findById(Long id) {
+        return id == null ? null : payChannelMapper.selectById(id);
     }
 
     public FinancePayChannel findByNameOrCode(String channelKey) {
@@ -97,6 +133,7 @@ public class FinancePayChannelService {
 
         FinancePayChannel entity = new FinancePayChannel();
         fillEntity(entity, req, now, null);
+        entity.setConsecutiveFails(0);
         entity.setCreateTime(now);
         try {
             payChannelMapper.insert(entity);
@@ -121,6 +158,74 @@ public class FinancePayChannelService {
         } catch (DuplicateKeyException ex) {
             throw new BizException(ErrorCode.DUPLICATE_DATA, "通道编码已存在");
         }
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void resetCircuit(Long id) {
+        FinancePayChannel existing = payChannelMapper.selectById(id);
+        if (existing == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "支付通道不存在");
+        }
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        payChannelMapper.update(
+                null,
+                new LambdaUpdateWrapper<FinancePayChannel>()
+                        .eq(FinancePayChannel::getId, id)
+                        .set(FinancePayChannel::getConsecutiveFails, 0)
+                        .set(FinancePayChannel::getCircuitOpenUntil, null)
+                        .set(FinancePayChannel::getUpdateTime, now)
+        );
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
+    public void recordChannelFailure(Long channelId) {
+        if (channelId == null) {
+            return;
+        }
+        FinancePayChannel channel = payChannelMapper.selectById(channelId);
+        if (channel == null) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        int fails = (channel.getConsecutiveFails() == null ? 0 : channel.getConsecutiveFails()) + 1;
+        int threshold = channel.getFailThreshold() == null ? 5 : channel.getFailThreshold();
+        LocalDateTime openUntil = channel.getCircuitOpenUntil();
+        if (threshold > 0 && fails >= threshold) {
+            openUntil = now.plusMinutes(DEFAULT_CIRCUIT_MINUTES);
+        }
+        payChannelMapper.update(
+                null,
+                new LambdaUpdateWrapper<FinancePayChannel>()
+                        .eq(FinancePayChannel::getId, channelId)
+                        .set(FinancePayChannel::getConsecutiveFails, fails)
+                        .set(FinancePayChannel::getCircuitOpenUntil, openUntil)
+                        .set(FinancePayChannel::getUpdateTime, now)
+        );
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
+    public void resetChannelFailures(Long channelId) {
+        if (channelId == null) {
+            return;
+        }
+        FinancePayChannel channel = payChannelMapper.selectById(channelId);
+        if (channel == null) {
+            return;
+        }
+        boolean hasFails = channel.getConsecutiveFails() != null && channel.getConsecutiveFails() > 0;
+        boolean hasCircuit = channel.getCircuitOpenUntil() != null;
+        if (!hasFails && !hasCircuit) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        payChannelMapper.update(
+                null,
+                new LambdaUpdateWrapper<FinancePayChannel>()
+                        .eq(FinancePayChannel::getId, channelId)
+                        .set(FinancePayChannel::getConsecutiveFails, 0)
+                        .set(FinancePayChannel::getCircuitOpenUntil, null)
+                        .set(FinancePayChannel::getUpdateTime, now)
+        );
     }
 
     private void validateReq(PayChannelSaveReq req) {
@@ -188,13 +293,28 @@ public class FinancePayChannelService {
         entity.setDailyLimit(req.getDailyLimit() == null
                 ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
                 : req.getDailyLimit().setScale(2, RoundingMode.HALF_UP));
+        if (req.getWeight() != null) {
+            entity.setWeight(req.getWeight());
+        } else if (entity.getWeight() == null) {
+            entity.setWeight(100);
+        }
+        if (req.getFailThreshold() != null) {
+            entity.setFailThreshold(req.getFailThreshold());
+        } else if (entity.getFailThreshold() == null) {
+            entity.setFailThreshold(5);
+        }
+        if (req.getBonusTiersJson() != null) {
+            entity.setBonusTiersJson(req.getBonusTiersJson().trim());
+        } else if (entity.getBonusTiersJson() == null) {
+            entity.setBonusTiersJson("");
+        }
         entity.setSortOrder(req.getSortOrder());
         entity.setStatus(req.getStatus());
         entity.setRemark(req.getRemark() == null ? "" : req.getRemark().trim());
         entity.setUpdateTime(now);
     }
 
-    private FinancePayChannelVO toVO(FinancePayChannel c, boolean adminView) {
+    private FinancePayChannelVO toVO(FinancePayChannel c, boolean adminView, LocalDateTime now, Double successRate24h) {
         FinancePayChannelVO vo = new FinancePayChannelVO();
         vo.setId(c.getId());
         vo.setChannelCode(c.getChannelCode());
@@ -211,11 +331,18 @@ public class FinancePayChannelService {
         vo.setFeeRate(c.getFeeRate());
         vo.setFixedFee(c.getFixedFee());
         vo.setDailyLimit(c.getDailyLimit());
+        vo.setWeight(c.getWeight() != null ? c.getWeight() : 100);
+        vo.setFailThreshold(c.getFailThreshold() != null ? c.getFailThreshold() : 5);
+        vo.setConsecutiveFails(c.getConsecutiveFails() != null ? c.getConsecutiveFails() : 0);
+        vo.setCircuitOpenUntil(c.getCircuitOpenUntil());
+        vo.setBonusTiersJson(c.getBonusTiersJson() != null ? c.getBonusTiersJson() : "");
+        vo.setCircuitOpen(c.getCircuitOpenUntil() != null && c.getCircuitOpenUntil().isAfter(now));
         vo.setSortOrder(c.getSortOrder());
         vo.setStatus(c.getStatus());
         vo.setRemark(c.getRemark());
         vo.setUpdateTime(c.getUpdateTime());
         if (adminView) {
+            vo.setSuccessRate24h(successRate24h != null ? successRate24h : 100.0);
             vo.setMerchantId(c.getMerchantId());
             vo.setApiBaseUrl(c.getApiBaseUrl());
             vo.setGatewayConfigJson(GatewayCryptoUtils.maskConfigJson(c.getGatewayConfigJson()));

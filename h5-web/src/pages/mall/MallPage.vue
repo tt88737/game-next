@@ -22,16 +22,28 @@
             <van-icon name="gem-o" />
             <span>积分尊享</span>
           </div>
-          <van-button
-            size="mini"
-            round
-            plain
-            type="primary"
-            icon="location-o"
-            @click="openAddressBook"
-          >
-            {{ t('mall.addressBookBtn') }}
-          </van-button>
+          <div class="score-hero__btns">
+            <van-button
+              size="mini"
+              round
+              plain
+              type="warning"
+              icon="question-o"
+              @click="earnScorePopupVisible = true"
+            >
+              如何赚积分？
+            </van-button>
+            <van-button
+              size="mini"
+              round
+              plain
+              type="primary"
+              icon="location-o"
+              @click="openAddressBook"
+            >
+              {{ t('mall.addressBookBtn') }}
+            </van-button>
+          </div>
         </div>
       </section>
     </div>
@@ -60,7 +72,13 @@
           <div v-else class="product-list">
             <div v-for="item in exchangeProducts" :key="item.id" class="product-card gold-card">
               <div class="product-cover">
-                <img v-if="item.coverUrl" :src="item.coverUrl" :alt="item.title" class="cover-img" />
+                <img
+                  v-if="resolveProductCover(item) && !failedCovers[String(item.id)]"
+                  :src="resolveProductCover(item)"
+                  :alt="item.title"
+                  class="cover-img"
+                  @error="onCoverError(item.id)"
+                />
                 <div v-else class="cover-placeholder">礼</div>
               </div>
               <div class="product-info">
@@ -74,10 +92,16 @@
                 size="small"
                 round
                 type="primary"
-                :disabled="item.stock <= 0"
+                :disabled="item.stock <= 0 || !isScoreEnough(item.scoreCost)"
                 @click="openExchangePopup(item)"
               >
-                {{ item.stock > 0 ? '兑换' : '已售罄' }}
+                {{
+                  item.stock <= 0
+                    ? '已售罄'
+                    : !isScoreEnough(item.scoreCost)
+                      ? `还差 ${scoreShortfall(item.scoreCost)} 积分`
+                      : '兑换'
+                }}
               </van-button>
             </div>
           </div>
@@ -100,10 +124,22 @@
           <div v-else class="product-list">
             <div v-for="item in raffleProducts" :key="item.id" class="raffle-card gold-card">
               <div class="raffle-head">
-                <div>
-                  <div class="product-title">{{ item.title }}</div>
-                  <div class="raffle-prize">
-                    夺宝奖金：<span class="mono-num highlight-num">¥ {{ formatMoney(item.prizeCash) }}</span>
+                <div class="raffle-head__main">
+                  <div class="raffle-cover">
+                    <img
+                      v-if="resolveProductCover(item) && !failedCovers[String(item.id)]"
+                      :src="resolveProductCover(item)"
+                      :alt="item.title"
+                      class="cover-img"
+                      @error="onCoverError(item.id)"
+                    />
+                    <div v-else class="cover-placeholder">宝</div>
+                  </div>
+                  <div>
+                    <div class="product-title">{{ item.title }}</div>
+                    <div class="raffle-prize">
+                      夺宝奖金：<span class="mono-num highlight-num">¥ {{ formatMoney(item.prizeCash) }}</span>
+                    </div>
                   </div>
                 </div>
                 <van-tag :type="item.status === 1 ? 'success' : 'warning'" plain round>
@@ -155,10 +191,20 @@
                   round
                   type="primary"
                   :loading="buyingRaffleId === item.id"
-                  :disabled="buyingRaffleId !== null || item.soldNum >= item.taskNum"
+                  :disabled="
+                    buyingRaffleId !== null ||
+                    item.soldNum >= item.taskNum ||
+                    !isScoreEnough(getRaffleTotalCost(item))
+                  "
                   @click="handleBuyRaffle(item)"
                 >
-                  {{ item.soldNum >= item.taskNum ? '已满额' : '立即购票' }}
+                  {{
+                    item.soldNum >= item.taskNum
+                      ? '已满额'
+                      : !isScoreEnough(getRaffleTotalCost(item))
+                        ? `还差 ${scoreShortfall(getRaffleTotalCost(item))} 积分`
+                        : '立即购票'
+                  }}
                 </van-button>
               </div>
             </div>
@@ -461,6 +507,53 @@
         </div>
       </div>
     </van-popup>
+
+    <!-- 如何赚积分规则弹窗 -->
+    <van-popup
+      v-model:show="earnScorePopupVisible"
+      position="bottom"
+      round
+      closeable
+      class="exchange-popup"
+    >
+      <div class="popup-inner">
+        <div class="popup-title gold-text">如何赚取商城积分？</div>
+        <div class="popup-sub">多种途径轻松累计积分，畅兑好礼与幸运夺宝</div>
+
+        <div class="earn-rules-list">
+          <div class="earn-rule-item">
+            <div class="earn-rule-item__badge">01</div>
+            <div class="earn-rule-item__body">
+              <div class="earn-rule-item__title">有效投注实时累计</div>
+              <div class="earn-rule-item__desc">自研彩票与三方游戏每有效投注 ¥1.00 自动累计 1 积分。</div>
+            </div>
+          </div>
+          <div class="earn-rule-item">
+            <div class="earn-rule-item__badge">02</div>
+            <div class="earn-rule-item__body">
+              <div class="earn-rule-item__title">每日签到 & 活跃任务</div>
+              <div class="earn-rule-item__desc">前往活动中心完成每日签到或日常打码任务，可额外获赠丰厚积分与彩金。</div>
+            </div>
+          </div>
+          <div class="earn-rule-item">
+            <div class="earn-rule-item__badge">03</div>
+            <div class="earn-rule-item__body">
+              <div class="earn-rule-item__title">幸运夺宝以小博大</div>
+              <div class="earn-rule-item__desc">低至 10 积分即可参与百元现金夺宝，满额自动开奖并派发至主钱包。</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="earn-actions">
+          <van-button round block plain type="warning" @click="goActivityPage">
+            去签到 / 做任务
+          </van-button>
+          <van-button round block type="primary" @click="goHomePage">
+            去投注赚积分
+          </van-button>
+        </div>
+      </div>
+    </van-popup>
   </div>
 </template>
 
@@ -515,6 +608,8 @@ const addressForm = reactive({
 });
 
 const exchangePopupVisible = ref(false);
+const earnScorePopupVisible = ref(false);
+const failedCovers = ref<Record<string, boolean>>({});
 const currentProduct = ref<MallProductItem | null>(null);
 const submittingExchange = ref(false);
 const exchangeForm = reactive({
@@ -528,6 +623,66 @@ const raffleProducts = computed(() => products.value.filter((p) => p.kind === 2)
 
 function formatScore(val?: string | number | null): string {
   return toDecimal(val).toFixed(0);
+}
+
+function getAvailableScore(): number {
+  return Math.max(0, Math.floor(Number(account.value?.score ?? 0)));
+}
+
+function isScoreEnough(cost?: string | number | null): boolean {
+  const required = Math.max(0, Math.ceil(Number(cost ?? 0)));
+  return getAvailableScore() >= required;
+}
+
+function scoreShortfall(cost?: string | number | null): number {
+  const required = Math.max(0, Math.ceil(Number(cost ?? 0)));
+  return Math.max(0, required - getAvailableScore());
+}
+
+function getRaffleTotalCost(item: MallProductItem): number {
+  const count = ticketCounts[item.id] || 1;
+  return Number(item.scoreCost || 0) * count;
+}
+
+function resolveProductCover(item: MallProductItem): string {
+  const raw = (item.coverUrl || '').trim();
+  const lowerRaw = raw.toLowerCase();
+  if (lowerRaw.includes('keyboard')) return '/assets/mall/keyboard.svg';
+  if (lowerRaw.includes('cash50') || lowerRaw.includes('cash-treasure') || item.kind === 2) {
+    return '/assets/mall/cash-treasure.svg';
+  }
+  if (lowerRaw.includes('bonus') || lowerRaw.includes('voucher')) {
+    return '/assets/mall/bonus-voucher.svg';
+  }
+  if (raw && !lowerRaw.includes('example.com') && !lowerRaw.endsWith('.png')) {
+    return raw;
+  }
+  const title = (item.title || '').toLowerCase();
+  if (title.includes('键盘') || title.includes('keyboard')) return '/assets/mall/keyboard.svg';
+  if (title.includes('券') || title.includes('voucher') || title.includes('彩金')) {
+    return '/assets/mall/bonus-voucher.svg';
+  }
+  if (title.includes('夺宝') || title.includes('宝箱')) {
+    return '/assets/mall/cash-treasure.svg';
+  }
+  return '/assets/mall/bonus-voucher.svg';
+}
+
+function onCoverError(id: string | number): void {
+  failedCovers.value = {
+    ...failedCovers.value,
+    [String(id)]: true,
+  };
+}
+
+function goActivityPage(): void {
+  earnScorePopupVisible.value = false;
+  void router.push('/activity');
+}
+
+function goHomePage(): void {
+  earnScorePopupVisible.value = false;
+  void router.push('/home');
 }
 
 function calcProgress(sold: number, task: number): number {
@@ -1271,5 +1426,79 @@ onMounted(() => {
   font-weight: 700;
   color: var(--gold-light);
   margin-bottom: 10px;
+}
+
+.score-hero__btns {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.raffle-head__main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.raffle-cover {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(212, 175, 55, 0.22);
+}
+
+.earn-rules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 14px 0 18px;
+}
+
+.earn-rule-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(212, 175, 55, 0.16);
+}
+
+.earn-rule-item__badge {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: rgba(212, 175, 55, 0.18);
+  color: #f4dc8f;
+  font-weight: 800;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.earn-rule-item__title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 3px;
+}
+
+.earn-rule-item__desc {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.earn-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
 }
 </style>

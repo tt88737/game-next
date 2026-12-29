@@ -61,6 +61,15 @@ public class PayChannelSaveReq {
     @DecimalMin(value = "0", message = "日限额不能小于 0")
     private BigDecimal dailyLimit;
 
+    @Min(value = 1, message = "权重不能小于 1")
+    @Max(value = 100, message = "权重不能大于 100")
+    private Integer weight;
+
+    @Min(value = 0, message = "熔断阈值不能小于 0")
+    private Integer failThreshold;
+
+    private String bonusTiersJson;
+
     @NotNull(message = "排序不能为空")
     private Integer sortOrder;
 

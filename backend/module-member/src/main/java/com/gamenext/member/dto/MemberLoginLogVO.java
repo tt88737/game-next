@@ -11,6 +11,7 @@ public class MemberLoginLogVO {
     private Long userId;
     private String username;
     private String loginIp;
+    private String deviceFp;
     private String userAgent;
     private String loginStatus;
     private LocalDateTime createdAt;

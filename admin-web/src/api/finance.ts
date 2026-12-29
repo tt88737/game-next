@@ -176,6 +176,17 @@ export function updateFinanceChannel(
 }
 
 /**
+ * 手动重置支付通道熔断状态
+ */
+export function resetFinanceChannelCircuit(id: string | number): Promise<void> {
+  return http.post<void, Record<string, never>>(
+    `/admin/finance/channels/${id}/reset-circuit`,
+    {},
+    { noMutationReplay: true }
+  )
+}
+
+/**
  * 调整或清零会员打码量
  */
 export function adjustMemberTurnover(data: AdjustMemberTurnoverParams): Promise<void> {

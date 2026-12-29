@@ -80,6 +80,16 @@ public interface FinanceRechargeOrderMapper extends BaseMapper<FinanceRechargeOr
     BigDecimal selectFirstApprovedAmount(@Param("userId") Long userId);
 
     @Select("""
+            SELECT COALESCE(audit_time, create_time)
+            FROM finance_recharge_order
+            WHERE user_id = #{userId}
+              AND status = 1
+            ORDER BY COALESCE(audit_time, create_time) ASC, id ASC
+            LIMIT 1
+            """)
+    LocalDateTime selectFirstApprovedTime(@Param("userId") Long userId);
+
+    @Select("""
             <script>
             SELECT user_id AS userId, COALESCE(SUM(amount), 0) AS totalAmount
             FROM finance_recharge_order
@@ -109,4 +119,22 @@ public interface FinanceRechargeOrderMapper extends BaseMapper<FinanceRechargeOr
     BigDecimal sumApprovedAmountByUsersBetween(@Param("userIds") java.util.Collection<Long> userIds,
                                                @Param("startTime") LocalDateTime startTime,
                                                @Param("endTime") LocalDateTime endTime);
+
+    @Select("""
+            SELECT channel_id AS channelId,
+                   COUNT(*) AS totalCount,
+                   SUM(CASE WHEN status = 1 THEN 1 ELSE 0 END) AS successCount
+            FROM finance_recharge_order
+            WHERE channel_id IS NOT NULL
+              AND create_time >= #{since}
+            GROUP BY channel_id
+            """)
+    java.util.List<ChannelOrderStats> countRecentChannelStats(@Param("since") LocalDateTime since);
+
+    @lombok.Data
+    class ChannelOrderStats {
+        private Long channelId;
+        private Long totalCount;
+        private Long successCount;
+    }
 }

@@ -395,7 +395,7 @@ class Phase4IntegrationTest {
         mockMvc.perform(get("/api/v1/admin/mall/products")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.records.length()").value(3));
+                .andExpect(jsonPath("$.data.records.length()").value(6));
     }
 
     private String loginAdmin() throws Exception {

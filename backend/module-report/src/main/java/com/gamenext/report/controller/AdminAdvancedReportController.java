@@ -2,6 +2,7 @@ package com.gamenext.report.controller;
 
 import com.gamenext.common.result.Result;
 import com.gamenext.report.dto.AdvancedReportVO;
+import com.gamenext.report.dto.CohortReportVO;
 import com.gamenext.report.dto.GameReportVO;
 import com.gamenext.report.service.ReportService;
 import lombok.RequiredArgsConstructor;
@@ -21,7 +22,6 @@ import java.time.LocalDate;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/v1/admin/reports")
 @PreAuthorize("hasRole('ADMIN')")
 @RequiredArgsConstructor
 public class AdminAdvancedReportController {
@@ -29,14 +29,22 @@ public class AdminAdvancedReportController {
     private final ReportService reportService;
 
     @PreAuthorize("@perm.has('report:advanced:list')")
-    @GetMapping("/advanced")
+    @GetMapping("/api/v1/admin/reports/advanced")
     public Result<AdvancedReportVO> advanced(
             @RequestParam(name = "days", required = false, defaultValue = "7") int days) {
         return Result.ok(reportService.getAdvancedReport(days));
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping({"/api/v1/admin/report/cohort", "/api/v1/admin/reports/cohort"})
+    public Result<List<CohortReportVO>> cohort(
+            @RequestParam(name = "days", required = false, defaultValue = "14") int days,
+            @RequestParam(name = "channelCode", required = false) String channelCode) {
+        return Result.ok(reportService.getCohortReport(days, channelCode));
+    }
+
     @PreAuthorize("@perm.has('report:game:list')")
-    @GetMapping("/game")
+    @GetMapping("/api/v1/admin/reports/game")
     public Result<List<GameReportVO>> game(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
@@ -46,7 +54,7 @@ public class AdminAdvancedReportController {
     }
 
     @PreAuthorize("@perm.has('report:game:list')")
-    @GetMapping(value = "/game/export", produces = "text/csv;charset=UTF-8")
+    @GetMapping(value = "/api/v1/admin/reports/game/export", produces = "text/csv;charset=UTF-8")
     public ResponseEntity<byte[]> exportGame(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,

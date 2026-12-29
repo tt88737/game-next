@@ -152,6 +152,14 @@ public class AdminFinanceController {
         return Result.ok();
     }
 
+    @AuditLog(module = "财务管理", action = "重置支付通道熔断")
+    @PreAuthorize("@perm.has('finance:channel:save')")
+    @PostMapping("/channels/{id}/reset-circuit")
+    public Result<Void> resetChannelCircuit(@PathVariable("id") Long id) {
+        payChannelService.resetCircuit(id);
+        return Result.ok();
+    }
+
     @PreAuthorize("@perm.has('finance:notify:list')")
     @GetMapping("/notify-logs")
     public Result<PageResult<FinanceGatewayNotifyLogVO>> notifyLogs(@Valid NotifyLogPageQuery query) {

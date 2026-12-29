@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#191c26"/>
+      <stop offset="55%" stop-color="#11141c"/>
+      <stop offset="100%" stop-color="#090b10"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="55%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#f4dc8f" stop-opacity="0.28"/>
+      <stop offset="55%" stop-color="#d4af37" stop-opacity="0.1"/>
+      <stop offset="100%" stop-color="#000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff0b8"/>
+      <stop offset="50%" stop-color="#d4af37"/>
+      <stop offset="100%" stop-color="#9c6f16"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#bg)"/>
+  <rect width="400" height="300" fill="url(#glow)"/>
+  <!-- Keyboard Base -->
+  <g transform="translate(56, 72) rotate(-6 144 68)">
+    <rect x="0" y="0" width="288" height="136" rx="14" fill="#181b24" stroke="url(#gold)" stroke-width="3"/>
+    <rect x="8" y="8" width="272" height="120" rx="10" fill="#0d0f15" stroke="rgba(212,175,55,0.28)" stroke-width="1"/>
+    <!-- Row 1 Keys -->
+    <g fill="#222634" stroke="#d4af37" stroke-width="1" opacity="0.95">
+      <rect x="18" y="18" width="24" height="20" rx="4" fill="url(#gold)"/>
+      <rect x="48" y="18" width="22" height="20" rx="4"/>
+      <rect x="76" y="18" width="22" height="20" rx="4"/>
+      <rect x="104" y="18" width="22" height="20" rx="4"/>
+      <rect x="132" y="18" width="22" height="20" rx="4"/>
+      <rect x="160" y="18" width="22" height="20" rx="4"/>
+      <rect x="188" y="18" width="22" height="20" rx="4"/>
+      <rect x="216" y="18" width="22" height="20" rx="4"/>
+      <rect x="244" y="18" width="26" height="20" rx="4"/>
+    </g>
+    <!-- Row 2 Keys -->
+    <g fill="#222634" stroke="rgba(212,175,55,0.65)" stroke-width="1">
+      <rect x="18" y="44" width="32" height="20" rx="4"/>
+      <rect x="56" y="44" width="22" height="20" rx="4"/>
+      <rect x="84" y="44" width="22" height="20" rx="4"/>
+      <rect x="112" y="44" width="22" height="20" rx="4"/>
+      <rect x="140" y="44" width="22" height="20" rx="4"/>
+      <rect x="168" y="44" width="22" height="20" rx="4"/>
+      <rect x="196" y="44" width="22" height="20" rx="4"/>
+      <rect x="224" y="44" width="46" height="20" rx="4" fill="rgba(212,175,55,0.22)" stroke="#d4af37"/>
+    </g>
+    <!-- Row 3 Keys -->
+    <g fill="#222634" stroke="rgba(212,175,55,0.65)" stroke-width="1">
+      <rect x="18" y="70" width="40" height="20" rx="4"/>
+      <rect x="64" y="70" width="22" height="20" rx="4"/>
+      <rect x="92" y="70" width="22" height="20" rx="4"/>
+      <rect x="120" y="70" width="22" height="20" rx="4"/>
+      <rect x="148" y="70" width="22" height="20" rx="4"/>
+      <rect x="176" y="70" width="22" height="20" rx="4"/>
+      <rect x="204" y="70" width="22" height="20" rx="4"/>
+      <rect x="232" y="70" width="38" height="20" rx="4"/>
+    </g>
+    <!-- Spacebar Row -->
+    <g fill="#222634" stroke="rgba(212,175,55,0.65)" stroke-width="1">
+      <rect x="18" y="96" width="30" height="20" rx="4"/>
+      <rect x="54" y="96" width="28" height="20" rx="4"/>
+      <rect x="88" y="96" width="112" height="20" rx="4" fill="url(#gold)"/>
+      <rect x="206" y="96" width="28" height="20" rx="4"/>
+      <rect x="240" y="96" width="30" height="20" rx="4"/>
+    </g>
+  </g>
+  <!-- Badge -->
+  <rect x="24" y="22" width="102" height="28" rx="14" fill="rgba(212,175,55,0.18)" stroke="#d4af37" stroke-width="1.2"/>
+  <text x="75" y="41" text-anchor="middle" fill="#f4dc8f" font-family="Arial,sans-serif" font-weight="800" font-size="12">BLACK GOLD</text>
+  <!-- Title -->
+  <text x="26" y="254" fill="url(#gold)" font-family="Arial,sans-serif" font-weight="900" font-size="22" letter-spacing="0.8">PRO KEYBOARD</text>
+  <text x="26" y="278" fill="#c7b593" font-family="PingFang SC,Arial,sans-serif" font-size="12" font-weight="600">黑金定制机械键盘 · 积分尊享好礼</text>
+</svg>

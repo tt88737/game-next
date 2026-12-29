@@ -69,12 +69,14 @@ export const growthApi = {
   /** 分页查询下级团队明细与今日团队充值/投注汇总 */
   getTeamSubordinates(query: {
     level?: number | string;
+    onlyUnrecharged?: boolean;
     page?: number;
     size?: number;
   }): Promise<TeamSubordinatesResp> {
     return http.get<TeamSubordinatesResp>('/h5/growth/team/subordinates', {
       params: {
         level: query.level ?? '',
+        onlyUnrecharged: query.onlyUnrecharged ? 'true' : undefined,
         page: query.page ?? 1,
         size: query.size ?? 10,
       },

@@ -38,3 +38,6 @@
 | 2026-12-29-34-p0-product-experience-align | 第一批P0产品体验重塑（C端去测试化/SVG封面/吸底导航/个人中心重构/充提去海外术语与本地上传截图；B端工作台实时待办/会员侧滑抽屉/表格空白与遮挡修复） | Implemented | [34-p0-product-experience-align.md](34-p0-product-experience-align.md) |
 | 2026-12-29-35-p1-experience-and-ops-batch | 第二批P1体验与批量运营升级（C端彩票吸顶/冷热路单/活动网格/VIP0激励；B端Ctrl+K拼音搜单/赔率批量同步/任务预算与救济金阶梯增删） | Implemented | [35-p1-experience-and-ops-batch.md](35-p1-experience-and-ops-batch.md) |
 | 2026-12-29-36-third-risk-and-release-baseline | 三方厂商级准入黑名单、异常大额盈利告警（/game/third-risk）与生产安全基线对齐 | Implemented | [36-third-risk-and-release-baseline.md](36-third-risk-and-release-baseline.md) |
+| 2026-12-29-37-wave-a-channels-mall-reports | Batch 2 Wave A：支付通道熔断与阶梯加赠、三大报表SVG图表与CSV导出、爆奖氛围与二线体验修复 | Implemented | [37-wave-a-channels-mall-reports.md](37-wave-a-channels-mall-reports.md) |
+| 2026-12-29-38-wave-b-wakeup-rebate-championship | Batch 2 Wave B：沉默会员流失唤醒雷达、首充当日净负盈利兜底与锦标赛阶梯热场 | Implemented | [38-wave-b-wakeup-rebate-championship.md](38-wave-b-wakeup-rebate-championship.md) |
+| 2026-12-29-39-wave-c-cohort-fingerprint-rebate | Batch 2 Wave C：Cohort留存矩阵、轻量设备指纹排查、代理反自刷门禁与补签卡/安装礼 | Implemented | [39-wave-c-cohort-fingerprint-rebate.md](39-wave-c-cohort-fingerprint-rebate.md) |

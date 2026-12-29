@@ -89,6 +89,43 @@
       </div>
     </section>
 
+    <section class="section-block jackpot-section">
+      <div class="jackpot-banner gold-card">
+        <div class="jackpot-banner__top">
+          <div class="jackpot-pool-meta">
+            <span class="jackpot-live-dot" />
+            <span class="jackpot-pool-label">{{ isZh ? '实时累计奖池' : 'LIVE JACKPOT' }}</span>
+          </div>
+          <div class="jackpot-pool-value mono-num gold-text">
+            ¥ {{ formatJackpotPool(displayJackpotPool) }}
+          </div>
+        </div>
+        <div v-if="jackpotWinners.length > 0" class="jackpot-ticker-row">
+          <span class="jackpot-ticker-badge">🎉 {{ isZh ? '喜报' : 'WIN' }}</span>
+          <van-swipe
+            vertical
+            class="jackpot-ticker-swipe"
+            :autoplay="3200"
+            :show-indicators="false"
+          >
+            <van-swipe-item
+              v-for="(winner, idx) in jackpotWinners"
+              :key="String(winner.id ?? idx)"
+              class="jackpot-ticker-item"
+            >
+              <span class="ticker-text">
+                恭喜 <strong class="ticker-user">{{ winner.usernameMasked || winner.accountMasked || 'vip***88' }}</strong>
+                在 {{ winner.gameName || '热门游戏' }} 喜中
+              </span>
+              <span class="ticker-amount mono-num gold-text">
+                ¥ {{ formatJackpotAmount(winner.winAmount ?? winner.amount) }}
+              </span>
+            </van-swipe-item>
+          </van-swipe>
+        </div>
+      </div>
+    </section>
+
     <section class="section-block">
       <wallet-summary-card :wallet="wallet" :loading="loadingWallet" @refresh="refreshWallet" />
     </section>
@@ -258,6 +295,30 @@
               <span v-if="isSimGame(game)" class="meta-dot">·</span>
               <span v-if="isSimGame(game)">{{ isZh ? '官方自研' : 'Original' }}</span>
             </div>
+            <div class="game-card__actions" @click.stop>
+              <button
+                type="button"
+                class="game-action-btn tap-press"
+                :class="preferDemoMode ? 'is-primary' : 'is-secondary'"
+                :disabled="game.status !== 1"
+                @click="handleDemoGame(game)"
+              >
+                {{ isZh ? '试玩' : 'Demo' }}
+              </button>
+              <button
+                type="button"
+                class="game-action-btn tap-press"
+                :class="preferDemoMode ? 'is-secondary' : 'is-primary'"
+                :disabled="game.status !== 1 || launchingGameCode === game.gameCode"
+                @click="handleOpenGame(game)"
+              >
+                {{
+                  launchingGameCode === game.gameCode
+                    ? (isZh ? '启动中' : '...')
+                    : (isZh ? '立即游戏' : 'Play')
+                }}
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -343,14 +404,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { showConfirmDialog, showToast } from 'vant';
+import { commonApi } from '@/api/common';
 import { financeApi } from '@/api/finance';
 import { fetchThirdMeta, gameApi } from '@/api/game';
 import { fetchH5Banners, opsApi } from '@/api/ops';
 import type {
   H5BannerItem,
+  JackpotWinnerItem,
   LotteryGameKind,
   NoticeItem,
   ThirdCategoryMeta,
@@ -399,6 +462,84 @@ const keyword = ref('');
 const simVisible = ref(false);
 const selectedGame = ref<ThirdGameItem | null>(null);
 const launchingGameCode = ref('');
+
+const DEFAULT_JACKPOT_POOL = 2688420.88;
+const DEFAULT_JACKPOT_WINNERS: JackpotWinnerItem[] = [
+  { id: 'w1', usernameMasked: 'vip***68', gameName: 'Fortune Tiger', winAmount: '1280.00' },
+  { id: 'w2', usernameMasked: 'gold***19', gameName: 'Aviator 飞行员', winAmount: '3650.00' },
+  { id: 'w3', usernameMasked: 'luck***07', gameName: 'WinGo 30s', winAmount: '880.00' },
+  { id: 'w4', usernameMasked: 'king***52', gameName: 'Mega Fishing', winAmount: '2140.00' },
+];
+
+const targetJackpotPool = ref(DEFAULT_JACKPOT_POOL);
+const displayJackpotPool = ref(DEFAULT_JACKPOT_POOL);
+const jackpotWinners = ref<JackpotWinnerItem[]>(DEFAULT_JACKPOT_WINNERS);
+let jackpotRafId: number | null = null;
+let jackpotTickTimer: ReturnType<typeof setInterval> | null = null;
+
+const preferDemoMode = computed(() => {
+  if (!authStore.isAuthenticated) return true;
+  const bal = Number(wallet.value?.balance ?? 0);
+  return !Number.isFinite(bal) || bal <= 0;
+});
+
+function animateJackpotTo(nextValue: number): void {
+  if (typeof window === 'undefined') {
+    displayJackpotPool.value = nextValue;
+    return;
+  }
+  if (jackpotRafId !== null) {
+    cancelAnimationFrame(jackpotRafId);
+  }
+  const startValue = displayJackpotPool.value;
+  const diff = nextValue - startValue;
+  const duration = 900;
+  const startTime = performance.now();
+
+  const step = (now: number): void => {
+    const elapsed = now - startTime;
+    const progress = Math.min(1, elapsed / duration);
+    const eased = 1 - Math.pow(1 - progress, 3);
+    displayJackpotPool.value = startValue + diff * eased;
+    if (progress < 1) {
+      jackpotRafId = requestAnimationFrame(step);
+    } else {
+      jackpotRafId = null;
+    }
+  };
+  jackpotRafId = requestAnimationFrame(step);
+}
+
+function formatJackpotPool(val: number): string {
+  return val.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+function formatJackpotAmount(val?: string | number): string {
+  const num = Number(val ?? 0);
+  return Number.isFinite(num)
+    ? num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : '0.00';
+}
+
+async function loadJackpotTicker(): Promise<void> {
+  try {
+    const res = await commonApi.getJackpotTicker();
+    const rawPool = Number(res?.poolAmount ?? res?.totalPool ?? res?.jackpotAmount ?? 0);
+    if (Number.isFinite(rawPool) && rawPool > 0) {
+      targetJackpotPool.value = rawPool;
+      animateJackpotTo(rawPool);
+    }
+    const rawList = res?.winners ?? res?.records ?? res?.list ?? res?.items;
+    if (Array.isArray(rawList) && rawList.length > 0) {
+      jackpotWinners.value = rawList;
+    }
+  } catch {
+    // 接口未就绪或网络异常时使用默认奖池与脱敏喜报兜底
+  }
+}
 
 const DISMISSED_POPUP_STORAGE_KEY = 'game_next_dismissed_popup_notices';
 
@@ -708,6 +849,49 @@ function isSimGame(game: ThirdGameItem): boolean {
   return (game.providerCode || '').toUpperCase() === 'GAME_SIM';
 }
 
+async function handleDemoGame(game: ThirdGameItem): Promise<void> {
+  void hapticLight();
+  if (game.status !== 1) {
+    showToast(`${game.gameName} 正在维护中，暂不可试玩`);
+    return;
+  }
+  if (isSimGame(game) || !authStore.isAuthenticated) {
+    selectedGame.value = game;
+    simVisible.value = true;
+    return;
+  }
+  if (launchingGameCode.value) return;
+  launchingGameCode.value = game.gameCode;
+  try {
+    const res = await gameApi.launchThirdGame({
+      gameCode: game.gameCode,
+      mode: 'DEMO',
+      device: 'H5',
+      returnUrl: `${window.location.origin}/home`,
+    });
+    if (res?.launchUrl) {
+      await router.push({
+        path: '/game/play',
+        query: {
+          gameCode: res.gameCode || game.gameCode,
+          gameName: `${res.gameName || game.gameName} (试玩)`,
+          providerCode: res.providerCode || game.providerCode,
+          launchUrl: res.launchUrl,
+        },
+      });
+      return;
+    }
+    selectedGame.value = game;
+    simVisible.value = true;
+  } catch {
+    // 三方试玩通道不可用时，无缝降级为 GameSimDialog 试玩体验
+    selectedGame.value = game;
+    simVisible.value = true;
+  } finally {
+    launchingGameCode.value = '';
+  }
+}
+
 async function handleOpenGame(game: ThirdGameItem): Promise<void> {
   void hapticLight();
   if (game.status !== 1) {
@@ -879,6 +1063,7 @@ async function onPullRefresh(): Promise<void> {
       loadFavoritesRecent(),
       loadNotices(),
       loadBanners(),
+      loadJackpotTicker(),
     ]);
   } finally {
     refreshing.value = false;
@@ -886,6 +1071,12 @@ async function onPullRefresh(): Promise<void> {
 }
 
 onMounted(async () => {
+  jackpotTickTimer = setInterval(() => {
+    const delta = 12 + Math.random() * 68;
+    targetJackpotPool.value += delta;
+    animateJackpotTo(targetJackpotPool.value);
+  }, 4200);
+
   try {
     await Promise.all([
       refreshWallet(),
@@ -894,9 +1085,21 @@ onMounted(async () => {
       loadFavoritesRecent(),
       loadNotices(),
       loadBanners(),
+      loadJackpotTicker(),
     ]);
   } finally {
     initialLoading.value = false;
+  }
+});
+
+onUnmounted(() => {
+  if (jackpotRafId !== null) {
+    cancelAnimationFrame(jackpotRafId);
+    jackpotRafId = null;
+  }
+  if (jackpotTickTimer !== null) {
+    clearInterval(jackpotTickTimer);
+    jackpotTickTimer = null;
   }
 });
 </script>
@@ -1660,5 +1863,128 @@ onMounted(async () => {
 
 .meta-dot {
   opacity: 0.6;
+}
+
+.jackpot-banner {
+  padding: 12px 14px;
+  background: linear-gradient(135deg, rgba(36, 26, 12, 0.94) 0%, rgba(20, 23, 33, 0.96) 100%);
+  border: 1px solid rgba(212, 175, 55, 0.42);
+}
+
+.jackpot-banner__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.jackpot-pool-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.jackpot-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #2ebd85;
+  box-shadow: 0 0 8px #2ebd85;
+}
+
+.jackpot-pool-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #f4dc8f;
+  letter-spacing: 0.4px;
+}
+
+.jackpot-pool-value {
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+}
+
+.jackpot-ticker-row {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(212, 175, 55, 0.24);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.jackpot-ticker-badge {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 700;
+  color: #141720;
+  background: linear-gradient(90deg, #f4dc8f, #d4af37);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.jackpot-ticker-swipe {
+  flex: 1;
+  height: 20px;
+  line-height: 20px;
+}
+
+.jackpot-ticker-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.ticker-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ticker-user {
+  color: var(--text-primary);
+}
+
+.ticker-amount {
+  flex-shrink: 0;
+  font-weight: 700;
+}
+
+.game-card__actions {
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.game-action-btn {
+  height: 26px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: opacity 0.15s ease;
+}
+
+.game-action-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.game-action-btn.is-primary {
+  background: linear-gradient(90deg, #f4dc8f, #d4af37);
+  color: #141720;
+  border-color: #d4af37;
+}
+
+.game-action-btn.is-secondary {
+  background: rgba(212, 175, 55, 0.08);
+  color: #f4dc8f;
+  border-color: rgba(212, 175, 55, 0.35);
 }
 </style>

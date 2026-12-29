@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.gamenext.common.api.GameStatsQueryApi;
 import com.gamenext.common.api.MemberBriefDTO;
 import com.gamenext.common.api.MemberQueryApi;
+import com.gamenext.common.api.SysConfigQueryApi;
 import com.gamenext.common.api.WalletMutationApi;
 import com.gamenext.common.api.WalletQueryApi;
 import com.gamenext.common.event.BetSettledEvent;
@@ -17,6 +18,7 @@ import com.gamenext.member.dto.*;
 import com.gamenext.member.entity.*;
 import com.gamenext.member.mapper.*;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +34,7 @@ import java.time.temporal.IsoFields;
 import java.util.*;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class MemberGrowthService {
@@ -64,6 +67,8 @@ public class MemberGrowthService {
     private final WalletQueryApi walletQueryApi;
     private final GameStatsQueryApi gameStatsQueryApi;
     private final MemberQueryApi memberQueryApi;
+    private final SysConfigQueryApi sysConfigQueryApi;
+    private final MemberLoginLogMapper memberLoginLogMapper;
 
     // ===================== 领域事件核心处理（由 Listener 在 REQUIRES_NEW 事务中调用） =====================
 
@@ -81,7 +86,16 @@ public class MemberGrowthService {
                         .orderByAsc(MemberAgentRelation::getDistance)
         );
         Map<Integer, MemberRebateConfig> rebateConfigMap = loadRebateConfigMap();
+        boolean antiSelfBrush = isAntiSelfBrushEnabled();
+        MemberLoginLog subLatestLog = (antiSelfBrush && !relations.isEmpty())
+                ? findLatestLoginLog(event.userId())
+                : null;
         for (MemberAgentRelation rel : relations) {
+            if (antiSelfBrush && isSameIpOrDevice(subLatestLog, findLatestLoginLog(rel.getAncestorId()))) {
+                log.warn("代理反自刷门禁触发，跳过返佣: orderNo={}, fromUserId={}, beneficiaryId={}, distance={}",
+                        event.orderNo(), event.userId(), rel.getAncestorId(), rel.getDistance());
+                continue;
+            }
             BigDecimal rate = resolveRebateRate(rel.getDistance(), rebateConfigMap);
             if (rate == null || rate.compareTo(BigDecimal.ZERO) <= 0) {
                 continue;
@@ -191,6 +205,46 @@ public class MemberGrowthService {
 
     public PageResult<TeamMemberVO> pageTeamMembers(TeamPageQuery query) {
         Long userId = SecurityUtils.getCurrentUserId();
+        if (Boolean.TRUE.equals(query.getOnlyUnrecharged())) {
+            List<MemberAgentRelation> all = agentRelationMapper.selectList(
+                    new LambdaQueryWrapper<MemberAgentRelation>()
+                            .eq(MemberAgentRelation::getAncestorId, userId)
+                            .eq(query.getDistance() != null, MemberAgentRelation::getDistance, query.getDistance())
+                            .orderByAsc(MemberAgentRelation::getDistance)
+                            .orderByDesc(MemberAgentRelation::getCreateTime)
+            );
+            if (all.isEmpty()) {
+                return PageResult.of(Collections.emptyList(), 0L, query.getPageNo(), query.getPageSize());
+            }
+            List<Long> allIds = all.stream().map(MemberAgentRelation::getUserId).toList();
+            Map<Long, BigDecimal> depositMap = walletQueryApi.batchSumApprovedRecharge(allIds);
+            List<MemberAgentRelation> filtered = all.stream()
+                    .filter(rel -> depositMap.getOrDefault(rel.getUserId(), BigDecimal.ZERO).compareTo(BigDecimal.ZERO) <= 0)
+                    .toList();
+            long total = filtered.size();
+            int fromIndex = (int) Math.min((query.getPageNo() - 1) * query.getPageSize(), total);
+            int toIndex = (int) Math.min(fromIndex + query.getPageSize(), total);
+            List<MemberAgentRelation> pageRecords = filtered.subList(fromIndex, toIndex);
+            if (pageRecords.isEmpty()) {
+                return PageResult.of(Collections.emptyList(), total, query.getPageNo(), query.getPageSize());
+            }
+            List<Long> subIds = pageRecords.stream().map(MemberAgentRelation::getUserId).toList();
+            Map<Long, MemberUser> userMap = memberUserMapper.selectBatchIds(subIds).stream()
+                    .collect(Collectors.toMap(MemberUser::getId, u -> u));
+            List<TeamMemberVO> vos = pageRecords.stream().map(rel -> {
+                MemberUser sub = userMap.get(rel.getUserId());
+                TeamMemberVO vo = new TeamMemberVO();
+                vo.setUserId(rel.getUserId());
+                vo.setAccount(sub != null ? sub.getAccount() : "");
+                vo.setNickname(sub != null ? sub.getNickname() : "");
+                vo.setDistance(rel.getDistance());
+                vo.setVipLevel(sub != null && sub.getVipLevel() != null ? sub.getVipLevel() : 0);
+                vo.setCreateTime(rel.getCreateTime());
+                return vo;
+            }).toList();
+            return PageResult.of(vos, total, query.getPageNo(), query.getPageSize());
+        }
+
         Page<MemberAgentRelation> page = agentRelationMapper.selectPage(
                 new Page<>(query.getPageNo(), query.getPageSize()),
                 new LambdaQueryWrapper<MemberAgentRelation>()
@@ -223,6 +277,10 @@ public class MemberGrowthService {
     }
 
     public SubordinatePageVO getSubordinates(Integer level, long page, long size) {
+        return getSubordinates(level, page, size, false);
+    }
+
+    public SubordinatePageVO getSubordinates(Integer level, long page, long size, Boolean onlyUnrecharged) {
         Long userId = SecurityUtils.getCurrentUserId();
         long safePage = Math.max(page, 1L);
         long safeSize = Math.min(Math.max(size, 1L), 100L);
@@ -245,22 +303,50 @@ public class MemberGrowthService {
         BigDecimal todayTeamDeposit = walletQueryApi.sumApprovedRechargeByUsersBetween(allSubIds, todayStart, todayEndInclusive);
         BigDecimal todayTeamBet = gameStatsQueryApi.sumValidBetByUsersBetween(allSubIds, todayStart, todayEndExclusive);
 
-        Page<MemberAgentRelation> pageResult = agentRelationMapper.selectPage(
-                new Page<>(safePage, safeSize),
-                new LambdaQueryWrapper<MemberAgentRelation>()
-                        .eq(MemberAgentRelation::getAncestorId, userId)
-                        .eq(level != null, MemberAgentRelation::getDistance, level)
-                        .orderByAsc(MemberAgentRelation::getDistance)
-                        .orderByDesc(MemberAgentRelation::getCreateTime)
-        );
+        List<MemberAgentRelation> records;
+        long total;
+        Map<Long, BigDecimal> depositMap;
 
-        List<MemberAgentRelation> records = pageResult.getRecords();
+        if (Boolean.TRUE.equals(onlyUnrecharged)) {
+            List<MemberAgentRelation> candidates = agentRelationMapper.selectList(
+                    new LambdaQueryWrapper<MemberAgentRelation>()
+                            .eq(MemberAgentRelation::getAncestorId, userId)
+                            .eq(level != null, MemberAgentRelation::getDistance, level)
+                            .orderByAsc(MemberAgentRelation::getDistance)
+                            .orderByDesc(MemberAgentRelation::getCreateTime)
+            );
+            if (candidates.isEmpty()) {
+                return new SubordinatePageVO(Collections.emptyList(), 0L, safePage, safeSize, todayTeamDeposit, todayTeamBet);
+            }
+            List<Long> candidateIds = candidates.stream().map(MemberAgentRelation::getUserId).toList();
+            depositMap = walletQueryApi.batchSumApprovedRecharge(candidateIds);
+            List<MemberAgentRelation> filtered = candidates.stream()
+                    .filter(rel -> depositMap.getOrDefault(rel.getUserId(), BigDecimal.ZERO).compareTo(BigDecimal.ZERO) <= 0)
+                    .toList();
+            total = filtered.size();
+            int fromIndex = (int) Math.min((safePage - 1) * safeSize, total);
+            int toIndex = (int) Math.min(fromIndex + safeSize, total);
+            records = filtered.subList(fromIndex, toIndex);
+        } else {
+            Page<MemberAgentRelation> pageResult = agentRelationMapper.selectPage(
+                    new Page<>(safePage, safeSize),
+                    new LambdaQueryWrapper<MemberAgentRelation>()
+                            .eq(MemberAgentRelation::getAncestorId, userId)
+                            .eq(level != null, MemberAgentRelation::getDistance, level)
+                            .orderByAsc(MemberAgentRelation::getDistance)
+                            .orderByDesc(MemberAgentRelation::getCreateTime)
+            );
+            records = pageResult.getRecords();
+            total = pageResult.getTotal();
+            depositMap = null;
+        }
+
         if (records.isEmpty()) {
             return new SubordinatePageVO(
                     Collections.emptyList(),
-                    pageResult.getTotal(),
-                    pageResult.getCurrent(),
-                    pageResult.getSize(),
+                    total,
+                    safePage,
+                    safeSize,
                     todayTeamDeposit,
                     todayTeamBet
             );
@@ -269,7 +355,9 @@ public class MemberGrowthService {
         List<Long> pageSubIds = records.stream().map(MemberAgentRelation::getUserId).toList();
         Map<Long, MemberUser> userMap = memberUserMapper.selectBatchIds(pageSubIds).stream()
                 .collect(Collectors.toMap(MemberUser::getId, u -> u));
-        Map<Long, BigDecimal> depositMap = walletQueryApi.batchSumApprovedRecharge(pageSubIds);
+        Map<Long, BigDecimal> finalDepositMap = depositMap != null
+                ? depositMap
+                : walletQueryApi.batchSumApprovedRecharge(pageSubIds);
         Map<Long, BigDecimal> betMap = gameStatsQueryApi.batchGetTotalValidBet(pageSubIds);
 
         List<SubordinateItemVO> items = records.stream().map(rel -> {
@@ -279,7 +367,7 @@ public class MemberGrowthService {
             vo.setUsernameMasked(maskUsername(sub != null ? sub.getAccount() : ""));
             vo.setVipLevel(sub != null && sub.getVipLevel() != null ? sub.getVipLevel() : 0);
             vo.setLevel(rel.getDistance());
-            vo.setTotalDeposit(depositMap.getOrDefault(rel.getUserId(), BigDecimal.ZERO));
+            vo.setTotalDeposit(finalDepositMap.getOrDefault(rel.getUserId(), BigDecimal.ZERO));
             vo.setTotalBet(betMap.getOrDefault(rel.getUserId(), BigDecimal.ZERO));
             vo.setCreatedAt(sub != null && sub.getCreateTime() != null ? sub.getCreateTime() : rel.getCreateTime());
             return vo;
@@ -287,9 +375,9 @@ public class MemberGrowthService {
 
         return new SubordinatePageVO(
                 items,
-                pageResult.getTotal(),
-                pageResult.getCurrent(),
-                pageResult.getSize(),
+                total,
+                safePage,
+                safeSize,
                 todayTeamDeposit,
                 todayTeamBet
         );
@@ -887,5 +975,38 @@ public class MemberGrowthService {
         String ts = LocalDateTime.now(ZoneOffset.UTC).format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
         String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
         return prefix + ts + suffix;
+    }
+
+    private boolean isAntiSelfBrushEnabled() {
+        String val = sysConfigQueryApi.getString("rebate_anti_self_brush", "1");
+        return val == null || !"0".equals(val.trim());
+    }
+
+    private MemberLoginLog findLatestLoginLog(Long userId) {
+        if (userId == null) {
+            return null;
+        }
+        return memberLoginLogMapper.selectOne(
+                new LambdaQueryWrapper<MemberLoginLog>()
+                        .eq(MemberLoginLog::getUserId, userId)
+                        .orderByDesc(MemberLoginLog::getId)
+                        .last("LIMIT 1")
+        );
+    }
+
+    private boolean isSameIpOrDevice(MemberLoginLog subLog, MemberLoginLog ancLog) {
+        if (subLog == null || ancLog == null) {
+            return false;
+        }
+        String subIp = subLog.getLoginIp();
+        String ancIp = ancLog.getLoginIp();
+        if (StringUtils.hasText(subIp) && !"unknown".equalsIgnoreCase(subIp.trim())
+                && StringUtils.hasText(ancIp) && subIp.trim().equalsIgnoreCase(ancIp.trim())) {
+            return true;
+        }
+        String subFp = subLog.getDeviceFp();
+        String ancFp = ancLog.getDeviceFp();
+        return StringUtils.hasText(subFp) && StringUtils.hasText(ancFp)
+                && subFp.trim().equals(ancFp.trim());
     }
 }

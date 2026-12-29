@@ -80,17 +80,32 @@
                 <span>门槛 ≥ <span class="mono-num">¥ {{ formatMoney(checkInMinRecharge) }}</span></span>
               </div>
 
-              <van-button
-                round
-                block
-                type="primary"
-                :loading="submittingCheckIn"
-                :disabled="submittingCheckIn || Boolean(checkInInfo?.claimedToday)"
-                loading-text="签到领奖中..."
-                @click="handleCheckInPrimaryAction"
-              >
-                {{ checkInButtonText }}
-              </van-button>
+              <div class="checkin-actions">
+                <van-button
+                  round
+                  block
+                  type="primary"
+                  :loading="submittingCheckIn"
+                  :disabled="submittingCheckIn || makingUpCheckIn || Boolean(checkInInfo?.claimedToday)"
+                  loading-text="签到领奖中..."
+                  @click="handleCheckInPrimaryAction"
+                >
+                  {{ checkInButtonText }}
+                </van-button>
+
+                <van-button
+                  round
+                  block
+                  plain
+                  type="primary"
+                  :loading="makingUpCheckIn"
+                  :disabled="makingUpCheckIn || submittingCheckIn"
+                  loading-text="补签处理中..."
+                  @click="handleMakeupCheckIn"
+                >
+                  积分补签（{{ makeupCheckInCost }} 积分）
+                </van-button>
+              </div>
             </section>
 
             <section class="gold-card">
@@ -352,6 +367,79 @@
         </div>
       </van-tab>
 
+      <!-- 4.5 首充包赔兜底 -->
+      <van-tab name="first-loss-back" :title="t('activity.tabFirstLossBack')">
+        <div class="tab-body">
+          <div v-if="loadingFirstLossBack && !firstLossBackInfo" class="loading-box">
+            <van-loading size="22px" color="#d4af37">加载首充包赔活动...</van-loading>
+          </div>
+          <template v-else>
+            <section class="hero-card gold-card">
+              <div class="hero-top">
+                <div>
+                  <div class="hero-label">首充当日净负盈利</div>
+                  <div class="hero-value mono-num gold-text">
+                    ¥ {{ formatMoney(firstLossNetLoss) }}
+                  </div>
+                </div>
+                <van-tag :type="firstLossStatusMeta.tagType" plain round>
+                  {{ firstLossStatusMeta.label }}
+                </van-tag>
+              </div>
+
+              <div class="threshold-row">
+                <template v-if="isPositiveMoney(firstLossBackInfo?.firstRechargeAmount ?? 0)">
+                  首充金额：<span class="mono-num highlight-num">¥ {{ formatMoney(firstLossBackInfo?.firstRechargeAmount) }}</span>
+                  <span class="divider-dot">·</span>
+                </template>
+                赔付比例：<span class="mono-num highlight-num">{{ firstLossRateText }}</span>
+                <span class="divider-dot">·</span>
+                封顶金额：<span class="mono-num highlight-num">¥ {{ formatMoney(firstLossCap) }}</span>
+              </div>
+
+              <div class="relief-reward-bar">
+                <span>可领包赔体验金</span>
+                <span class="mono-num gold-text relief-reward-val">
+                  ¥ {{ formatMoney(firstLossRewardAmount) }}
+                </span>
+              </div>
+
+              <van-button
+                round
+                block
+                type="primary"
+                :loading="claimingFirstLossBack"
+                :disabled="claimingFirstLossBack || Boolean(firstLossBackInfo?.claimed) || !canClaimFirstLossBack"
+                loading-text="领取体验金中..."
+                @click="handleClaimFirstLossBack"
+              >
+                {{
+                  firstLossBackInfo?.claimed
+                    ? '首充包赔体验金已领取'
+                    : canClaimFirstLossBack
+                      ? `一键领取体验金（¥ ${formatMoney(firstLossRewardAmount)}）`
+                      : '暂未达到领取条件'
+                }}
+              </van-button>
+
+              <div v-if="!canClaimFirstLossBack && !firstLossBackInfo?.claimed" class="loss-back-hint">
+                {{ firstLossIneligibleHint }}
+              </div>
+            </section>
+
+            <section class="gold-card">
+              <div class="card-head">
+                <span class="card-title">兜底赔付说明</span>
+                <span class="card-sub">首充专属 · 最高 ¥ {{ formatMoney(firstLossCap, 0) }}</span>
+              </div>
+              <div class="threshold-row">
+                会员完成首次充值当日，若当日有效投注产生净负盈利，系统将按首充净亏损的 {{ firstLossRateText }} 发放包赔体验金（封顶 ¥ {{ formatMoney(firstLossCap) }}），每位新会员限享 1 次。
+              </div>
+            </section>
+          </template>
+        </div>
+      </van-tab>
+
       <!-- 5. 锦标赛 -->
       <van-tab name="championship" :title="t('activity.tabChampionship')">
         <div class="tab-body">
@@ -381,6 +469,39 @@
                 </div>
                 <div v-if="item.joined" class="champ-my-stat">
                   我的流水：<span class="mono-num">¥ {{ formatMoney(item.myBetAmount) }}</span>
+                  <template v-if="item.myRank">
+                    <span class="divider-dot">·</span>
+                    当前第 <span class="mono-num highlight-num">{{ item.myRank }}</span> 名
+                  </template>
+                </div>
+              </div>
+
+              <!-- 多档奖励比例 -->
+              <div class="champ-tiers-row">
+                <span
+                  v-for="(tier, tIdx) in getChampRewardTiers(item.rewardTiers, item.rewardTiersJson)"
+                  :key="tIdx"
+                  class="champ-tier-pill"
+                >
+                  {{ tier.label }} <strong class="mono-num">{{ tier.rateText }}</strong>
+                </span>
+              </div>
+
+              <!-- 我的排名差额进度条（若接口在列表项返回排名/差额） -->
+              <div
+                v-if="item.joined && (item.myRank || item.gapToPrev !== undefined && item.gapToPrev !== null)"
+                class="champ-progress-box"
+              >
+                <div class="pdd-progress-track">
+                  <div
+                    class="pdd-progress-fill"
+                    :style="{
+                      width: `${getChampGapProgress(item.myBetAmount, item.gapToPrev, item.prevBetAmount, item.myRank).percent}%`,
+                    }"
+                  />
+                </div>
+                <div class="champ-progress-text">
+                  {{ getChampGapProgress(item.myBetAmount, item.gapToPrev, item.prevBetAmount, item.myRank).gapText }}
                 </div>
               </div>
 
@@ -1326,6 +1447,72 @@
           </template>
         </div>
       </van-tab>
+
+      <!-- 16. 客户端/桌面安装见面礼 -->
+      <van-tab name="app-install" :title="t('activity.tabAppInstall')">
+        <div class="tab-body">
+          <section class="hero-card gold-card">
+            <div class="hero-top">
+              <div>
+                <div class="hero-label">客户端 / 桌面安装见面礼</div>
+                <div class="hero-value mono-num gold-text">
+                  ¥ {{ formatMoney(appInstallReward) }}
+                </div>
+              </div>
+              <van-tag :type="appInstallClaimed ? 'success' : 'warning'" plain round>
+                {{ appInstallClaimed ? '已领取见面礼' : '终身限领 1 次' }}
+              </van-tag>
+            </div>
+
+            <div class="threshold-row">
+              下载安装官方 Android APK 客户端，或将本站添加至手机桌面快捷方式（PWA），即可一键领取 ¥ 8.00 见面礼金，实时入账主钱包。
+            </div>
+
+            <div class="app-install-actions">
+              <van-button
+                round
+                block
+                type="primary"
+                :loading="claimingAppInstall"
+                :disabled="claimingAppInstall || appInstallClaimed"
+                loading-text="领取见面礼中..."
+                @click="handleClaimAppInstallBonus"
+              >
+                {{ appInstallClaimed ? '已领取 ¥8 安装见面礼' : '一键领取 ¥8 见面礼' }}
+              </van-button>
+            </div>
+          </section>
+
+          <section class="gold-card">
+            <div class="card-head">
+              <span class="card-title">安装与桌面添加指引</span>
+              <span class="card-sub">极速直达 · 稳定防丢</span>
+            </div>
+
+            <div class="install-guide-list">
+              <div class="install-guide-item">
+                <div class="install-guide-info">
+                  <div class="install-guide-title">方式一：下载官方 Android APK</div>
+                  <div class="install-guide-desc">原生壳封装、防劫持域名自动切换，支持指纹/快捷登录。</div>
+                </div>
+                <van-button size="small" round plain type="primary" @click="handleDownloadApkHint">
+                  下载 APK
+                </van-button>
+              </div>
+
+              <div class="install-guide-item">
+                <div class="install-guide-info">
+                  <div class="install-guide-title">方式二：添加至手机桌面快捷方式</div>
+                  <div class="install-guide-desc">iOS Safari 点击底部分享 →「添加到主屏幕」；Chrome 点击菜单 →「安装应用」。</div>
+                </div>
+                <van-button size="small" round plain type="primary" @click="handleAddHomeScreenHint">
+                  桌面指引
+                </van-button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </van-tab>
     </van-tabs>
 
     <!-- 锦标赛实时排名弹窗 -->
@@ -1344,17 +1531,64 @@
           <van-loading size="22px" color="#d4af37">加载排行榜...</van-loading>
         </div>
 
-        <van-empty v-else-if="champRanks.length === 0" description="暂无参赛排名数据" image-size="56" />
+        <template v-else>
+          <!-- 多档奖励阶梯分布 -->
+          <div class="champ-tiers-row popup-tiers">
+            <span
+              v-for="(tier, tIdx) in champPopupTiers"
+              :key="tIdx"
+              class="champ-tier-pill"
+            >
+              {{ tier.label }} <strong class="mono-num">{{ tier.rateText }}</strong>
+            </span>
+          </div>
 
-        <div v-else class="rank-list">
-          <div v-for="row in champRanks" :key="`${row.rank}-${row.userId}`" class="rank-row">
-            <div class="rank-no mono-num" :class="{ 'is-top': row.rank <= 3 }">#{{ row.rank }}</div>
-            <div class="rank-user">
-              <div class="rank-name">{{ row.memberAccount || `用户${row.userId}` }}</div>
-              <div class="rank-bet mono-num">有效投注：¥ {{ formatMoney(row.betAmount) }}</div>
+          <!-- 我的当前排名与距上一名差额进度条 -->
+          <div v-if="currentChamp?.joined || champMyRank" class="champ-my-progress">
+            <div class="champ-my-progress-head">
+              <span>
+                我的排名：
+                <strong class="mono-num gold-text">
+                  {{ champMyRank ? `第 ${champMyRank} 名` : '暂未上榜' }}
+                </strong>
+              </span>
+              <span class="mono-num">
+                有效投注 ¥ {{ formatMoney(champMyBet) }}
+              </span>
+            </div>
+            <div class="pdd-progress-track">
+              <div
+                class="pdd-progress-fill"
+                :style="{ width: `${champPopupGapProgress.percent}%` }"
+              />
+            </div>
+            <div class="champ-progress-text">{{ champPopupGapProgress.gapText }}</div>
+          </div>
+
+          <van-empty v-if="champRanks.length === 0" description="暂无参赛排名数据" image-size="56" />
+
+          <div v-else class="rank-list">
+            <div
+              v-for="row in champRanks"
+              :key="`${row.rank}-${row.userId}`"
+              class="rank-row"
+              :class="{
+                'is-bot': isBotRankRow(row),
+                'is-me': isMeRankRow(row),
+              }"
+            >
+              <div class="rank-no mono-num" :class="{ 'is-top': row.rank <= 3 }">#{{ row.rank }}</div>
+              <div class="rank-user">
+                <div class="rank-name-row">
+                  <span class="rank-name">{{ row.memberAccount || `用户${row.userId}` }}</span>
+                  <van-tag v-if="isMeRankRow(row)" type="warning" plain round>我</van-tag>
+                  <van-tag v-else-if="isBotRankRow(row)" plain round color="#9ca3af">热场</van-tag>
+                </div>
+                <div class="rank-bet mono-num">有效投注：¥ {{ formatMoney(row.betAmount) }}</div>
+              </div>
             </div>
           </div>
-        </div>
+        </template>
       </div>
     </van-popup>
   </div>
@@ -1363,17 +1597,19 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { showSuccessToast, showToast } from 'vant';
+import { showConfirmDialog, showSuccessToast, showToast } from 'vant';
 import { activityApi } from '@/api/activity';
 import type {
   ActivityTaskItem,
   ActivityTaskOverview,
   ChampionshipItem,
   ChampionshipRankItem,
+  ChampionshipRewardTier,
   CheckInInfo,
   CheckInTierItem,
   DailyRankInfo,
   DailyRankItem,
+  FirstLossBackInfo,
   FirstRechargeInfo,
   FirstRechargeTier,
   GiftCodeRedeemResult,
@@ -1404,6 +1640,7 @@ type ActivityTabName =
   | 'first-recharge'
   | 'turntable'
   | 'new-user'
+  | 'first-loss-back'
   | 'championship'
   | 'gift-code'
   | 'pdd-wheel'
@@ -1414,7 +1651,8 @@ type ActivityTabName =
   | 'invitation-bonus'
   | 'daily-rank'
   | 'piggy-bank'
-  | 'redeposit-bonus';
+  | 'redeposit-bonus'
+  | 'app-install';
 
 const DEFAULT_CHECKIN_TIERS: CheckInTierItem[] = [
   { day: 1, rewardAmount: '10' },
@@ -1459,6 +1697,7 @@ const validTabs: ActivityTabName[] = [
   'first-recharge',
   'turntable',
   'new-user',
+  'first-loss-back',
   'championship',
   'gift-code',
   'pdd-wheel',
@@ -1470,6 +1709,7 @@ const validTabs: ActivityTabName[] = [
   'daily-rank',
   'piggy-bank',
   'redeposit-bonus',
+  'app-install',
 ];
 const initialTab = validTabs.includes(route.query.tab as ActivityTabName)
   ? (route.query.tab as ActivityTabName)
@@ -1497,8 +1737,10 @@ const ACTIVITY_CATEGORIES: Array<{ key: ActivityCategoryKey; label: string }> = 
 
 const ACTIVITY_ENTRIES: ActivityEntryMeta[] = [
   { name: 'check-in', category: 'newbie', titleKey: 'activity.tabCheckIn', badge: '7日连签', desc: '每日充值达标领阶梯礼金' },
+  { name: 'app-install', category: 'newbie', titleKey: 'activity.tabAppInstall', badge: '¥8见面礼', desc: '下载 APK 或添加桌面领 ¥8' },
   { name: 'first-recharge', category: 'recharge', titleKey: 'activity.tabFirstRecharge', badge: '终身1次', desc: '首充按最高档位领加赠' },
   { name: 'new-user', category: 'newbie', titleKey: 'activity.tabNewUser', badge: '新手专享', desc: '累计有效投注领迎新礼包' },
+  { name: 'first-loss-back', category: 'newbie', titleKey: 'activity.tabFirstLossBack', badge: '首充包赔', desc: '首充当日净负盈利享兜底赔付' },
   { name: 'tasks', category: 'newbie', titleKey: 'activity.tabTasks', badge: '日常任务', desc: '完成打码与活跃任务领奖' },
   { name: 'gift-code', category: 'newbie', titleKey: 'activity.tabGiftCode', badge: '口令兑换', desc: '输入官方礼品码即时兑奖' },
   { name: 'invitation-bonus', category: 'newbie', titleKey: 'activity.tabInvitationBonus', badge: '邀友返现', desc: '邀请好友首充达标领阶梯奖' },
@@ -1538,6 +1780,12 @@ function selectActivityEntry(name: ActivityTabName): void {
 const checkInInfo = ref<CheckInInfo | null>(null);
 const loadingCheckIn = ref(false);
 const submittingCheckIn = ref(false);
+const makingUpCheckIn = ref(false);
+
+const makeupCheckInCost = computed(() => {
+  const cost = Number(checkInInfo.value?.makeupCost);
+  return Number.isFinite(cost) && cost > 0 ? cost : 50;
+});
 
 const checkInMinRecharge = computed(
   () => checkInInfo.value?.minRecharge || checkinMinRecharge.value,
@@ -1612,6 +1860,83 @@ async function handleClaimCheckIn(): Promise<void> {
   } finally {
     submittingCheckIn.value = false;
   }
+}
+
+async function handleMakeupCheckIn(): Promise<void> {
+  if (makingUpCheckIn.value || submittingCheckIn.value) return;
+  void hapticLight();
+  try {
+    await showConfirmDialog({
+      title: '连续签到积分补签',
+      message: `确认消耗 ${makeupCheckInCost.value} 积分进行补签并延续连续签到天数吗？`,
+      confirmButtonText: '确认补签',
+      cancelButtonText: '取消',
+    });
+  } catch {
+    return;
+  }
+
+  makingUpCheckIn.value = true;
+  try {
+    const res = await activityApi.makeupCheckIn();
+    void hapticSuccess();
+    const rewardText = res.rewardAmount && Number(res.rewardAmount) > 0
+      ? `，获得 ¥ ${formatMoney(res.rewardAmount)}`
+      : '';
+    showSuccessToast(`补签成功${rewardText}`);
+    await fetchCheckIn();
+  } catch (error) {
+    showToast(error instanceof ApiError ? error.message : '积分补签失败');
+  } finally {
+    makingUpCheckIn.value = false;
+  }
+}
+
+/* ---------- 客户端/桌面安装见面礼 ---------- */
+const APP_INSTALL_CLAIMED_KEY = 'h5_app_install_bonus_claimed';
+const claimingAppInstall = ref(false);
+const appInstallReward = ref('8.00');
+const appInstallClaimed = ref(
+  (() => {
+    try {
+      return localStorage.getItem(APP_INSTALL_CLAIMED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  })(),
+);
+
+async function handleClaimAppInstallBonus(): Promise<void> {
+  if (claimingAppInstall.value || appInstallClaimed.value) return;
+  void hapticLight();
+  claimingAppInstall.value = true;
+  try {
+    const res = await activityApi.claimAppInstallBonus();
+    void hapticSuccess();
+    const reward = res.rewardAmount ?? res.amount ?? '8.00';
+    appInstallReward.value = reward;
+    appInstallClaimed.value = true;
+    try {
+      localStorage.setItem(APP_INSTALL_CLAIMED_KEY, '1');
+    } catch {
+      // 忽略存储写入失败
+    }
+    showSuccessToast(`领取成功，获得 ¥ ${formatMoney(reward)} 见面礼`);
+  } catch (error) {
+    showToast(error instanceof ApiError ? error.message : '安装见面礼领取失败');
+  } finally {
+    claimingAppInstall.value = false;
+  }
+}
+
+function handleDownloadApkHint(): void {
+  void hapticLight();
+  showToast('请点击页面底部「下载 App」或联系在线客服获取最新官方 APK 安装包');
+}
+
+function handleAddHomeScreenHint(): void {
+  void hapticLight();
+  showToast('请使用浏览器菜单中的「添加到主屏幕 / 安装应用」完成桌面快捷方式创建');
 }
 
 /* ---------- 首充礼包 ---------- */
@@ -1811,6 +2136,104 @@ const ranksVisible = ref(false);
 const loadingRanks = ref(false);
 const currentChamp = ref<ChampionshipItem | null>(null);
 const champRanks = ref<ChampionshipRankItem[]>([]);
+const champRankTiers = ref<ChampionshipRewardTier[]>([]);
+const champMyRank = ref<number | null>(null);
+const champMyBet = ref<string>('0');
+const champGapToPrev = ref<string | number | null>(null);
+const champPrevBet = ref<string | number | null>(null);
+
+const DEFAULT_CHAMP_TIERS: Array<{ label: string; rateText: string }> = [
+  { label: '第1名', rateText: '50%' },
+  { label: '第2名', rateText: '30%' },
+  { label: '第3名', rateText: '20%' },
+];
+
+function formatRatePercentText(raw: number | string | undefined): string {
+  if (raw === undefined || raw === null || raw === '') return '';
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return String(raw);
+  const pct = num <= 1 ? num * 100 : num;
+  return `${Number.isInteger(pct) ? pct : pct.toFixed(1)}%`;
+}
+
+function getChampRewardTiers(
+  tiers?: ChampionshipRewardTier[],
+  jsonStr?: string,
+): Array<{ label: string; rateText: string }> {
+  let list = tiers;
+  if ((!list || list.length === 0) && jsonStr) {
+    try {
+      const parsed = JSON.parse(jsonStr);
+      if (Array.isArray(parsed)) list = parsed;
+    } catch {
+      list = undefined;
+    }
+  }
+  if (!list || list.length === 0) return DEFAULT_CHAMP_TIERS;
+  return list.map((t, idx) => {
+    const label =
+      t.label ||
+      (t.rankFrom && t.rankTo && t.rankFrom !== t.rankTo
+        ? `第${t.rankFrom}-${t.rankTo}名`
+        : `第${t.rank ?? t.rankFrom ?? idx + 1}名`);
+    const rateText = formatRatePercentText(t.rate ?? t.percent ?? t.ratio ?? t.rewardRate) || '0%';
+    return { label, rateText };
+  });
+}
+
+function getChampGapProgress(
+  myBetRaw?: string | number,
+  gapRaw?: string | number | null,
+  prevBetRaw?: string | number | null,
+  myRank?: number | null,
+): { percent: number; gapText: string; isFirst: boolean } {
+  if (myRank === 1) {
+    return { percent: 100, gapText: '当前领跑榜首，继续保持！', isFirst: true };
+  }
+  const myBet = Number(myBetRaw ?? 0);
+  const gap = gapRaw !== undefined && gapRaw !== null ? Number(gapRaw) : NaN;
+  const prevBet = prevBetRaw !== undefined && prevBetRaw !== null ? Number(prevBetRaw) : NaN;
+
+  if (Number.isFinite(gap) && gap > 0) {
+    const denominator = Number.isFinite(prevBet) && prevBet > 0 ? prevBet : myBet + gap;
+    const rawPct = denominator > 0 ? (myBet / denominator) * 100 : 0;
+    const percent = myBet > 0 ? Math.min(99, Math.max(6, Math.round(rawPct))) : 0;
+    return {
+      percent,
+      gapText: `距上一名还差 ¥ ${formatMoney(gap)} 有效投注`,
+      isFirst: false,
+    };
+  }
+  if (Number.isFinite(gap) && gap === 0 && myRank && myRank > 1) {
+    return { percent: 99, gapText: '与上一名有效投注持平，再下一注即可反超！', isFirst: false };
+  }
+  return {
+    percent: myBet > 0 ? 15 : 0,
+    gapText: '持续有效投注即可冲刺更高名次',
+    isFirst: false,
+  };
+}
+
+const champPopupTiers = computed(() =>
+  getChampRewardTiers(
+    champRankTiers.value.length > 0 ? champRankTiers.value : currentChamp.value?.rewardTiers,
+    currentChamp.value?.rewardTiersJson,
+  ),
+);
+
+const champPopupGapProgress = computed(() =>
+  getChampGapProgress(champMyBet.value, champGapToPrev.value, champPrevBet.value, champMyRank.value),
+);
+
+function isBotRankRow(row: ChampionshipRankItem): boolean {
+  return Boolean(row.isBot || row.isVirtual || row.virtual || row.bot || Number(row.userId) < 0);
+}
+
+function isMeRankRow(row: ChampionshipRankItem): boolean {
+  if (row.isMe || row.currentUser) return true;
+  if (champMyRank.value && row.rank === champMyRank.value && !isBotRankRow(row)) return true;
+  return false;
+}
 
 function formatChampStatus(status: number): {
   label: string;
@@ -1855,12 +2278,131 @@ async function openRanksPopup(item: ChampionshipItem): Promise<void> {
   ranksVisible.value = true;
   loadingRanks.value = true;
   champRanks.value = [];
+  champRankTiers.value = item.rewardTiers ?? [];
+  champMyRank.value = item.myRank ?? null;
+  champMyBet.value = item.myBetAmount ?? '0';
+  champGapToPrev.value = item.gapToPrev ?? null;
+  champPrevBet.value = item.prevBetAmount ?? null;
   try {
-    champRanks.value = await activityApi.getChampionshipRanks(item.id);
+    const res = await activityApi.getChampionshipRanks(item.id);
+    if (Array.isArray(res)) {
+      champRanks.value = res;
+    } else {
+      champRanks.value = res.ranks ?? res.list ?? [];
+      if (res.rewardTiers && res.rewardTiers.length > 0) {
+        champRankTiers.value = res.rewardTiers;
+      } else if (res.rewardTiersJson) {
+        champRankTiers.value = getChampRewardTiers(undefined, res.rewardTiersJson).map((t, i) => ({
+          rank: i + 1,
+          label: t.label,
+          rate: t.rateText,
+        }));
+      }
+      if (res.myRank !== undefined) champMyRank.value = res.myRank;
+      if (res.myBetAmount !== undefined) champMyBet.value = String(res.myBetAmount);
+      if (res.gapToPrev !== undefined) champGapToPrev.value = res.gapToPrev;
+      if (res.prevBetAmount !== undefined) champPrevBet.value = res.prevBetAmount;
+    }
+
+    // 兜底：若接口仅返回数组且未显式返回 gapToPrev，尝试从榜单自身推导
+    if (champRanks.value.length > 0) {
+      const meIdx = champRanks.value.findIndex((r) => r.isMe || r.currentUser);
+      if (meIdx >= 0) {
+        const meRow = champRanks.value[meIdx];
+        if (!champMyRank.value) champMyRank.value = meRow.rank;
+        if (!isPositiveMoney(champMyBet.value)) champMyBet.value = meRow.betAmount;
+        if (meIdx > 0 && (champGapToPrev.value === null || champGapToPrev.value === undefined)) {
+          const prevRow = champRanks.value[meIdx - 1];
+          champPrevBet.value = prevRow.betAmount;
+          const diff = Math.max(0, Number(prevRow.betAmount) - Number(meRow.betAmount));
+          champGapToPrev.value = diff.toFixed(2);
+        }
+      }
+    }
   } catch (error) {
     showToast(error instanceof ApiError ? error.message : '加载排行榜失败');
   } finally {
     loadingRanks.value = false;
+  }
+}
+
+/* ---------- 首充当日净负盈利兜底包 ---------- */
+const firstLossBackInfo = ref<FirstLossBackInfo | null>(null);
+const loadingFirstLossBack = ref(false);
+const claimingFirstLossBack = ref(false);
+
+const firstLossNetLoss = computed(
+  () => firstLossBackInfo.value?.netLoss ?? firstLossBackInfo.value?.lossAmount ?? '0.00',
+);
+const firstLossCap = computed(
+  () => firstLossBackInfo.value?.maxReward ?? firstLossBackInfo.value?.capAmount ?? '188.00',
+);
+const firstLossRateText = computed(() => {
+  const raw = firstLossBackInfo.value?.rebateRate ?? firstLossBackInfo.value?.rate;
+  return formatRatePercentText(raw ?? 0.1) || '10%';
+});
+const firstLossRewardAmount = computed(
+  () => firstLossBackInfo.value?.rewardAmount ?? '0.00',
+);
+const canClaimFirstLossBack = computed(() => {
+  const info = firstLossBackInfo.value;
+  if (!info || info.enabled === false || info.claimed) return false;
+  if (info.eligible === false) return false;
+  return isPositiveMoney(firstLossRewardAmount.value);
+});
+const firstLossStatusMeta = computed<{
+  label: string;
+  tagType: 'default' | 'primary' | 'success' | 'warning';
+}>(() => {
+  const info = firstLossBackInfo.value;
+  if (info?.claimed) return { label: '已领取', tagType: 'success' };
+  if (info?.enabled === false) return { label: '暂未开启', tagType: 'default' };
+  if (canClaimFirstLossBack.value) return { label: '可领取', tagType: 'primary' };
+  return { label: '未达标', tagType: 'warning' };
+});
+const firstLossIneligibleHint = computed(() => {
+  const info = firstLossBackInfo.value;
+  if (!info) return '正在同步首充包赔资格...';
+  if (info.reason || info.statusText) return info.reason || info.statusText || '';
+  if (info.enabled === false) return '当前首充包赔活动暂未开启，请留意官方公告。';
+  if (!isPositiveMoney(info.firstRechargeAmount ?? 0)) {
+    return '尚未检测到首充记录，完成首笔充值后即可参与当日净负盈利包赔。';
+  }
+  if (!isPositiveMoney(firstLossNetLoss.value)) {
+    return '首充当日暂无净负盈利，无需包赔（盈利状态下祝您继续长红！）。';
+  }
+  return '暂未达到首充包赔领取条件，请确认首充当日有效投注结算状态。';
+});
+
+async function fetchFirstLossBack(): Promise<void> {
+  if (loadingFirstLossBack.value) return;
+  loadingFirstLossBack.value = true;
+  const epoch = authStore.sessionEpoch;
+  try {
+    const data = await activityApi.getFirstLossBack();
+    if (epoch !== authStore.sessionEpoch) return;
+    firstLossBackInfo.value = data;
+  } catch (error) {
+    showToast(error instanceof ApiError ? error.message : '加载首充包赔信息失败');
+  } finally {
+    loadingFirstLossBack.value = false;
+  }
+}
+
+async function handleClaimFirstLossBack(): Promise<void> {
+  if (claimingFirstLossBack.value || !canClaimFirstLossBack.value) return;
+  void hapticLight();
+  claimingFirstLossBack.value = true;
+  try {
+    const res = await activityApi.claimFirstLossBack();
+    void hapticSuccess();
+    const reward = res.rewardAmount ?? res.amount ?? firstLossRewardAmount.value;
+    showSuccessToast(`已成功领取首充包赔体验金 ¥ ${formatMoney(reward)}`);
+    await fetchFirstLossBack();
+  } catch (error) {
+    showToast(error instanceof ApiError ? error.message : '领取首充包赔失败');
+  } finally {
+    claimingFirstLossBack.value = false;
   }
 }
 
@@ -2282,6 +2824,9 @@ function loadTabData(tab: ActivityTabName): void {
     case 'new-user':
       void fetchNewUserGifts();
       break;
+    case 'first-loss-back':
+      void fetchFirstLossBack();
+      break;
     case 'championship':
       void fetchChampionships();
       break;
@@ -2313,6 +2858,8 @@ function loadTabData(tab: ActivityTabName): void {
       break;
     case 'redeposit-bonus':
       void fetchRedepositBonus();
+      break;
+    case 'app-install':
       break;
   }
 }
@@ -3278,5 +3825,133 @@ onUnmounted(() => {
   margin-top: 4px;
   font-size: 15px;
   font-weight: 700;
+}
+
+.loss-back-hint {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(212, 175, 55, 0.08);
+  border: 1px solid rgba(212, 175, 55, 0.2);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.champ-tiers-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.champ-tiers-row.popup-tiers {
+  margin-top: 0;
+  margin-bottom: 12px;
+}
+
+.champ-tier-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  border: 1px solid rgba(212, 175, 55, 0.25);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.champ-tier-pill strong {
+  color: var(--gold-primary);
+}
+
+.champ-progress-box {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.champ-progress-text {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.champ-my-progress {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid rgba(212, 175, 55, 0.3);
+}
+
+.champ-my-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.rank-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rank-row.is-bot {
+  opacity: 0.85;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.rank-row.is-me {
+  border-color: var(--gold-primary);
+  background: rgba(212, 175, 55, 0.12);
+}
+
+.checkin-actions,
+.app-install-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.install-guide-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.install-guide-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.install-guide-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.install-guide-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 4px;
+}
+
+.install-guide-desc {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
 }
 </style>

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Document, Edit, Plus, Refresh, Search } from '@element-plus/icons-vue'
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import { Document, Edit, Plus, Refresh, RefreshRight, Search } from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import {
   createFinanceChannel,
   fetchFinanceChannels,
+  resetFinanceChannelCircuit,
   updateFinanceChannel
 } from '@/api/finance'
 import { formatRatePercent } from '@/api/growth'
@@ -66,6 +67,7 @@ const tableData = computed(() => {
 const dialogVisible = ref(false)
 const dialogMode = ref<'create' | 'edit'>('create')
 const submitting = ref(false)
+const resettingId = ref<string | number | null>(null)
 const formRef = ref<FormInstance>()
 
 const form = reactive({
@@ -86,6 +88,9 @@ const form = reactive({
   minAmount: 100,
   maxAmount: 50000,
   bonusRate: 0,
+  bonusTiersJson: '[]',
+  weight: 100,
+  failThreshold: 5,
   sortOrder: 0,
   status: 1,
   remark: ''
@@ -180,6 +185,42 @@ const rules: FormRules = {
       trigger: 'blur'
     }
   ],
+  bonusTiersJson: [
+    {
+      validator: (_rule, value: string, callback) => {
+        const trimmed = (value || '').trim()
+        if (!trimmed) {
+          callback()
+          return
+        }
+        try {
+          const parsed = JSON.parse(trimmed)
+          if (!Array.isArray(parsed)) {
+            callback(new Error('阶梯加赠规则必须为 JSON 数组'))
+            return
+          }
+          for (const tier of parsed) {
+            if (
+              !tier ||
+              typeof tier !== 'object' ||
+              Number.isNaN(Number(tier.minAmount)) ||
+              Number(tier.minAmount) <= 0 ||
+              Number.isNaN(Number(tier.bonusRate)) ||
+              Number(tier.bonusRate) < 0 ||
+              Number(tier.bonusRate) > 1
+            ) {
+              callback(new Error('每项需包含 minAmount(>0) 与 bonusRate(0~1)'))
+              return
+            }
+          }
+          callback()
+        } catch {
+          callback(new Error('阶梯加赠规则必须为合法的 JSON 格式'))
+        }
+      },
+      trigger: 'blur'
+    }
+  ],
   status: [{ required: true, message: '请选择启停状态', trigger: 'change' }]
 }
 
@@ -201,6 +242,60 @@ function channelTypeMeta(type: FinanceChannelType) {
 
 function statusMeta(status: number): { text: string; type: 'success' | 'info' } {
   return status === 1 ? { text: '启用', type: 'success' } : { text: '停用', type: 'info' }
+}
+
+function isCircuitOpen(row: FinancePayChannelRecord): boolean {
+  if (row.circuitOpen === true) return true
+  if (!row.circuitOpenUntil) return false
+  const ts = new Date(row.circuitOpenUntil.replace(' ', 'T')).getTime()
+  return !Number.isNaN(ts) && ts > Date.now()
+}
+
+function formatSuccessRate(rate: number | string | null | undefined): {
+  text: string
+  type: 'success' | 'warning' | 'danger' | 'info'
+} {
+  if (rate === null || rate === undefined || rate === '') {
+    return { text: '-', type: 'info' }
+  }
+  const num = Number(rate)
+  if (Number.isNaN(num)) return { text: '-', type: 'info' }
+  const pct = num <= 1 ? num * 100 : num
+  const text = `${pct.toFixed(1)}%`
+  if (pct >= 90) return { text, type: 'success' }
+  if (pct >= 70) return { text, type: 'warning' }
+  return { text, type: 'danger' }
+}
+
+function hasBonusTiers(jsonStr?: string | null): boolean {
+  if (!jsonStr) return false
+  try {
+    const parsed = JSON.parse(jsonStr)
+    return Array.isArray(parsed) && parsed.length > 0
+  } catch {
+    return false
+  }
+}
+
+async function handleResetCircuit(row: FinancePayChannelRecord): Promise<void> {
+  try {
+    await ElMessageBox.confirm(
+      `确认立即恢复通道「${row.channelName}（${row.channelCode}）」的熔断状态并清零连续失败计数吗？`,
+      '恢复通道熔断',
+      { type: 'warning', confirmButtonText: '确认恢复', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+
+  resettingId.value = row.id
+  try {
+    await resetFinanceChannelCircuit(row.id)
+    ElMessage.success('通道熔断已恢复')
+    await loadChannels()
+  } finally {
+    resettingId.value = null
+  }
 }
 
 async function loadChannels(): Promise<void> {
@@ -247,6 +342,9 @@ function openCreateDialog(): void {
   form.minAmount = 100
   form.maxAmount = 50000
   form.bonusRate = 0
+  form.bonusTiersJson = '[]'
+  form.weight = 100
+  form.failThreshold = 5
   form.sortOrder = 0
   form.status = 1
   form.remark = ''
@@ -278,6 +376,14 @@ function openEditDialog(row: FinancePayChannelRecord): void {
   form.minAmount = Number(row.minAmount ?? 100)
   form.maxAmount = Number(row.maxAmount ?? 50000)
   form.bonusRate = Number(row.bonusRate ?? 0)
+  const rawBonusTiers = row.bonusTiersJson || '[]'
+  try {
+    form.bonusTiersJson = JSON.stringify(JSON.parse(rawBonusTiers), null, 2)
+  } catch {
+    form.bonusTiersJson = rawBonusTiers
+  }
+  form.weight = Number(row.weight ?? 100)
+  form.failThreshold = Number(row.failThreshold ?? 5)
   form.sortOrder = Number(row.sortOrder ?? 0)
   form.status = row.status ?? 1
   form.remark = row.remark || ''
@@ -295,6 +401,21 @@ function fillGatewayConfigTemplate(): void {
     null,
     2
   )
+}
+
+function fillBonusTiersTemplate(): void {
+  form.bonusTiersJson = JSON.stringify(
+    [
+      { minAmount: 500, bonusRate: 0.02 },
+      { minAmount: 2000, bonusRate: 0.03 }
+    ],
+    null,
+    2
+  )
+}
+
+function clearBonusTiers(): void {
+  form.bonusTiersJson = '[]'
 }
 
 async function handleSubmit(): Promise<void> {
@@ -321,6 +442,9 @@ async function handleSubmit(): Promise<void> {
       minAmount: Number(form.minAmount),
       maxAmount: Number(form.maxAmount),
       bonusRate: Number(form.bonusRate),
+      bonusTiersJson: form.bonusTiersJson.trim() || '[]',
+      weight: Number(form.weight ?? 100),
+      failThreshold: Number(form.failThreshold ?? 0),
       sortOrder: Number(form.sortOrder) || 0,
       status: form.status,
       remark: form.remark.trim() || undefined
@@ -389,68 +513,81 @@ onMounted(() => {
     </div>
 
     <el-table v-loading="loading" :data="tableData" border stripe>
-      <el-table-column prop="sortOrder" label="排序" width="75" align="center" />
-      <el-table-column prop="channelCode" label="通道编码" min-width="130">
+      <el-table-column prop="sortOrder" label="排序" width="60" align="center" />
+      <el-table-column label="权重" width="65" align="center">
+        <template #default="{ row }">{{ row.weight ?? 100 }}</template>
+      </el-table-column>
+      <el-table-column label="通道名称 / 编码" min-width="155" show-overflow-tooltip>
         <template #default="{ row }">
+          <div class="font-medium">{{ row.channelName }}</div>
           <el-tag size="small" effect="plain">{{ row.channelCode }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="channelName" label="通道名称" min-width="140" />
-      <el-table-column label="通道类型" width="145" align="center">
+      <el-table-column label="类型 / 场景" width="135" align="center">
         <template #default="{ row }">
-          <el-tag :type="channelTypeMeta(row.channelType).tagType" size="small">
-            {{ channelTypeMeta(row.channelType).label }}
+          <div class="flex flex-col items-center gap-1">
+            <el-tag :type="channelTypeMeta(row.channelType).tagType" size="small">
+              {{ channelTypeMeta(row.channelType).label }}
+            </el-tag>
+            <span class="rate-sub">{{ row.bizScene || 'RECHARGE' }} · {{ row.gatewayCode || 'MOCK' }}</span>
+          </div>
+        </template>
+      </el-table-column>
+      <el-table-column label="收款账户" min-width="160" show-overflow-tooltip>
+        <template #default="{ row }">
+          <div>{{ row.accountName || '-' }}</div>
+          <div class="rate-sub">{{ row.accountNo || '-' }}</div>
+        </template>
+      </el-table-column>
+      <el-table-column label="充值限额" width="145" align="right">
+        <template #default="{ row }">
+          {{ formatAmount(row.minAmount, 0) }} ~ {{ formatAmount(row.maxAmount, 0) }}
+        </template>
+      </el-table-column>
+      <el-table-column label="加赠 / 费率" width="125" align="right">
+        <template #default="{ row }">
+          <div class="flex items-center justify-end gap-1">
+            <span>{{ formatRatePercent(row.bonusRate) }}</span>
+            <el-tag v-if="hasBonusTiers(row.bonusTiersJson)" size="small" type="warning" effect="plain">
+              阶梯
+            </el-tag>
+          </div>
+          <div class="rate-sub">费率 {{ formatRatePercent(row.feeRate || 0) }}</div>
+        </template>
+      </el-table-column>
+      <el-table-column label="近24h成功率" width="105" align="center">
+        <template #default="{ row }">
+          <el-tag :type="formatSuccessRate(row.successRate24h).type" size="small" effect="plain">
+            {{ formatSuccessRate(row.successRate24h).text }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="业务场景" width="110" align="center">
+      <el-table-column label="熔断状态" width="105" align="center">
         <template #default="{ row }">
-          <el-tag size="small" type="info" effect="plain">{{ row.bizScene || 'RECHARGE' }}</el-tag>
+          <el-tooltip
+            v-if="isCircuitOpen(row)"
+            :content="`连续失败: ${row.consecutiveFails ?? 0} 次 | 熔断至: ${formatDateTime(row.circuitOpenUntil)}`"
+            placement="top"
+          >
+            <el-tag type="danger" size="small">熔断中</el-tag>
+          </el-tooltip>
+          <el-tooltip
+            v-else
+            :content="`熔断阈值: ${row.failThreshold ?? 0}（0为不熔断） | 当前连败: ${row.consecutiveFails ?? 0}`"
+            placement="top"
+          >
+            <el-tag type="success" size="small" effect="plain">正常</el-tag>
+          </el-tooltip>
         </template>
       </el-table-column>
-      <el-table-column label="网关驱动" width="140" align="center">
-        <template #default="{ row }">
-          <el-tag size="small" :type="row.gatewayCode === 'HMAC_STANDARD' ? 'primary' : 'info'">
-            {{ row.gatewayCode || 'MOCK' }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column prop="merchantId" label="商户号" min-width="120" show-overflow-tooltip>
-        <template #default="{ row }">{{ row.merchantId || '-' }}</template>
-      </el-table-column>
-      <el-table-column prop="accountName" label="收款户名" min-width="120" show-overflow-tooltip />
-      <el-table-column prop="accountNo" label="收款账号/地址" min-width="180" show-overflow-tooltip />
-      <el-table-column label="充值限额" min-width="160" align="right">
-        <template #default="{ row }">
-          {{ formatAmount(row.minAmount, 2) }} ~ {{ formatAmount(row.maxAmount, 2) }}
-        </template>
-      </el-table-column>
-      <el-table-column label="赠送比例" width="135" align="right">
-        <template #default="{ row }">
-          <span>{{ Number(row.bonusRate || 0).toFixed(4) }}</span>
-          <span class="rate-sub">（{{ formatRatePercent(row.bonusRate) }}）</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="手续费率" width="135" align="right">
-        <template #default="{ row }">
-          <span>{{ Number(row.feeRate || 0).toFixed(4) }}</span>
-          <span class="rate-sub">（{{ formatRatePercent(row.feeRate || 0) }}）</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="状态" width="90" align="center">
+      <el-table-column label="状态" width="75" align="center">
         <template #default="{ row }">
           <el-tag :type="statusMeta(row.status).type" size="small">
             {{ statusMeta(row.status).text }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="remark" label="备注" min-width="140" show-overflow-tooltip>
-        <template #default="{ row }">{{ row.remark || '-' }}</template>
-      </el-table-column>
-      <el-table-column label="更新时间" width="165">
-        <template #default="{ row }">{{ formatDateTime(row.updateTime) }}</template>
-      </el-table-column>
-      <el-table-column label="操作" width="95" fixed="right" align="center">
+      <el-table-column label="操作" width="150" fixed="right" align="center">
         <template #default="{ row }">
           <el-button
             v-perm="'finance:channel:save'"
@@ -460,6 +597,17 @@ onMounted(() => {
             @click="openEditDialog(row)"
           >
             编辑
+          </el-button>
+          <el-button
+            v-if="isCircuitOpen(row)"
+            v-perm="'finance:channel:save'"
+            type="warning"
+            link
+            :icon="RefreshRight"
+            :loading="resettingId === row.id"
+            @click="handleResetCircuit(row)"
+          >
+            恢复熔断
           </el-button>
         </template>
       </el-table-column>
@@ -629,6 +777,39 @@ onMounted(() => {
             </el-form-item>
           </el-col>
         </el-row>
+        <el-row :gutter="16">
+          <el-col :span="12">
+            <el-form-item label="调度权重" prop="weight">
+              <el-input-number v-model="form.weight" :min="0" :max="9999" style="width: 100%" />
+              <div class="field-hint">数值越大，轮询/加权调度优先级越高</div>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="连续失败熔断阈值" prop="failThreshold">
+              <el-input-number v-model="form.failThreshold" :min="0" :max="1000" style="width: 100%" />
+              <div class="field-hint">连续拉单/回调失败达阈值自动熔断，0 表示不熔断</div>
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-form-item label="金额阶梯加赠 JSON" prop="bonusTiersJson">
+          <div class="w-full">
+            <div class="mb-1.5 flex items-center gap-2">
+              <el-button size="small" plain @click="fillBonusTiersTemplate">
+                填充：满500赠2% / 满2000赠3%
+              </el-button>
+              <el-button size="small" plain @click="clearBonusTiers">清空</el-button>
+            </div>
+            <el-input
+              v-model="form.bonusTiersJson"
+              type="textarea"
+              :rows="3"
+              placeholder='例如：[{"minAmount":500,"bonusRate":0.02},{"minAmount":2000,"bonusRate":0.03}]'
+            />
+            <div class="field-hint">
+              按充值金额命中最高阶梯比例赠送彩金；为空数组 [] 时按上方基础赠送比例计算。
+            </div>
+          </div>
+        </el-form-item>
         <el-row :gutter="16">
           <el-col :span="12">
             <el-form-item label="排序" prop="sortOrder">

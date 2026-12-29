@@ -57,6 +57,14 @@ public class FinanceWalletQueryService implements WalletQueryApi {
     }
 
     @Override
+    public LocalDateTime getFirstApprovedRechargeTime(Long userId) {
+        if (userId == null) {
+            return null;
+        }
+        return rechargeOrderMapper.selectFirstApprovedTime(userId);
+    }
+
+    @Override
     public Map<Long, BigDecimal> batchSumApprovedRecharge(Collection<Long> userIds) {
         if (userIds == null || userIds.isEmpty()) {
             return Map.of();

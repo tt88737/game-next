@@ -13,15 +13,20 @@ import com.gamenext.member.dto.MemberResetPasswordReq;
 import com.gamenext.member.dto.MemberReturnVisitCreateReq;
 import com.gamenext.member.dto.MemberStatusUpdateReq;
 import com.gamenext.member.dto.MemberTestFlagReq;
+import com.gamenext.member.dto.WakeupBatchReq;
+import com.gamenext.member.dto.WakeupBatchResp;
+import com.gamenext.member.dto.WakeupRadarItemVO;
 import com.gamenext.member.entity.MemberGroup;
 import com.gamenext.member.entity.MemberReturnVisit;
 import com.gamenext.member.service.MemberGroupVisitService;
 import com.gamenext.member.service.MemberService;
+import com.gamenext.member.service.MemberWakeupService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @RestController
@@ -31,6 +36,7 @@ public class AdminMemberController {
 
     private final MemberService memberService;
     private final MemberGroupVisitService memberGroupVisitService;
+    private final MemberWakeupService memberWakeupService;
 
     @PreAuthorize("@perm.has('member:user:list')")
     @GetMapping("/page")
@@ -139,5 +145,30 @@ public class AdminMemberController {
     @PostMapping("/visits")
     public Result<Long> createVisit(@Valid @RequestBody MemberReturnVisitCreateReq req) {
         return Result.ok(memberGroupVisitService.createVisit(req));
+    }
+
+    // ==================== 沉默会员唤醒雷达与批量唤醒 ====================
+
+    @PreAuthorize("@perm.has('member:group:list')")
+    @GetMapping("/wakeup-radar")
+    public Result<PageResult<WakeupRadarItemVO>> wakeupRadar(
+            @RequestParam(defaultValue = "7") Integer inactiveDays,
+            @RequestParam(required = false) Boolean onlyNeverRecharged,
+            @RequestParam(required = false) BigDecimal minHistoryRecharge,
+            @RequestParam(required = false) Long page,
+            @RequestParam(required = false) Long size,
+            @RequestParam(required = false) Long pageNo,
+            @RequestParam(required = false) Long pageSize) {
+        long actualPage = page != null ? page : (pageNo != null ? pageNo : 1L);
+        long actualSize = size != null ? size : (pageSize != null ? pageSize : 15L);
+        return Result.ok(memberWakeupService.pageWakeupRadar(
+                inactiveDays, onlyNeverRecharged, minHistoryRecharge, actualPage, actualSize));
+    }
+
+    @AuditLog(module = "会员管理", action = "批量唤醒沉默会员")
+    @PreAuthorize("@perm.has('member:group:save')")
+    @PostMapping("/wakeup-batch")
+    public Result<WakeupBatchResp> wakeupBatch(@Valid @RequestBody WakeupBatchReq req) {
+        return Result.ok(memberWakeupService.wakeupBatch(req));
     }
 }

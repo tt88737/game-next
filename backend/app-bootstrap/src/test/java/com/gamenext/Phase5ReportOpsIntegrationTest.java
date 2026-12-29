@@ -9,6 +9,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -33,6 +34,9 @@ class Phase5ReportOpsIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Test
     void shouldPassPhase5ReportAndOpsClosedLoop() throws Exception {
@@ -77,16 +81,21 @@ class Phase5ReportOpsIntegrationTest {
                 .andExpect(jsonPath("$.code").value(0));
 
         // player6460 玩一局三方模拟游戏（下注 100.00），触发投注/派彩与代理返佣
-        mockMvc.perform(post("/api/v1/h5/game/third/sim-round")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + playerToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "gameCode", "FORTUNE_OX",
-                                "betAmount", "100.00",
-                                "roundOrderNo", "P5-ROUND-" + System.currentTimeMillis()
-                        ))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(0));
+        jdbcTemplate.update("UPDATE sys_config SET config_value = '0' WHERE config_key = 'rebate_anti_self_brush'");
+        try {
+            mockMvc.perform(post("/api/v1/h5/game/third/sim-round")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + playerToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of(
+                                    "gameCode", "FORTUNE_OX",
+                                    "betAmount", "100.00",
+                                    "roundOrderNo", "P5-ROUND-" + System.currentTimeMillis()
+                            ))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value(0));
+        } finally {
+            jdbcTemplate.update("UPDATE sys_config SET config_value = '1' WHERE config_key = 'rebate_anti_self_brush'");
+        }
 
         // ========== 2. 运营报表（R1, R4）：仪表盘、日报、代理业绩、90 天超限拦截 ==========
         MvcResult dashRes = mockMvc.perform(get("/api/v1/admin/report/dashboard")

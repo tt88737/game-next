@@ -50,11 +50,36 @@
               block
               type="primary"
               :loading="claiming"
-              :disabled="claiming || loading"
+              :disabled="claiming || loading || !isReachThreshold"
               loading-text="正在洗码入账..."
               @click="handleClaimWash"
             >
-              一键洗码
+              {{ isReachThreshold ? '一键洗码' : `未满 ¥ ${formatMoney(minClaimThreshold)} 暂不可领` }}
+            </van-button>
+          </div>
+
+          <div v-if="!isReachThreshold" class="threshold-progress-box">
+            <div class="threshold-progress-head">
+              <span>距 ¥ {{ formatMoney(minClaimThreshold) }} 门槛进度</span>
+              <span class="mono-num gold-text">{{ thresholdProgress }}%（还差 ¥ {{ remainingToThreshold }}）</span>
+            </div>
+            <van-progress
+              :percentage="thresholdProgress"
+              stroke-width="8"
+              color="linear-gradient(to right, #f4dc8f, #d4af37)"
+              track-color="rgba(255, 255, 255, 0.08)"
+              :show-pivot="false"
+            />
+            <van-button
+              size="small"
+              round
+              plain
+              type="warning"
+              block
+              class="go-bet-btn"
+              @click="router.push('/home')"
+            >
+              去投注累计洗码
             </van-button>
           </div>
 
@@ -65,6 +90,38 @@
             <template v-else>
               当前预计返水未达最低门槛 {{ formatMoney(minClaimThreshold) }}，继续投注即可自动累计
             </template>
+          </div>
+        </section>
+
+        <!-- VIP 0 ~ VIP 10 洗码率阶梯对比表 -->
+        <section class="vip-tier-card gold-card">
+          <div class="section-head">
+            <span class="section-title">VIP 0 ~ VIP 10 洗码率阶梯对比</span>
+            <span class="section-sub">当前等级：VIP {{ currentVipLevel }}</span>
+          </div>
+          <div class="vip-tier-table">
+            <div class="vip-tier-row is-header">
+              <span>VIP 等级</span>
+              <span>洗码比例</span>
+              <span>状态</span>
+            </div>
+            <div
+              v-for="tier in vipWashTiers"
+              :key="tier.level"
+              class="vip-tier-row"
+              :class="{ 'is-current': tier.level === currentVipLevel }"
+            >
+              <span class="mono-num">
+                VIP {{ tier.level }}
+                <van-tag v-if="tier.level === currentVipLevel" type="warning" round size="medium">
+                  当前
+                </van-tag>
+              </span>
+              <span class="mono-num gold-text">{{ tier.rateText }}</span>
+              <span class="tier-status">
+                {{ tier.level === currentVipLevel ? '生效中' : tier.level < currentVipLevel ? '已超越' : '待晋级' }}
+              </span>
+            </div>
           </div>
         </section>
 
@@ -166,6 +223,26 @@ const loadingRecords = ref(false);
 const hasMoreRecords = computed(() => washRecords.value.length < recordTotal.value);
 
 const minClaimThreshold = computed(() => washInfo.value?.minClaimAmount || '1.00');
+const currentVipLevel = computed(() => {
+  const raw = Number(washInfo.value?.vipLevel ?? 0);
+  return Number.isFinite(raw) ? raw : 0;
+});
+
+const DEFAULT_VIP_WASH_TIERS: Array<{ level: number; rateText: string }> = [
+  { level: 0, rateText: '0.10%' },
+  { level: 1, rateText: '0.20%' },
+  { level: 2, rateText: '0.25%' },
+  { level: 3, rateText: '0.30%' },
+  { level: 4, rateText: '0.40%' },
+  { level: 5, rateText: '0.50%' },
+  { level: 6, rateText: '0.60%' },
+  { level: 7, rateText: '0.70%' },
+  { level: 8, rateText: '0.80%' },
+  { level: 9, rateText: '0.90%' },
+  { level: 10, rateText: '1.00%' },
+];
+
+const vipWashTiers = ref<Array<{ level: number; rateText: string }>>(DEFAULT_VIP_WASH_TIERS);
 
 const isReachThreshold = computed(() => {
   if (!washInfo.value) return false;
@@ -173,6 +250,21 @@ const isReachThreshold = computed(() => {
     return washInfo.value.canClaim;
   }
   return compareMoney(washInfo.value.estimatedWashAmount, minClaimThreshold.value) >= 0;
+});
+
+const thresholdProgress = computed(() => {
+  const est = toDecimal(washInfo.value?.estimatedWashAmount ?? 0);
+  const min = toDecimal(minClaimThreshold.value);
+  if (min.lte(0)) return 100;
+  const pct = est.div(min).mul(100).toNumber();
+  return Math.max(0, Math.min(100, Math.round(pct)));
+});
+
+const remainingToThreshold = computed(() => {
+  const est = toDecimal(washInfo.value?.estimatedWashAmount ?? 0);
+  const min = toDecimal(minClaimThreshold.value);
+  const diff = min.minus(est);
+  return diff.gt(0) ? diff.toFixed(2) : '0.00';
 });
 
 function formatRate(rate?: string | number): string {
@@ -249,9 +341,39 @@ async function loadMoreRecords(): Promise<void> {
   await fetchWashRecords(recordPage.value + 1, true);
 }
 
+async function fetchVipTiers(): Promise<void> {
+  try {
+    const overview = await growthApi.getVipOverview();
+    const list = Array.isArray(overview?.levels) ? overview.levels : [];
+    if (list.length > 0) {
+      const tierMap = new Map<number, string>(
+        DEFAULT_VIP_WASH_TIERS.map((tier) => [tier.level, tier.rateText]),
+      );
+      for (const item of list) {
+        const rawItem = item as {
+          levelId?: number | string;
+          vipLevel?: number | string;
+          level?: number | string;
+          washRate?: string | number;
+        };
+        const lvl = Number(rawItem.levelId ?? rawItem.vipLevel ?? rawItem.level);
+        if (Number.isInteger(lvl) && lvl >= 0 && lvl <= 10) {
+          tierMap.set(lvl, formatRate(rawItem.washRate));
+        }
+      }
+      vipWashTiers.value = Array.from(tierMap.entries())
+        .sort((a, b) => a[0] - b[0])
+        .map(([level, rateText]) => ({ level, rateText }));
+    }
+  } catch {
+    // 接口不可用时使用默认 VIP 0~10 洗码率阶梯表
+  }
+}
+
 onMounted(() => {
   void fetchWashInfo();
   void fetchWashRecords(1, false);
+  void fetchVipTiers();
 });
 </script>
 
@@ -435,5 +557,64 @@ onMounted(() => {
   display: flex;
   justify-content: center;
   padding-top: 6px;
+}
+
+.threshold-progress-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(13, 15, 20, 0.52);
+  border: 1px solid rgba(212, 175, 55, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.threshold-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.go-bet-btn {
+  margin-top: 2px;
+}
+
+.vip-tier-table {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vip-tier-row {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 0.8fr;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.vip-tier-row.is-header {
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  padding: 4px 10px;
+}
+
+.vip-tier-row.is-current {
+  background: rgba(212, 175, 55, 0.14);
+  border: 1px solid rgba(212, 175, 55, 0.45);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.tier-status {
+  text-align: right;
+  font-size: 11px;
 }
 </style>

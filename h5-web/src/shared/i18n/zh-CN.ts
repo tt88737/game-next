@@ -342,11 +342,13 @@ export const zhCN = {
   activity: {
     navTitle: '活动中心',
     tabCheckIn: '每日签到',
+    tabAppInstall: '安装见面礼',
     tabFirstRecharge: '首充礼包',
     tabTurntable: '大转盘',
     tabSpecialBonus: '专享福利',
     tabSuperJackpot: '超级大奖',
     tabNewUser: '新手礼包',
+    tabFirstLossBack: '首充包赔',
     tabChampionship: '锦标赛',
     tabGiftCode: '兑换码',
     tabPddWheel: '裂变转盘',

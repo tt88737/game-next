@@ -8,6 +8,7 @@ import com.gamenext.common.result.PageResult;
 import com.gamenext.member.dto.MemberBlacklistCreateReq;
 import com.gamenext.member.dto.MemberBlacklistVO;
 import com.gamenext.member.dto.MemberLoginLogVO;
+import com.gamenext.member.dto.SameDeviceSummaryVO;
 import com.gamenext.member.dto.SameIpSummaryVO;
 import com.gamenext.member.entity.MemberBlacklist;
 import com.gamenext.member.entity.MemberLoginLog;
@@ -35,10 +36,15 @@ public class MemberRiskService {
     private final MemberUserMapper memberUserMapper;
 
     public void recordLoginSuccess(Long userId, String username, String loginIp, String userAgent) {
+        recordLoginSuccess(userId, username, loginIp, userAgent, null);
+    }
+
+    public void recordLoginSuccess(Long userId, String username, String loginIp, String userAgent, String deviceFp) {
         MemberLoginLog log = new MemberLoginLog();
         log.setUserId(userId);
         log.setUsername(username);
         log.setLoginIp(StringUtils.hasText(loginIp) ? truncate(loginIp.trim(), 64) : "unknown");
+        log.setDeviceFp(StringUtils.hasText(deviceFp) ? truncate(deviceFp.trim(), 64) : "");
         log.setUserAgent(StringUtils.hasText(userAgent) ? truncate(userAgent.trim(), 512) : "");
         log.setLoginStatus("SUCCESS");
         log.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
@@ -89,6 +95,46 @@ public class MemberRiskService {
                         ipLastTime.get(e.getKey())
                 ))
                 .sorted(Comparator.comparingInt(SameIpSummaryVO::getAccountCount).reversed())
+                .toList();
+    }
+
+    public List<SameDeviceSummaryVO> listSameDeviceAccounts() {
+        List<MemberLoginLog> logs = loginLogMapper.selectList(
+                new LambdaQueryWrapper<MemberLoginLog>()
+                        .select(MemberLoginLog::getDeviceFp, MemberLoginLog::getUserId, MemberLoginLog::getUsername, MemberLoginLog::getCreatedAt)
+                        .isNotNull(MemberLoginLog::getDeviceFp)
+                        .ne(MemberLoginLog::getDeviceFp, "")
+        );
+        Map<String, Set<Long>> fpUserIds = new LinkedHashMap<>();
+        Map<String, Set<String>> fpAccounts = new LinkedHashMap<>();
+        Map<String, LocalDateTime> fpLastTime = new LinkedHashMap<>();
+        for (MemberLoginLog log : logs) {
+            if (!StringUtils.hasText(log.getDeviceFp()) || log.getUserId() == null) {
+                continue;
+            }
+            String fp = log.getDeviceFp();
+            fpUserIds.computeIfAbsent(fp, k -> new LinkedHashSet<>()).add(log.getUserId());
+            if (StringUtils.hasText(log.getUsername())) {
+                fpAccounts.computeIfAbsent(fp, k -> new LinkedHashSet<>()).add(log.getUsername());
+            }
+            if (log.getCreatedAt() != null) {
+                fpLastTime.merge(fp, log.getCreatedAt(), (a, b) -> a.isAfter(b) ? a : b);
+            }
+        }
+        return fpUserIds.entrySet().stream()
+                .filter(e -> e.getValue().size() >= 2)
+                .map(e -> {
+                    String fp = e.getKey();
+                    return new SameDeviceSummaryVO(
+                            fp,
+                            e.getValue().size(),
+                            new ArrayList<>(e.getValue()),
+                            new ArrayList<>(fpAccounts.getOrDefault(fp, Set.of())),
+                            fpLastTime.get(fp)
+                    );
+                })
+                .sorted(Comparator.comparingInt(SameDeviceSummaryVO::getAccountCount).reversed()
+                        .thenComparing(SameDeviceSummaryVO::getLastLoginTime, Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
     }
 
@@ -177,6 +223,7 @@ public class MemberRiskService {
         vo.setUserId(e.getUserId());
         vo.setUsername(e.getUsername());
         vo.setLoginIp(e.getLoginIp());
+        vo.setDeviceFp(e.getDeviceFp());
         vo.setUserAgent(e.getUserAgent());
         vo.setLoginStatus(e.getLoginStatus());
         vo.setCreatedAt(e.getCreatedAt());

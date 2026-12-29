@@ -23,4 +23,8 @@ public class ChampionshipCreateReq {
     @NotNull(message = "奖池金额不能为空")
     @DecimalMin(value = "0.00", message = "奖池金额不能为负数")
     private BigDecimal prizePool;
+
+    private String rewardTiersJson;
+
+    private Integer fillVirtualBots = 1;
 }

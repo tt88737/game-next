@@ -342,11 +342,13 @@ export const enUS = {
   activity: {
     navTitle: 'Promotions',
     tabCheckIn: 'Check-in',
+    tabAppInstall: 'App Install',
     tabFirstRecharge: '1st Deposit',
     tabTurntable: 'Lucky Wheel',
     tabSpecialBonus: 'Special',
     tabSuperJackpot: 'Super Jackpot',
     tabNewUser: 'Newbie',
+    tabFirstLossBack: '1st Loss Back',
     tabChampionship: 'Tournament',
     tabGiftCode: 'Gift Code',
     tabPddWheel: 'Viral Wheel',
