@@ -1,9 +1,16 @@
 import { http } from '@/utils/http'
 import type {
+  AgentApplicationRecord,
+  AgentDirectPanoramaResponse,
+  AuditAgentApplicationParams,
   MemberRebateConfigRecord,
   PageQuery,
   PageResult,
+  PartnerTierRecord,
+  ProfitRebateRecord,
+  ProfitRebateSettleParams,
   RebateRecord,
+  SavePartnerTierParams,
   UpdateMemberRebateConfigParams,
   UpdateVipConfigParams,
   VipConfigRecord,
@@ -107,4 +114,127 @@ export function updateVipConfig(
     data,
     { noMutationReplay: true }
   )
+}
+
+/**
+ * ==================== Spec 45：代理与合伙人中心 ====================
+ */
+
+export interface AgentApplicationQuery extends PageQuery {
+  account?: string
+  status?: string
+}
+
+export interface ProfitRebateQuery extends PageQuery {
+  periodKey?: string
+  agentAccount?: string
+  agentUserId?: string | number
+  status?: string
+}
+
+/**
+ * 查询高级代理申请列表
+ */
+export function fetchAgentApplications(
+  params?: AgentApplicationQuery
+): Promise<PageResult<AgentApplicationRecord> | AgentApplicationRecord[]> {
+  return http.get<PageResult<AgentApplicationRecord> | AgentApplicationRecord[]>(
+    '/admin/growth/agent-applications',
+    { params }
+  )
+}
+
+/**
+ * 审核高级代理申请（通过 / 驳回）
+ */
+export function auditAgentApplication(
+  id: string | number,
+  data: AuditAgentApplicationParams
+): Promise<void> {
+  return http.post<void, AuditAgentApplicationParams>(
+    `/admin/growth/agent-applications/${id}/audit`,
+    data,
+    { noMutationReplay: true }
+  )
+}
+
+/**
+ * 查询团队合伙人阶梯配置列表
+ */
+export function fetchPartnerTiers(): Promise<
+  PartnerTierRecord[] | PageResult<PartnerTierRecord>
+> {
+  return http.get<PartnerTierRecord[] | PageResult<PartnerTierRecord>>(
+    '/admin/growth/partner-tiers'
+  )
+}
+
+/**
+ * 新增或更新团队合伙人阶梯
+ */
+export function savePartnerTier(
+  data: SavePartnerTierParams
+): Promise<PartnerTierRecord | void> {
+  return http.post<PartnerTierRecord | void, SavePartnerTierParams>(
+    '/admin/growth/partner-tiers',
+    data,
+    { noMutationReplay: true }
+  )
+}
+
+/**
+ * 删除团队合伙人阶梯
+ */
+export function deletePartnerTier(id: string | number): Promise<void> {
+  return http.delete<void>(`/admin/growth/partner-tiers/${id}`, {
+    noMutationReplay: true
+  })
+}
+
+/**
+ * 查询净负盈利返佣结算台账
+ */
+export function fetchProfitRebateRecords(
+  params?: ProfitRebateQuery
+): Promise<PageResult<ProfitRebateRecord> | ProfitRebateRecord[]> {
+  return http.get<PageResult<ProfitRebateRecord> | ProfitRebateRecord[]>(
+    '/admin/growth/profit-rebates',
+    { params }
+  )
+}
+
+/**
+ * 试算净负盈利返佣（不落库、不发佣）
+ */
+export function previewProfitRebate(
+  data: ProfitRebateSettleParams
+): Promise<ProfitRebateRecord[]> {
+  return http.post<ProfitRebateRecord[], ProfitRebateSettleParams & { dryRun: boolean }>(
+    '/admin/growth/profit-rebates/settle',
+    { ...data, dryRun: true },
+    { noMutationReplay: true }
+  )
+}
+
+/**
+ * 正式结算净负盈利返佣（落库并派发）
+ */
+export function settleProfitRebate(
+  data: ProfitRebateSettleParams
+): Promise<ProfitRebateRecord[] | { settledCount?: number; totalRebate?: string | number }> {
+  return http.post<
+    ProfitRebateRecord[] | { settledCount?: number; totalRebate?: string | number },
+    ProfitRebateSettleParams & { dryRun: boolean }
+  >('/admin/growth/profit-rebates/settle', { ...data, dryRun: false }, { noMutationReplay: true })
+}
+
+/**
+ * 代理直属穿透查询（团队全景与直属下级明细）
+ */
+export function fetchAgentDirectPanorama(params: {
+  account: string
+}): Promise<AgentDirectPanoramaResponse> {
+  return http.get<AgentDirectPanoramaResponse>('/admin/growth/direct-query', {
+    params
+  })
 }

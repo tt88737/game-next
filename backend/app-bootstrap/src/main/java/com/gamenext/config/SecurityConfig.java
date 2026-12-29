@@ -69,6 +69,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/public/finance/notify/**", "/api/v1/callback/game/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/h5/ops/notices", "/api/v1/h5/ops/banners", "/api/v1/h5/ops/help-articles", "/api/v1/h5/ops/customer-services").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/h5/public/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/h5/public/app-download/*/track", "/api/v1/h5/public/landing/*/click").permitAll()
                         .requestMatchers(HttpMethod.GET, "/uploads/**").permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/h5/**").hasRole("H5")

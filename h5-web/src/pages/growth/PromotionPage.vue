@@ -101,6 +101,107 @@
         </div>
       </section>
 
+      <!-- Spec 45：团队合伙人阶梯进度 -->
+      <section class="partner-card gold-card">
+        <div class="partner-head">
+          <div>
+            <div class="section-title">团队合伙人阶梯进度</div>
+            <div class="partner-sub">
+              {{ currentPartnerTierText }}
+            </div>
+          </div>
+          <van-button
+            size="small"
+            round
+            :type="agentAppStatus === 'PENDING' ? 'warning' : agentAppStatus === 'APPROVED' ? 'success' : 'primary'"
+            :plain="agentAppStatus === 'PENDING' || agentAppStatus === 'APPROVED'"
+            @click="openAgentApplyPopup"
+          >
+            {{ agentApplyBtnText }}
+          </van-button>
+        </div>
+
+        <div v-if="agentAppStatus" class="agent-app-banner" :class="`is-${agentAppStatus.toLowerCase()}`">
+          <div class="agent-app-banner__row">
+            <span class="agent-app-banner__label">高级代理申请状态：</span>
+            <van-tag :type="agentAppTagType" round plain>{{ agentAppStatusLabel }}</van-tag>
+          </div>
+          <div v-if="latestAgentApp?.auditRemark" class="agent-app-banner__remark">
+            审核备注：{{ latestAgentApp.auditRemark }}
+          </div>
+        </div>
+
+        <div class="partner-summary">
+          <div class="partner-summary__item">
+            <span class="partner-summary__label">直属活跃人数</span>
+            <span class="partner-summary__val mono-num gold-text">{{ partnerActiveMembers }} 人</span>
+          </div>
+          <div class="partner-summary__divider" />
+          <div class="partner-summary__item">
+            <span class="partner-summary__label">团队有效投注</span>
+            <span class="partner-summary__val mono-num gold-text">¥ {{ formatMoney(partnerTeamBet) }}</span>
+          </div>
+        </div>
+
+        <div v-if="loadingPartner && partnerTiers.length === 0" class="loading-box">
+          <van-loading size="20px" color="#d4af37">{{ t('common.loading') }}</van-loading>
+        </div>
+
+        <div v-else class="partner-tiers">
+          <div
+            v-for="(tier, idx) in displayPartnerTiers"
+            :key="String(tier.id ?? tier.tierName ?? idx)"
+            class="partner-tier-item"
+            :class="[
+              `tier-style-${idx % 3}`,
+              { 'is-achieved': isTierAchieved(tier) },
+            ]"
+          >
+            <div class="partner-tier__top">
+              <div class="partner-tier__title-wrap">
+                <span class="tier-medal">{{ getTierMedal(idx) }}</span>
+                <span class="partner-tier__name">{{ tier.tierName }}</span>
+                <van-tag v-if="isTierAchieved(tier)" type="success" round>已达标</van-tag>
+                <van-tag v-else type="default" plain round>进行中</van-tag>
+              </div>
+              <span class="partner-tier__bonus mono-num">
+                奖励 ¥{{ formatMoney(tier.bonusAmount) }}
+              </span>
+            </div>
+
+            <div class="partner-progress-row">
+              <div class="partner-progress-meta">
+                <span>直属活跃成员</span>
+                <span class="mono-num">
+                  {{ partnerActiveMembers }} / {{ tier.minActiveMembers }} 人
+                </span>
+              </div>
+              <div class="partner-bar-track">
+                <div
+                  class="partner-bar-fill is-gold"
+                  :style="{ width: `${calcProgressPct(partnerActiveMembers, tier.minActiveMembers)}%` }"
+                />
+              </div>
+            </div>
+
+            <div class="partner-progress-row">
+              <div class="partner-progress-meta">
+                <span>团队有效投注</span>
+                <span class="mono-num">
+                  ¥{{ formatMoney(partnerTeamBet) }} / ¥{{ formatMoney(tier.minTeamBet) }}
+                </span>
+              </div>
+              <div class="partner-bar-track">
+                <div
+                  class="partner-bar-fill is-emerald"
+                  :style="{ width: `${calcProgressPct(partnerTeamBet, tier.minTeamBet)}%` }"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- 推广海报卡片 -->
       <section class="posters-section">
         <div class="section-head">
@@ -456,6 +557,74 @@
         </div>
       </div>
     </van-popup>
+
+    <!-- Spec 45：申请成为高级代理弹窗 -->
+    <van-popup
+      v-model:show="agentApplyVisible"
+      round
+      closeable
+      position="bottom"
+      class="agent-apply-popup"
+    >
+      <div class="agent-apply-sheet">
+        <div class="agent-apply-title gold-text">申请成为高级代理</div>
+        <div class="agent-apply-sub">
+          享更高团队净负盈利分成、专属代理扶持礼金与一对一运营对接
+        </div>
+
+        <div class="agent-apply-benefits">
+          <div class="benefit-chip">高达 50% 负盈利分成</div>
+          <div class="benefit-chip">六级无限裂变返佣</div>
+          <div class="benefit-chip">专属招商素材支持</div>
+        </div>
+
+        <van-form class="agent-apply-form" @submit="handleSubmitAgentApply">
+          <van-cell-group inset class="agent-apply-group">
+            <van-field
+              v-model.trim="agentApplyForm.contactInfo"
+              name="contactInfo"
+              label="联系方式"
+              maxlength="128"
+              clearable
+              placeholder="请输入 Telegram / WhatsApp / 手机号"
+              :rules="[{ required: true, message: '请填写联系方式' }]"
+            />
+            <van-field
+              v-model.trim="agentApplyForm.promoPlan"
+              name="promoPlan"
+              label="推广计划"
+              type="textarea"
+              rows="4"
+              autosize
+              maxlength="500"
+              show-word-limit
+              placeholder="请简述您的推广渠道（社群/短视频/SEO/线下等）与预计月引流规模"
+              :rules="[{ required: true, message: '请填写推广渠道与计划说明' }]"
+            />
+          </van-cell-group>
+
+          <div class="agent-apply-actions">
+            <van-button
+              round
+              block
+              type="primary"
+              native-type="submit"
+              :loading="submittingAgentApply"
+              :disabled="submittingAgentApply || agentAppStatus === 'PENDING' || agentAppStatus === 'APPROVED'"
+              loading-text="提交审核中..."
+            >
+              {{
+                agentAppStatus === 'PENDING'
+                  ? '申请已提交，等待审核'
+                  : agentAppStatus === 'APPROVED'
+                    ? '您已是高级代理'
+                    : '提交高级代理申请'
+              }}
+            </van-button>
+          </div>
+        </van-form>
+      </div>
+    </van-popup>
   </div>
 </template>
 
@@ -465,7 +634,10 @@ import { useRouter } from 'vue-router';
 import { showSuccessToast, showToast } from 'vant';
 import { growthApi } from '@/api/growth';
 import type {
+  AgentApplicationInfo,
   AgentGiftCodeItem,
+  PartnerProgressResp,
+  PartnerTierItem,
   PromotionOverview,
   RebateRecordItem,
   SharePosterItem,
@@ -513,6 +685,69 @@ const creatingGiftCode = ref(false);
 const giftCodeForm = reactive({
   totalAmount: '',
   maxCount: '',
+});
+
+// Spec 45：团队合伙人阶梯进度 & 申请高级代理
+const DEFAULT_PARTNER_TIERS: PartnerTierItem[] = [
+  { id: 1, tierName: '青铜合伙人', minActiveMembers: 3, minTeamBet: 5000, bonusAmount: 88, sortOrder: 1 },
+  { id: 2, tierName: '白银合伙人', minActiveMembers: 10, minTeamBet: 30000, bonusAmount: 388, sortOrder: 2 },
+  { id: 3, tierName: '黄金合伙人', minActiveMembers: 30, minTeamBet: 100000, bonusAmount: 1288, sortOrder: 3 },
+];
+const partnerProgress = ref<PartnerProgressResp | null>(null);
+const loadingPartner = ref(false);
+const agentApplyVisible = ref(false);
+const submittingAgentApply = ref(false);
+const agentApplyForm = reactive({
+  contactInfo: '',
+  promoPlan: '',
+});
+
+const partnerActiveMembers = computed(() =>
+  Number(partnerProgress.value?.activeMembers ?? partnerProgress.value?.directActiveCount ?? 0),
+);
+const partnerTeamBet = computed(() =>
+  String(partnerProgress.value?.teamBet ?? partnerProgress.value?.teamValidBet ?? '0'),
+);
+const partnerTiers = computed<PartnerTierItem[]>(() => {
+  const raw = partnerProgress.value?.tiers ?? partnerProgress.value?.list;
+  return Array.isArray(raw) ? raw : [];
+});
+const displayPartnerTiers = computed<PartnerTierItem[]>(() =>
+  partnerTiers.value.length > 0 ? partnerTiers.value : DEFAULT_PARTNER_TIERS,
+);
+const latestAgentApp = computed<AgentApplicationInfo | null>(
+  () => partnerProgress.value?.latestApplication ?? partnerProgress.value?.application ?? null,
+);
+const agentAppStatus = computed<string>(() => {
+  const raw = latestAgentApp.value?.status ?? partnerProgress.value?.applicationStatus ?? '';
+  return String(raw || '').toUpperCase();
+});
+const agentAppStatusLabel = computed(() => {
+  if (agentAppStatus.value === 'PENDING') return '审核中';
+  if (agentAppStatus.value === 'APPROVED') return '已通过';
+  if (agentAppStatus.value === 'REJECTED') return '已驳回';
+  return agentAppStatus.value;
+});
+const agentAppTagType = computed(() => {
+  if (agentAppStatus.value === 'APPROVED') return 'success';
+  if (agentAppStatus.value === 'REJECTED') return 'danger';
+  return 'warning';
+});
+const agentApplyBtnText = computed(() => {
+  if (agentAppStatus.value === 'PENDING') return '代理审核中';
+  if (agentAppStatus.value === 'APPROVED') return '已是高级代理';
+  if (agentAppStatus.value === 'REJECTED') return '重新申请代理';
+  return '申请成为高级代理';
+});
+const currentPartnerTierText = computed(() => {
+  if (partnerProgress.value?.currentTierName) {
+    return `当前等级：${partnerProgress.value.currentTierName}`;
+  }
+  const achieved = displayPartnerTiers.value.filter((tier) => isTierAchieved(tier));
+  if (achieved.length > 0) {
+    return `当前已达成：${achieved[achieved.length - 1].tierName}`;
+  }
+  return '发展直属活跃会员达标即可领阶梯奖金';
 });
 
 const hasMoreTeam = computed(() => teamRecords.value.length < teamTotal.value);
@@ -874,9 +1109,85 @@ async function copyGiftCode(code: string): Promise<void> {
   }
 }
 
+function getTierMedal(idx: number): string {
+  if (idx === 0) return '🥉';
+  if (idx === 1) return '🥈';
+  if (idx === 2) return '🥇';
+  return '👑';
+}
+
+function calcProgressPct(current: string | number, target: string | number): number {
+  const targetDec = toDecimal(target);
+  if (!targetDec.gt(0)) return 100;
+  const pct = toDecimal(current).div(targetDec).mul(100).toNumber();
+  return Math.max(0, Math.min(100, Math.round(pct)));
+}
+
+function isTierAchieved(tier: PartnerTierItem): boolean {
+  if (tier.achieved === true) return true;
+  return (
+    partnerActiveMembers.value >= Number(tier.minActiveMembers ?? 0) &&
+    toDecimal(partnerTeamBet.value).gte(toDecimal(tier.minTeamBet ?? 0))
+  );
+}
+
+async function fetchPartnerProgress(): Promise<void> {
+  if (loadingPartner.value) return;
+  loadingPartner.value = true;
+  const epochSnapshot = authStore.sessionEpoch;
+  try {
+    const res = await growthApi.getPartnerProgress();
+    if (epochSnapshot !== authStore.sessionEpoch) return;
+    partnerProgress.value = res ?? null;
+  } catch {
+    // 合伙人进度接口暂不可用时保持默认 3 档阶梯展示，不影响推广页主流程
+    partnerProgress.value = partnerProgress.value ?? null;
+  } finally {
+    loadingPartner.value = false;
+  }
+}
+
+function openAgentApplyPopup(): void {
+  void hapticLight();
+  if (latestAgentApp.value?.contactInfo && !agentApplyForm.contactInfo) {
+    agentApplyForm.contactInfo = latestAgentApp.value.contactInfo;
+  }
+  if (latestAgentApp.value?.promoPlan && !agentApplyForm.promoPlan) {
+    agentApplyForm.promoPlan = latestAgentApp.value.promoPlan;
+  }
+  agentApplyVisible.value = true;
+}
+
+async function handleSubmitAgentApply(): Promise<void> {
+  if (submittingAgentApply.value) return;
+  if (!agentApplyForm.contactInfo) {
+    showToast('请填写联系方式');
+    return;
+  }
+  if (!agentApplyForm.promoPlan) {
+    showToast('请填写推广渠道与计划说明');
+    return;
+  }
+  submittingAgentApply.value = true;
+  try {
+    await growthApi.applyAgent({
+      contactInfo: agentApplyForm.contactInfo,
+      promoPlan: agentApplyForm.promoPlan,
+    });
+    showSuccessToast('高级代理申请已提交，请耐心等待运营审核');
+    agentApplyVisible.value = false;
+    await fetchPartnerProgress();
+  } catch (error) {
+    showToast(error instanceof ApiError ? error.message : t('common.operationFailed'));
+  } finally {
+    submittingAgentApply.value = false;
+  }
+}
+
 async function refreshAll(): Promise<void> {
   await Promise.all([
     fetchOverview(),
+    fetchPartnerProgress(),
     fetchPosters(),
     fetchAgentGiftCodes(),
     fetchSubordinates(1, false),
@@ -1448,5 +1759,252 @@ onMounted(() => {
   grid-template-columns: 1fr 1fr;
   gap: 10px;
   margin-top: 4px;
+}
+
+/* Spec 45：团队合伙人阶梯进度与高级代理申请 */
+.partner-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.partner-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.partner-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.agent-app-banner {
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 12px;
+}
+
+.agent-app-banner.is-pending {
+  border-color: rgba(234, 179, 8, 0.35);
+  background: rgba(234, 179, 8, 0.08);
+}
+
+.agent-app-banner.is-approved {
+  border-color: rgba(46, 189, 133, 0.35);
+  background: rgba(46, 189, 133, 0.08);
+}
+
+.agent-app-banner.is-rejected {
+  border-color: rgba(229, 83, 83, 0.35);
+  background: rgba(229, 83, 83, 0.08);
+}
+
+.agent-app-banner__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.agent-app-banner__label {
+  color: var(--text-secondary);
+}
+
+.agent-app-banner__remark {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.partner-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(212, 175, 55, 0.07);
+  border: 1px solid rgba(212, 175, 55, 0.22);
+}
+
+.partner-summary__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.partner-summary__label {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.partner-summary__val {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.partner-summary__divider {
+  width: 1px;
+  height: 28px;
+  background: rgba(212, 175, 55, 0.2);
+}
+
+.partner-tiers {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.partner-tier-item {
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.partner-tier-item.tier-style-0 {
+  border-color: rgba(205, 127, 50, 0.3);
+}
+
+.partner-tier-item.tier-style-1 {
+  border-color: rgba(192, 192, 192, 0.3);
+}
+
+.partner-tier-item.tier-style-2 {
+  border-color: rgba(212, 175, 55, 0.38);
+  background: linear-gradient(135deg, rgba(212, 175, 55, 0.08) 0%, rgba(21, 24, 33, 0.7) 100%);
+}
+
+.partner-tier-item.is-achieved {
+  box-shadow: 0 0 0 1px rgba(46, 189, 133, 0.35);
+}
+
+.partner-tier__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.partner-tier__title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tier-medal {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.partner-tier__name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.partner-tier__bonus {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--gold-light);
+}
+
+.partner-progress-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.partner-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.partner-bar-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.partner-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+
+.partner-bar-fill.is-gold {
+  background: linear-gradient(90deg, #f4dc8f 0%, #d4af37 100%);
+}
+
+.partner-bar-fill.is-emerald {
+  background: linear-gradient(90deg, #5be0a8 0%, #2ebd85 100%);
+}
+
+.agent-apply-popup {
+  background: var(--bg-card, #151821);
+  border-top: 1px solid rgba(212, 175, 55, 0.35);
+}
+
+.agent-apply-sheet {
+  padding: 20px 16px calc(24px + var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.agent-apply-title {
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.agent-apply-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.agent-apply-benefits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.benefit-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--gold-light);
+  background: rgba(212, 175, 55, 0.12);
+  border: 1px solid rgba(212, 175, 55, 0.28);
+}
+
+.agent-apply-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.agent-apply-group {
+  margin: 0 !important;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+}
+
+.agent-apply-actions {
+  margin-top: 2px;
 }
 </style>

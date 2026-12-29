@@ -7,9 +7,18 @@ import type {
   CohortRetentionRecord,
   DailyReportRecord,
   DashboardReport,
+  FinanceAnalyticsQuery,
+  FirstWithdrawReportRecord,
   GameReportRecord,
+  LoginActiveDailyRecord,
+  LoginActiveResponse,
+  LtvLifecycleRecord,
   PageQuery,
-  PageResult
+  PageResult,
+  RewardOverviewReportRecord,
+  SafeDailyReportRecord,
+  TrialRoiRecord,
+  WithdrawTurnoverReportRecord
 } from '@/types/api'
 
 export interface CohortReportQuery {
@@ -104,4 +113,96 @@ export async function exportGameReportCsv(params?: GameReportQuery): Promise<Blo
     headers: token ? { Authorization: `Bearer ${token}` } : undefined
   })
   return response.data
+}
+
+/**
+ * ==================== Spec 44：财务专项报表 & 多维分析扩展 ====================
+ */
+
+export interface ExtendedAnalyticsQuery extends FinanceAnalyticsQuery {
+  days?: number
+  channelCode?: string
+}
+
+/**
+ * 获取首提报表（每日首提人数、首提总额、首提占比）
+ */
+export function fetchFirstWithdrawReport(
+  params?: FinanceAnalyticsQuery
+): Promise<FirstWithdrawReportRecord[] | PageResult<FirstWithdrawReportRecord>> {
+  return http.get<FirstWithdrawReportRecord[] | PageResult<FirstWithdrawReportRecord>>(
+    '/admin/report/first-withdraw',
+    { params }
+  )
+}
+
+/**
+ * 获取每日提现与打码报表
+ */
+export function fetchWithdrawTurnoverReport(
+  params?: FinanceAnalyticsQuery
+): Promise<WithdrawTurnoverReportRecord[] | PageResult<WithdrawTurnoverReportRecord>> {
+  return http.get<WithdrawTurnoverReportRecord[] | PageResult<WithdrawTurnoverReportRecord>>(
+    '/admin/report/withdraw-turnover',
+    { params }
+  )
+}
+
+/**
+ * 获取系统赠送成本总览报表
+ */
+export function fetchRewardOverviewReport(
+  params?: FinanceAnalyticsQuery
+): Promise<RewardOverviewReportRecord[] | PageResult<RewardOverviewReportRecord>> {
+  return http.get<RewardOverviewReportRecord[] | PageResult<RewardOverviewReportRecord>>(
+    '/admin/report/reward-overview',
+    { params }
+  )
+}
+
+/**
+ * 获取保险箱日报
+ */
+export function fetchSafeDailyReport(
+  params?: FinanceAnalyticsQuery
+): Promise<SafeDailyReportRecord[] | PageResult<SafeDailyReportRecord>> {
+  return http.get<SafeDailyReportRecord[] | PageResult<SafeDailyReportRecord>>(
+    '/admin/report/safe-daily',
+    { params }
+  )
+}
+
+/**
+ * 获取会员 LTV 生命周期报表
+ */
+export function fetchLtvLifecycleReport(
+  params?: ExtendedAnalyticsQuery
+): Promise<LtvLifecycleRecord[] | PageResult<LtvLifecycleRecord>> {
+  return http.get<LtvLifecycleRecord[] | PageResult<LtvLifecycleRecord>>(
+    '/admin/report/ltv-lifecycle',
+    { params }
+  )
+}
+
+/**
+ * 获取试玩转化与 ROI 测算报表
+ */
+export function fetchTrialRoiReport(
+  params?: ExtendedAnalyticsQuery
+): Promise<TrialRoiRecord[] | PageResult<TrialRoiRecord>> {
+  return http.get<TrialRoiRecord[] | PageResult<TrialRoiRecord>>(
+    '/admin/report/trial-roi',
+    { params }
+  )
+}
+
+/**
+ * 获取登录活跃与同号排查报表
+ */
+export function fetchLoginActiveReport(
+  params?: ExtendedAnalyticsQuery
+): Promise<LoginActiveResponse | LoginActiveDailyRecord[] | PageResult<LoginActiveDailyRecord>> {
+  return http.get<
+    LoginActiveResponse | LoginActiveDailyRecord[] | PageResult<LoginActiveDailyRecord>
+  >('/admin/report/login-active', { params })
 }

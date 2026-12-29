@@ -45,3 +45,7 @@
 | 2026-12-29-41-third-game-transfer-engine-batch1 | 三方游戏Transfer统一调度底座（V37）与首批6大核心厂商（JILI/SPRIBE/CQ9/JDB/EVO/PG_SOFT） | Implemented | [41-third-game-transfer-engine-batch1.md](41-third-game-transfer-engine-batch1.md) |
 | 2026-12-29-42-third-game-adapters-batch2 | 第二批6家真人与棋牌厂商Transfer适配器（AG/MG/EZUGI/SEXY_VIDEO/KING_MIDAS/OG） | Implemented | [42-third-game-adapters-batch2.md](42-third-game-adapters-batch2.md) |
 | 2026-12-29-43-third-game-adapters-batch3 | 第三批8家体育与特色厂商Transfer适配器（BTI/BETBY/SB/SV388/PLAYSTAR/TB/MP_CHESS/WICKEST9） | Implemented | [43-third-game-adapters-batch3.md](43-third-game-adapters-batch3.md) |
+| 2026-12-29-44-comprehensive-analytics-reports | 全维度经营与财务专项报表中心（V38：首提/提现打码/赠送成本/保险箱日报/LTV/试玩ROI/登录活跃与同号排查） | Implemented | [44-comprehensive-analytics-reports.md](44-comprehensive-analytics-reports.md) |
+| 2026-12-29-45-agent-center-and-profit-rebate | 完整代理与合伙人中心（V39：代理申请审核/合伙人阶梯/净负盈利Carry-Over结算/直属穿透查询） | Implemented | [45-agent-center-and-profit-rebate.md](45-agent-center-and-profit-rebate.md) |
+| 2026-12-29-46-promotion-domains-and-apk-hub | 多域名防封池、渠道APK分包与推广效果转化漏斗（V40） | Implemented | [46-promotion-domains-and-apk-hub.md](46-promotion-domains-and-apk-hub.md) |
+| 2026-12-29-47-landing-page-templates-and-app-store | 落地页模板引擎（仿应用商店页/首充彩金页/尊享黑金VIP页，/lp/:code）与首页合作伙伴徽标（V41） | Implemented | [47-landing-page-templates-and-app-store.md](47-landing-page-templates-and-app-store.md) |

@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 320" width="800" height="320">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#22190c"/>
+      <stop offset="50%" stop-color="#15131a"/>
+      <stop offset="100%" stop-color="#0d0f14"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="78%" cy="45%" r="52%">
+      <stop offset="0%" stop-color="#f4dc8f" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#d4af37" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff0b8"/>
+      <stop offset="50%" stop-color="#d4af37"/>
+      <stop offset="100%" stop-color="#9c7a1c"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="320" rx="20" fill="url(#bg)"/>
+  <rect width="800" height="320" rx="20" fill="url(#glow)"/>
+  <!-- Decorative Crown & Coins -->
+  <g transform="translate(640,155)" opacity="0.92">
+    <circle cx="0" cy="0" r="88" fill="none" stroke="rgba(212,175,55,0.22)" stroke-width="2" stroke-dasharray="8 6"/>
+    <path d="M -56 26 L -66 -26 L -28 2 L 0 -42 L 28 2 L 66 -26 L 56 26 Z" fill="url(#gold)"/>
+    <rect x="-56" y="34" width="112" height="14" rx="7" fill="url(#gold)"/>
+  </g>
+  <!-- Tag -->
+  <rect x="44" y="42" width="156" height="32" rx="16" fill="rgba(212,175,55,0.18)" stroke="#d4af37" stroke-width="1.2"/>
+  <text x="122" y="63" text-anchor="middle" fill="#f4dc8f" font-family="PingFang SC,Arial,sans-serif" font-weight="700" font-size="14">新会员首充专享</text>
+  <!-- Headline -->
+  <text x="44" y="138" fill="url(#gold)" font-family="PingFang SC,Arial,sans-serif" font-weight="900" font-size="42">首存即送 100% 豪礼</text>
+  <text x="44" y="182" fill="#d7cfbe" font-family="PingFang SC,Arial,sans-serif" font-size="18" font-weight="500">支持银行卡 / USDT 极速入账 · 最低 ¥50 起充</text>
+  <!-- CTA -->
+  <rect x="44" y="218" width="172" height="48" rx="24" fill="url(#gold)"/>
+  <text x="130" y="248" text-anchor="middle" fill="#120f08" font-family="PingFang SC,Arial,sans-serif" font-weight="800" font-size="18">立即充值领福利 ›</text>
+</svg>

@@ -9,7 +9,14 @@ import com.gamenext.report.dto.AgentReportVO;
 import com.gamenext.report.dto.CohortReportVO;
 import com.gamenext.report.dto.DailyReportVO;
 import com.gamenext.report.dto.DashboardReportVO;
+import com.gamenext.report.dto.FirstWithdrawReportItemVO;
 import com.gamenext.report.dto.GameReportVO;
+import com.gamenext.report.dto.LoginActiveReportVO;
+import com.gamenext.report.dto.LtvLifecycleReportItemVO;
+import com.gamenext.report.dto.RewardOverviewReportItemVO;
+import com.gamenext.report.dto.SafeDailyReportItemVO;
+import com.gamenext.report.dto.TrialRoiReportItemVO;
+import com.gamenext.report.dto.WithdrawTurnoverReportItemVO;
 import com.gamenext.report.mapper.ReportMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -26,6 +33,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -401,5 +409,363 @@ public class ReportService {
         return BigDecimal.valueOf(activeCount)
                 .multiply(new BigDecimal("100"))
                 .divide(BigDecimal.valueOf(regCount), 2, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal calcPercent(BigDecimal part, BigDecimal total) {
+        if (part == null || total == null || total.compareTo(BigDecimal.ZERO) <= 0) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        return part.multiply(new BigDecimal("100"))
+                .divide(total, 2, RoundingMode.HALF_UP);
+    }
+
+    private LocalDate[] resolveDateRange(LocalDate startDate, LocalDate endDate) {
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        LocalDate end = endDate != null ? endDate : today;
+        LocalDate start = startDate != null ? startDate : end.minusDays(6);
+        if (end.isBefore(start)) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "结束日期不能早于开始日期");
+        }
+        if (ChronoUnit.DAYS.between(start, end) > MAX_DAILY_RANGE_DAYS) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "查询日期跨度不能超过 90 天");
+        }
+        return new LocalDate[]{start, end};
+    }
+
+    // ===================== Spec 44: 全维度经营与财务专项报表 =====================
+
+    public List<FirstWithdrawReportItemVO> getFirstWithdrawReport(LocalDate startDate,
+                                                                  LocalDate endDate,
+                                                                  boolean excludeTest) {
+        LocalDate[] range = resolveDateRange(startDate, endDate);
+        LocalDate start = range[0];
+        LocalDate end = range[1];
+        LocalDateTime startTime = start.atStartOfDay();
+        LocalDateTime endTime = end.plusDays(1).atStartOfDay();
+
+        Map<LocalDate, ReportMapper.FirstWithdrawDailyRow> rowMap = new HashMap<>();
+        for (ReportMapper.FirstWithdrawDailyRow row : reportMapper.dailyFirstWithdraw(startTime, endTime, excludeTest)) {
+            if (row.getStatDate() != null) {
+                rowMap.put(row.getStatDate(), row);
+            }
+        }
+
+        List<FirstWithdrawReportItemVO> result = new ArrayList<>();
+        for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {
+            ReportMapper.FirstWithdrawDailyRow row = rowMap.get(d);
+            long firstUsers = row == null ? 0L : row.getFirstWithdrawUsers();
+            long totalUsers = row == null ? 0L : row.getTotalWithdrawUsers();
+            BigDecimal firstAmt = row == null ? BigDecimal.ZERO : safeAmount(row.getFirstWithdrawAmount());
+            BigDecimal totalAmt = row == null ? BigDecimal.ZERO : safeAmount(row.getTotalWithdrawAmount());
+
+            FirstWithdrawReportItemVO vo = new FirstWithdrawReportItemVO();
+            vo.setStatDate(d.toString());
+            vo.setFirstWithdrawUsers(firstUsers);
+            vo.setFirstWithdrawAmount(firstAmt);
+            vo.setTotalWithdrawUsers(totalUsers);
+            vo.setTotalWithdrawAmount(totalAmt);
+            vo.setFirstWithdrawUserRatio(calcRate(firstUsers, totalUsers));
+            vo.setFirstWithdrawAmountRatio(calcPercent(firstAmt, totalAmt));
+            result.add(vo);
+        }
+        return result;
+    }
+
+    public List<WithdrawTurnoverReportItemVO> getWithdrawTurnoverReport(LocalDate startDate,
+                                                                        LocalDate endDate,
+                                                                        boolean excludeTest) {
+        LocalDate[] range = resolveDateRange(startDate, endDate);
+        LocalDate start = range[0];
+        LocalDate end = range[1];
+        LocalDateTime startTime = start.atStartOfDay();
+        LocalDateTime endTime = end.plusDays(1).atStartOfDay();
+
+        Map<LocalDate, ReportMapper.WithdrawStatsDailyRow> wMap = new HashMap<>();
+        for (ReportMapper.WithdrawStatsDailyRow row : reportMapper.dailyWithdrawStats(startTime, endTime, excludeTest)) {
+            if (row.getStatDate() != null) {
+                wMap.put(row.getStatDate(), row);
+            }
+        }
+
+        Map<LocalDate, BigDecimal> validBetMap = new HashMap<>();
+        Map<LocalDate, BigDecimal> winDummyMap = new HashMap<>();
+        accumulateBetRows(reportMapper.dailyLotteryBet(startTime, endTime, excludeTest), validBetMap, winDummyMap);
+        accumulateBetRows(reportMapper.dailyThirdRound(startTime, endTime, excludeTest), validBetMap, winDummyMap);
+
+        List<WithdrawTurnoverReportItemVO> result = new ArrayList<>();
+        for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {
+            ReportMapper.WithdrawStatsDailyRow row = wMap.get(d);
+            long totalCount = row == null ? 0L : row.getTotalCount();
+            long approvedCount = row == null ? 0L : row.getApprovedCount();
+            long rejectedCount = row == null ? 0L : row.getRejectedCount();
+            long pendingCount = row == null ? 0L : row.getPendingCount();
+            BigDecimal withdrawAmount = row == null ? BigDecimal.ZERO : safeAmount(row.getWithdrawAmount());
+            BigDecimal appliedAmount = row == null ? BigDecimal.ZERO : safeAmount(row.getAppliedAmount());
+            BigDecimal turnover = validBetMap.getOrDefault(d, BigDecimal.ZERO);
+
+            WithdrawTurnoverReportItemVO vo = new WithdrawTurnoverReportItemVO();
+            vo.setStatDate(d.toString());
+            vo.setTotalCount(totalCount);
+            vo.setApprovedCount(approvedCount);
+            vo.setRejectedCount(rejectedCount);
+            vo.setPendingCount(pendingCount);
+            vo.setPassRate(calcRate(approvedCount, totalCount));
+            vo.setWithdrawAmount(withdrawAmount);
+            vo.setAppliedAmount(appliedAmount);
+            vo.setValidBetTurnover(turnover);
+            vo.setTurnoverToWithdrawRatio(withdrawAmount.compareTo(BigDecimal.ZERO) > 0
+                    ? turnover.divide(withdrawAmount, 2, RoundingMode.HALF_UP)
+                    : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+            result.add(vo);
+        }
+        return result;
+    }
+
+    public List<RewardOverviewReportItemVO> getRewardOverviewReport(LocalDate startDate,
+                                                                    LocalDate endDate,
+                                                                    boolean excludeTest) {
+        LocalDate[] range = resolveDateRange(startDate, endDate);
+        LocalDate start = range[0];
+        LocalDate end = range[1];
+        LocalDateTime startTime = start.atStartOfDay();
+        LocalDateTime endTime = end.plusDays(1).atStartOfDay();
+
+        Map<LocalDate, ReportMapper.RewardDailyRow> rowMap = new HashMap<>();
+        for (ReportMapper.RewardDailyRow row : reportMapper.dailyRewardOverview(startTime, endTime, excludeTest)) {
+            if (row.getStatDate() != null) {
+                rowMap.put(row.getStatDate(), row);
+            }
+        }
+
+        List<RewardOverviewReportItemVO> result = new ArrayList<>();
+        for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {
+            ReportMapper.RewardDailyRow row = rowMap.get(d);
+            BigDecimal activity = row == null ? BigDecimal.ZERO : safeAmount(row.getActivityAmount());
+            BigDecimal vip = row == null ? BigDecimal.ZERO : safeAmount(row.getVipAmount());
+            BigDecimal wash = row == null ? BigDecimal.ZERO : safeAmount(row.getWashAmount());
+            BigDecimal rebate = row == null ? BigDecimal.ZERO : safeAmount(row.getRebateAmount());
+            BigDecimal discount = row == null ? BigDecimal.ZERO : safeAmount(row.getDiscountAmount());
+            BigDecimal total = activity.add(vip).add(wash).add(rebate).add(discount);
+
+            RewardOverviewReportItemVO vo = new RewardOverviewReportItemVO();
+            vo.setStatDate(d.toString());
+            vo.setActivityAmount(activity);
+            vo.setActivityRatio(calcPercent(activity, total));
+            vo.setVipAmount(vip);
+            vo.setVipRatio(calcPercent(vip, total));
+            vo.setWashAmount(wash);
+            vo.setWashRatio(calcPercent(wash, total));
+            vo.setRebateAmount(rebate);
+            vo.setRebateRatio(calcPercent(rebate, total));
+            vo.setDiscountAmount(discount);
+            vo.setDiscountRatio(calcPercent(discount, total));
+            vo.setTotalAmount(total);
+            result.add(vo);
+        }
+        return result;
+    }
+
+    public List<SafeDailyReportItemVO> getSafeDailyReport(LocalDate startDate,
+                                                          LocalDate endDate,
+                                                          boolean excludeTest) {
+        LocalDate[] range = resolveDateRange(startDate, endDate);
+        LocalDate start = range[0];
+        LocalDate end = range[1];
+        LocalDateTime startTime = start.atStartOfDay();
+        LocalDateTime endTime = end.plusDays(1).atStartOfDay();
+
+        Map<LocalDate, ReportMapper.SafeDailyDetailRow> rowMap = new HashMap<>();
+        for (ReportMapper.SafeDailyDetailRow row : reportMapper.dailySafeDetailStats(startTime, endTime, excludeTest)) {
+            if (row.getStatDate() != null) {
+                rowMap.put(row.getStatDate(), row);
+            }
+        }
+
+        List<SafeDailyReportItemVO> result = new ArrayList<>();
+        for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {
+            ReportMapper.SafeDailyDetailRow row = rowMap.get(d);
+            BigDecimal deposit = row == null ? BigDecimal.ZERO : safeAmount(row.getDepositAmount());
+            BigDecimal withdraw = row == null ? BigDecimal.ZERO : safeAmount(row.getWithdrawAmount());
+            BigDecimal interest = row == null ? BigDecimal.ZERO : safeAmount(row.getInterestPaid());
+
+            SafeDailyReportItemVO vo = new SafeDailyReportItemVO();
+            vo.setStatDate(d.toString());
+            vo.setDepositAmount(deposit);
+            vo.setWithdrawAmount(withdraw);
+            vo.setNetFlow(deposit.subtract(withdraw));
+            vo.setInterestPaid(interest);
+            vo.setDepositCount(row == null ? 0L : row.getDepositCount());
+            vo.setWithdrawCount(row == null ? 0L : row.getWithdrawCount());
+            vo.setInterestUsers(row == null ? 0L : row.getInterestUsers());
+            result.add(vo);
+        }
+        return result;
+    }
+
+    public List<LtvLifecycleReportItemVO> getLtvLifecycleReport(LocalDate startDate,
+                                                                LocalDate endDate,
+                                                                String channelCode,
+                                                                boolean excludeTest) {
+        LocalDate[] range = resolveDateRange(startDate, endDate);
+        LocalDateTime startTime = range[0].atStartOfDay();
+        LocalDateTime endTime = range[1].plusDays(1).atStartOfDay();
+        String normChannel = StringUtils.hasText(channelCode) ? channelCode.trim() : null;
+
+        List<ReportMapper.LtvLifecycleRow> rows = reportMapper.aggregateLtvLifecycle(
+                startTime, endTime, normChannel, excludeTest);
+        List<LtvLifecycleReportItemVO> result = new ArrayList<>();
+        for (ReportMapper.LtvLifecycleRow row : rows) {
+            BigDecimal recharge = safeAmount(row.getTotalRecharge());
+            BigDecimal withdraw = safeAmount(row.getTotalWithdraw());
+            long regCount = row.getRegisterCount();
+            long payingUsers = row.getPayingUsers();
+
+            LtvLifecycleReportItemVO vo = new LtvLifecycleReportItemVO();
+            vo.setRegDate(row.getRegDate() != null ? row.getRegDate().toString() : "");
+            vo.setChannelCode(row.getChannelCode());
+            vo.setRegisterCount(regCount);
+            vo.setPayingUsers(payingUsers);
+            vo.setTotalRecharge(recharge);
+            vo.setTotalWithdraw(withdraw);
+            vo.setNetContribution(recharge.subtract(withdraw));
+            vo.setArpu(regCount > 0
+                    ? recharge.divide(BigDecimal.valueOf(regCount), 2, RoundingMode.HALF_UP)
+                    : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+            vo.setArppu(payingUsers > 0
+                    ? recharge.divide(BigDecimal.valueOf(payingUsers), 2, RoundingMode.HALF_UP)
+                    : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+            vo.setPayRate(calcRate(payingUsers, regCount));
+            result.add(vo);
+        }
+        return result;
+    }
+
+    public List<TrialRoiReportItemVO> getTrialRoiReport(LocalDate startDate,
+                                                        LocalDate endDate,
+                                                        boolean excludeTest) {
+        LocalDate[] range = resolveDateRange(startDate, endDate);
+        LocalDateTime startTime = range[0].atStartOfDay();
+        LocalDateTime endTime = range[1].plusDays(1).atStartOfDay();
+
+        Map<String, ReportMapper.ChannelMetaRow> metaMap = new LinkedHashMap<>();
+        for (ReportMapper.ChannelMetaRow meta : reportMapper.listChannelMetas()) {
+            if (StringUtils.hasText(meta.getChannelCode())) {
+                metaMap.put(meta.getChannelCode().trim(), meta);
+            }
+        }
+
+        Map<String, ReportMapper.TrialRoiChannelRow> statMap = new LinkedHashMap<>();
+        for (ReportMapper.TrialRoiChannelRow row : reportMapper.aggregateTrialRoiByChannel(startTime, endTime, excludeTest)) {
+            if (StringUtils.hasText(row.getChannelCode())) {
+                statMap.put(row.getChannelCode().trim(), row);
+            }
+        }
+
+        Map<String, Boolean> allCodes = new LinkedHashMap<>();
+        for (String code : metaMap.keySet()) {
+            allCodes.put(code, Boolean.TRUE);
+        }
+        for (String code : statMap.keySet()) {
+            allCodes.put(code, Boolean.TRUE);
+        }
+
+        List<TrialRoiReportItemVO> result = new ArrayList<>();
+        for (String code : allCodes.keySet()) {
+            ReportMapper.ChannelMetaRow meta = metaMap.get(code);
+            ReportMapper.TrialRoiChannelRow stat = statMap.get(code);
+
+            BigDecimal adCost = meta != null ? safeAmount(meta.getAdCost()) : BigDecimal.ZERO;
+            String channelName = meta != null && StringUtils.hasText(meta.getChannelName()) ? meta.getChannelName() : code;
+            long regCount = stat == null ? 0L : stat.getRegisterCount();
+            long trialUsers = stat == null ? 0L : stat.getTrialUsers();
+            long firstDepositUsers = stat == null ? 0L : stat.getFirstDepositUsers();
+            BigDecimal totalRecharge = stat == null ? BigDecimal.ZERO : safeAmount(stat.getTotalRecharge());
+            BigDecimal totalWithdraw = stat == null ? BigDecimal.ZERO : safeAmount(stat.getTotalWithdraw());
+
+            TrialRoiReportItemVO vo = new TrialRoiReportItemVO();
+            vo.setChannelCode(code);
+            vo.setChannelName(channelName);
+            vo.setAdCost(adCost);
+            vo.setTrialUsers(trialUsers);
+            vo.setRegisterCount(regCount);
+            vo.setFirstDepositUsers(firstDepositUsers);
+            vo.setTotalRecharge(totalRecharge);
+            vo.setTotalWithdraw(totalWithdraw);
+            vo.setNetRevenue(totalRecharge.subtract(totalWithdraw));
+            vo.setTrialToRegRate(calcRate(regCount, trialUsers));
+            vo.setRegToDepositRate(calcRate(firstDepositUsers, regCount));
+            vo.setRoi(adCost.compareTo(BigDecimal.ZERO) > 0
+                    ? totalRecharge.subtract(adCost).multiply(new BigDecimal("100"))
+                            .divide(adCost, 2, RoundingMode.HALF_UP)
+                    : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+            result.add(vo);
+        }
+
+        result.sort(Comparator.comparing(TrialRoiReportItemVO::getTotalRecharge, Comparator.reverseOrder())
+                .thenComparing(TrialRoiReportItemVO::getRegisterCount, Comparator.reverseOrder()));
+        return result;
+    }
+
+    public LoginActiveReportVO getLoginActiveReport(LocalDate startDate,
+                                                    LocalDate endDate,
+                                                    boolean excludeTest) {
+        LocalDate[] range = resolveDateRange(startDate, endDate);
+        LocalDate start = range[0];
+        LocalDate end = range[1];
+        LocalDateTime startTime = start.atStartOfDay();
+        LocalDateTime endTime = end.plusDays(1).atStartOfDay();
+
+        Map<LocalDate, ReportMapper.LoginActiveDailyRow> rowMap = new HashMap<>();
+        for (ReportMapper.LoginActiveDailyRow row : reportMapper.dailyLoginActiveStats(startTime, endTime, excludeTest)) {
+            if (row.getStatDate() != null) {
+                rowMap.put(row.getStatDate(), row);
+            }
+        }
+
+        List<LoginActiveReportVO.DailyLoginActiveItem> dailyStats = new ArrayList<>();
+        for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {
+            ReportMapper.LoginActiveDailyRow row = rowMap.get(d);
+            long dau = row == null ? 0L : row.getDau();
+            long loginCount = row == null ? 0L : row.getLoginCount();
+            long failCount = row == null ? 0L : row.getFailCount();
+
+            LoginActiveReportVO.DailyLoginActiveItem item = new LoginActiveReportVO.DailyLoginActiveItem();
+            item.setStatDate(d.toString());
+            item.setDau(dau);
+            item.setLoginCount(loginCount);
+            item.setFailCount(failCount);
+            item.setAvgLoginFreq(dau > 0
+                    ? BigDecimal.valueOf(loginCount).divide(BigDecimal.valueOf(dau), 2, RoundingMode.HALF_UP)
+                    : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+            dailyStats.add(item);
+        }
+
+        Map<String, List<ReportMapper.MemberPhoneRow>> phoneGroups = new LinkedHashMap<>();
+        for (ReportMapper.MemberPhoneRow m : reportMapper.listMemberPhones(excludeTest)) {
+            if (!StringUtils.hasText(m.getPhone())) {
+                continue;
+            }
+            String normPhone = m.getPhone().trim();
+            phoneGroups.computeIfAbsent(normPhone, k -> new ArrayList<>()).add(m);
+        }
+
+        List<LoginActiveReportVO.SamePhoneAlertItem> samePhoneAlerts = new ArrayList<>();
+        for (Map.Entry<String, List<ReportMapper.MemberPhoneRow>> entry : phoneGroups.entrySet()) {
+            if (entry.getValue().size() < 2) {
+                continue;
+            }
+            LoginActiveReportVO.SamePhoneAlertItem alert = new LoginActiveReportVO.SamePhoneAlertItem();
+            alert.setPhone(entry.getKey());
+            alert.setAccountCount(entry.getValue().size());
+            alert.setUserIds(entry.getValue().stream().map(ReportMapper.MemberPhoneRow::getId).toList());
+            alert.setAccounts(entry.getValue().stream().map(ReportMapper.MemberPhoneRow::getAccount).toList());
+            samePhoneAlerts.add(alert);
+        }
+        samePhoneAlerts.sort(Comparator.comparingInt(LoginActiveReportVO.SamePhoneAlertItem::getAccountCount).reversed());
+
+        LoginActiveReportVO vo = new LoginActiveReportVO();
+        vo.setDailyStats(dailyStats);
+        vo.setSamePhoneAlerts(samePhoneAlerts);
+        return vo;
     }
 }

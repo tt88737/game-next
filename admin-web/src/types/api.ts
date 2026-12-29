@@ -2302,3 +2302,403 @@ export interface WakeupBatchResult {
   messageSentCount?: number
   bonusGrantedCount?: number
 }
+
+/**
+ * ==================== Spec 44：财务专项报表与多维分析扩展 ====================
+ */
+
+export interface FinanceAnalyticsQuery {
+  startDate?: string
+  endDate?: string
+  excludeTest?: boolean
+}
+
+export interface FirstWithdrawReportRecord {
+  statDate?: string
+  date?: string
+  firstWithdrawUsers?: number
+  firstWithdrawCount?: number
+  totalWithdrawUsers?: number
+  firstWithdrawAmount?: string | number
+  totalWithdrawAmount?: string | number
+  firstWithdrawRatio?: string | number
+  ratio?: string | number
+}
+
+export interface WithdrawTurnoverReportRecord {
+  statDate?: string
+  date?: string
+  withdrawCount?: number
+  totalCount?: number
+  approvedCount?: number
+  successCount?: number
+  passRate?: string | number
+  approveRate?: string | number
+  withdrawAmount?: string | number
+  validBetAmount?: string | number
+  validBet?: string | number
+  turnoverAmount?: string | number
+  turnoverRatio?: string | number
+}
+
+export interface RewardOverviewReportRecord {
+  statDate?: string
+  date?: string
+  activityAmount?: string | number
+  activityBonus?: string | number
+  vipAmount?: string | number
+  vipBonus?: string | number
+  washAmount?: string | number
+  washBonus?: string | number
+  rebateAmount?: string | number
+  rebateBonus?: string | number
+  manualDiscountAmount?: string | number
+  discountAmount?: string | number
+  totalRewardAmount?: string | number
+  totalAmount?: string | number
+  rechargeAmount?: string | number
+  costRatio?: string | number
+  rewardRatio?: string | number
+}
+
+export interface SafeDailyReportRecord {
+  statDate?: string
+  date?: string
+  depositAmount?: string | number
+  transferInAmount?: string | number
+  withdrawAmount?: string | number
+  transferOutAmount?: string | number
+  netInflow?: string | number
+  interestPaid?: string | number
+  interestAmount?: string | number
+  activeUsers?: number
+}
+
+export interface LtvLifecycleRecord {
+  regDate?: string
+  statDate?: string
+  date?: string
+  channelCode?: string
+  registerCount?: number
+  regCount?: number
+  depositUsers?: number
+  rechargeUsers?: number
+  totalRecharge?: string | number
+  rechargeAmount?: string | number
+  totalWithdraw?: string | number
+  withdrawAmount?: string | number
+  netContribution?: string | number
+  netAmount?: string | number
+  arpu?: string | number
+  arppu?: string | number
+}
+
+export interface TrialRoiRecord {
+  statDate?: string
+  date?: string
+  channelCode?: string
+  channelName?: string
+  trialUsers?: number
+  trialCount?: number
+  registerUsers?: number
+  registerCount?: number
+  regConversionRate?: string | number
+  firstDepositUsers?: number
+  firstRechargeUsers?: number
+  firstDepositConversionRate?: string | number
+  firstDepositAmount?: string | number
+  adCost?: string | number
+  costAmount?: string | number
+  roiPercent?: string | number
+  roi?: string | number
+}
+
+export interface LoginActiveDailyRecord {
+  statDate?: string
+  date?: string
+  dau?: number
+  activeUsers?: number
+  loginCount?: number
+  avgLoginFreq?: string | number
+  uniqueDevices?: number
+  uniqueIps?: number
+}
+
+export interface DuplicatePhoneGroupRecord {
+  phone?: string
+  mobile?: string
+  areaCode?: string
+  accountCount?: number
+  accounts?: string[] | string
+  userIds?: Array<string | number>
+  lastLoginTime?: string
+  riskLevel?: string
+}
+
+export interface LoginActiveResponse {
+  daily?: LoginActiveDailyRecord[]
+  duplicatePhones?: DuplicatePhoneGroupRecord[]
+}
+
+/**
+ * ==================== Spec 45：代理与合伙人中心 ====================
+ */
+
+export type AgentApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
+
+export interface AgentApplicationRecord {
+  id: string | number
+  userId: string | number
+  account: string
+  contactInfo: string
+  promoPlan: string
+  status: AgentApplicationStatus | string
+  auditBy?: string | null
+  auditRemark?: string
+  createTime?: string
+  auditTime?: string | null
+}
+
+export interface AuditAgentApplicationParams {
+  action?: 'APPROVE' | 'REJECT'
+  status?: 'APPROVED' | 'REJECTED'
+  auditRemark?: string
+  remark?: string
+}
+
+export interface PartnerTierRecord {
+  id: string | number
+  tierName: string
+  minActiveMembers: number
+  minTeamBet: string | number
+  bonusAmount: string | number
+  sortOrder: number
+  status: number
+  createTime?: string
+}
+
+export interface SavePartnerTierParams {
+  id?: string | number
+  tierName: string
+  minActiveMembers: number
+  minTeamBet: number | string
+  bonusAmount: number | string
+  sortOrder: number
+  status: number
+}
+
+export type ProfitRebateStatus = 'SETTLED' | 'CARRY_OVER'
+
+export interface ProfitRebateRecord {
+  id?: string | number
+  periodKey: string
+  agentUserId: string | number
+  agentAccount?: string
+  account?: string
+  teamBet: string | number
+  teamWin: string | number
+  netProfitLoss: string | number
+  carryOverPrev: string | number
+  rebateRate: string | number
+  rebateAmount: string | number
+  status: ProfitRebateStatus | string
+  createTime?: string
+}
+
+export interface ProfitRebateSettleParams {
+  periodKey: string
+  rebateRate: number | string
+  agentUserId?: string | number
+  agentAccount?: string
+}
+
+export interface AgentDirectMemberRecord {
+  userId: string | number
+  account: string
+  nickname?: string
+  level?: number
+  distance?: number
+  registerTime?: string
+  createTime?: string
+  totalRecharge?: string | number
+  totalWithdraw?: string | number
+  totalBet?: string | number
+  validBet?: string | number
+  totalWin?: string | number
+  netProfitLoss?: string | number
+  status?: number
+}
+
+export interface AgentDirectPanoramaResponse {
+  agentUserId?: string | number
+  agentAccount?: string
+  nickname?: string
+  vipLevel?: number
+  directCount?: number
+  teamCount?: number
+  totalTeamRecharge?: string | number
+  totalTeamWithdraw?: string | number
+  totalTeamBet?: string | number
+  totalTeamWin?: string | number
+  totalRebate?: string | number
+  netProfitLoss?: string | number
+  directMembers?: AgentDirectMemberRecord[]
+  members?: AgentDirectMemberRecord[]
+  list?: AgentDirectMemberRecord[]
+}
+
+/**
+ * ==================== Spec 46：多域名防封池与渠道 APK 分包 ====================
+ */
+
+export type DomainType = 'H5_MAIN' | 'LANDING' | 'DOWNLOAD' | 'API'
+export type DomainStatus = 'ACTIVE' | 'STANDBY' | 'BLOCKED'
+
+export interface OpsDomainPoolRecord {
+  id: string | number
+  domainUrl: string
+  domainType: DomainType | string
+  channelCode?: string
+  status: DomainStatus | string
+  isPrimary: number
+  lastCheckTime?: string | null
+  lastCheckOk?: number | null
+  remark?: string
+  createTime?: string
+}
+
+export interface SaveOpsDomainParams {
+  id?: string | number
+  domainUrl: string
+  domainType: DomainType | string
+  channelCode?: string
+  status: DomainStatus | string
+  isPrimary?: number
+  remark?: string
+}
+
+export interface DomainHealthCheckResult {
+  id?: string | number
+  domainUrl?: string
+  lastCheckOk?: number | boolean
+  ok?: boolean
+  latencyMs?: number
+  message?: string
+  lastCheckTime?: string
+}
+
+export type AppPlatform = 'ANDROID' | 'IOS' | 'PWA'
+
+export interface OpsAppDownloadRecord {
+  id: string | number
+  channelCode: string
+  platform: AppPlatform | string
+  versionName: string
+  downloadUrl: string
+  forceUpdate: number
+  releaseNotes?: string
+  downloadCount: number
+  status: number
+  updateTime?: string
+}
+
+export interface SaveOpsAppDownloadParams {
+  id?: string | number
+  channelCode: string
+  platform: AppPlatform | string
+  versionName: string
+  downloadUrl: string
+  forceUpdate: number
+  releaseNotes?: string
+  status: number
+}
+
+export interface PromoFunnelRecord {
+  channelCode: string
+  channelName?: string
+  downloadCount?: number
+  registerCount?: number
+  firstDepositCount?: number
+  firstRechargeCount?: number
+  repeatDepositCount?: number
+  repeatRechargeCount?: number
+  rechargeAmount?: string | number
+  totalRecharge?: string | number
+  netProfit?: string | number
+  netProfitLoss?: string | number
+}
+
+/**
+ * ==================== Spec 47：落地页模板与合作伙伴徽标 ====================
+ */
+
+export type LandingTemplateType = 'APP_STORE_IMITATION' | 'BONUS_CLAIM' | 'VIP_PROMO'
+
+export interface LandingReviewItem {
+  user: string
+  score: number
+  content: string
+  time: string
+}
+
+export interface OpsLandingPageRecord {
+  id: string | number
+  pageCode: string
+  pageName: string
+  templateType: LandingTemplateType | string
+  channelCode: string
+  title: string
+  subtitle?: string
+  appIconUrl?: string
+  ratingScore: number | string
+  downloadText?: string
+  developerName?: string
+  screenshotsJson?: string
+  reviewsJson?: string
+  ctaText?: string
+  targetUrl?: string
+  pvCount: number
+  clickCount: number
+  ctr?: string | number
+  status: number
+  createTime?: string
+  updateTime?: string
+}
+
+export interface SaveOpsLandingPageParams {
+  id?: string | number
+  pageCode: string
+  pageName: string
+  templateType: LandingTemplateType | string
+  channelCode: string
+  title: string
+  subtitle?: string
+  appIconUrl?: string
+  ratingScore: number
+  downloadText?: string
+  developerName?: string
+  screenshotsJson: string
+  reviewsJson: string
+  ctaText?: string
+  targetUrl?: string
+  status: number
+}
+
+export interface OpsSitePartnerRecord {
+  id: string | number
+  name: string
+  logoUrl?: string
+  linkUrl?: string
+  sortOrder: number
+  status: number
+  createTime?: string
+}
+
+export interface SaveOpsSitePartnerParams {
+  id?: string | number
+  name: string
+  logoUrl?: string
+  linkUrl?: string
+  sortOrder: number
+  status: number
+}

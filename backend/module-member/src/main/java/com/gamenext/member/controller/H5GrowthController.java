@@ -8,7 +8,9 @@ import com.gamenext.common.result.PageResult;
 import com.gamenext.common.result.Result;
 import com.gamenext.common.security.SecurityUtils;
 import com.gamenext.member.dto.*;
+import com.gamenext.member.entity.MemberAgentApplication;
 import com.gamenext.member.entity.MemberVipRewardRecord;
+import com.gamenext.member.service.AgentCenterService;
 import com.gamenext.member.service.MemberGrowthService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +24,7 @@ import java.util.List;
 public class H5GrowthController {
 
     private final MemberGrowthService growthService;
+    private final AgentCenterService agentCenterService;
     private final SharePosterQueryApi sharePosterQueryApi;
     private final AgentGiftCodeApi agentGiftCodeApi;
 
@@ -104,5 +107,17 @@ public class H5GrowthController {
             @RequestParam(name = "page", defaultValue = "1") long page,
             @RequestParam(name = "size", defaultValue = "10") long size) {
         return Result.ok(growthService.pageH5RebateRecords(page, size));
+    }
+
+    // ===================== Spec 45: 高级代理申请与合伙人进度 =====================
+
+    @PostMapping("/agent-apply")
+    public Result<MemberAgentApplication> applyAgent(@Valid @RequestBody AgentApplyReq req) {
+        return Result.ok(agentCenterService.submitAgentApplication(req));
+    }
+
+    @GetMapping("/partner-progress")
+    public Result<PartnerProgressVO> partnerProgress() {
+        return Result.ok(agentCenterService.getPartnerProgress());
     }
 }

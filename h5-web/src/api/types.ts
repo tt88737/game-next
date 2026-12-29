@@ -1493,3 +1493,100 @@ export interface RebateRecordItem {
   createTime?: string;
   createdAt?: string;
 }
+
+/* ==================== Spec 45：团队合伙人阶梯与高级代理申请 ==================== */
+
+/** 团队合伙人阶梯项 */
+export interface PartnerTierItem {
+  id: string | number;
+  tierName: string;
+  minActiveMembers: number;
+  minTeamBet: string | number;
+  bonusAmount: string | number;
+  sortOrder?: number;
+  status?: number;
+  achieved?: boolean;
+}
+
+/** 代理申请状态信息 */
+export interface AgentApplicationInfo {
+  id?: string | number;
+  status?: 'PENDING' | 'APPROVED' | 'REJECTED' | string;
+  contactInfo?: string;
+  promoPlan?: string;
+  auditRemark?: string;
+  createTime?: string;
+  auditTime?: string;
+}
+
+/** 团队合伙人阶梯进度响应（对齐 GET /h5/growth/partner-progress） */
+export interface PartnerProgressResp {
+  activeMembers?: number;
+  directActiveCount?: number;
+  teamBet?: string | number;
+  teamValidBet?: string | number;
+  currentTierName?: string;
+  tiers?: PartnerTierItem[];
+  list?: PartnerTierItem[];
+  latestApplication?: AgentApplicationInfo | null;
+  application?: AgentApplicationInfo | null;
+  applicationStatus?: string | null;
+}
+
+/** 高级代理申请请求（对齐 POST /h5/growth/agent-apply） */
+export interface AgentApplyPayload {
+  contactInfo: string;
+  promoPlan: string;
+}
+
+/** 高级代理申请响应 */
+export interface AgentApplyResp {
+  id?: string | number;
+  status?: string;
+  message?: string;
+}
+
+/* ==================== Spec 47：公开落地页模板引擎 ==================== */
+
+export type LandingTemplateType = 'APP_STORE_IMITATION' | 'BONUS_CLAIM' | 'VIP_PROMO' | string;
+
+/** 落地页玩家评论项 */
+export interface LandingReviewItem {
+  user?: string;
+  username?: string;
+  score?: number;
+  rating?: number;
+  content?: string;
+  time?: string;
+}
+
+/** 落地页配置响应（对齐 GET /h5/public/landing/{pageCode}） */
+export interface LandingPageConfig {
+  id?: string | number;
+  pageCode: string;
+  pageName?: string;
+  templateType: LandingTemplateType;
+  channelCode?: string;
+  title: string;
+  subtitle?: string;
+  appIconUrl?: string;
+  ratingScore?: number | string;
+  downloadText?: string;
+  developerName?: string;
+  screenshots?: string[];
+  screenshotsJson?: string;
+  reviews?: LandingReviewItem[];
+  reviewsJson?: string;
+  ctaText?: string;
+  targetUrl?: string;
+  pvCount?: number;
+  clickCount?: number;
+  status?: number;
+}
+
+/** 落地页点击埋点响应 */
+export interface LandingClickResp {
+  ok?: boolean;
+  targetUrl?: string;
+  clickCount?: number;
+}

@@ -241,6 +241,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '洗码领取记录' }
       },
       {
+        path: 'growth/agent-center',
+        name: 'GrowthAgentCenter',
+        component: () => import('@/views/growth/AgentCenterView.vue'),
+        meta: { title: '代理与合伙人中心' }
+      },
+      {
         path: 'activity/check-in',
         name: 'ActivityCheckIn',
         component: () => import('@/views/activity/check-in/index.vue'),
@@ -325,6 +331,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '游戏盈亏报表', icon: 'DataAnalysis' }
       },
       {
+        path: 'report/finance-analytics',
+        name: 'ReportFinanceAnalytics',
+        component: () => import('@/views/report/FinanceAnalyticsView.vue'),
+        meta: { title: '财务专项报表', icon: 'DataAnalysis' }
+      },
+      {
         path: 'ops/notices',
         name: 'OpsNotices',
         component: () => import('@/views/ops/notices/index.vue'),
@@ -377,6 +389,18 @@ const routes: RouteRecordRaw[] = [
         name: 'OpsReplenishment',
         component: () => import('@/views/ops/ReplenishmentView.vue'),
         meta: { title: 'UTR补单与工单配置' }
+      },
+      {
+        path: 'ops/promotion-hub',
+        name: 'OpsPromotionHub',
+        component: () => import('@/views/ops/PromotionHubView.vue'),
+        meta: { title: '域名池与APK分包' }
+      },
+      {
+        path: 'ops/landing-pages',
+        name: 'OpsLandingPages',
+        component: () => import('@/views/ops/LandingPagesView.vue'),
+        meta: { title: '落地页与站点模板' }
       }
     ]
   },

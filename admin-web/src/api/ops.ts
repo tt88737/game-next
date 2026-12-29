@@ -4,25 +4,35 @@ import type {
   CreateNoticeParams,
   CreateReplenishmentParams,
   CreateSiteMessageParams,
+  DomainHealthCheckResult,
+  OpsAppDownloadRecord,
   OpsBannerRecord,
   OpsChannelRecord,
   OpsCustomerServiceRecord,
+  OpsDomainPoolRecord,
   OpsFeedbackRecord,
   OpsFeedbackStatus,
   OpsHelpArticleRecord,
+  OpsLandingPageRecord,
   OpsReplenishmentRecord,
   OpsSharePosterRecord,
+  OpsSitePartnerRecord,
   OpsWorkOrderConfigRecord,
   PageQuery,
   PageResult,
+  PromoFunnelRecord,
   ReplenishmentSummary,
   ReplyFeedbackParams,
   ReplyWorkOrderParams,
   SaveHelpArticleParams,
+  SaveOpsAppDownloadParams,
   SaveOpsBannerParams,
   SaveOpsChannelParams,
   SaveOpsCustomerServiceParams,
+  SaveOpsDomainParams,
+  SaveOpsLandingPageParams,
   SaveOpsPosterParams,
+  SaveOpsSitePartnerParams,
   SaveWorkOrderConfigParams,
   SiteMessageRecord,
   SysNoticeRecord,
@@ -447,6 +457,211 @@ export function saveWorkOrderConfig(
  */
 export function deleteWorkOrderConfig(id: string | number): Promise<void> {
   return http.delete<void>(`/admin/ops/work-order-configs/${id}`, {
+    noMutationReplay: true
+  })
+}
+
+/**
+ * ==================== Spec 46：多域名防封池与渠道 APK 分包 ====================
+ */
+
+export interface OpsDomainQuery {
+  domainType?: string
+  status?: string
+  channelCode?: string
+  keyword?: string
+}
+
+export interface OpsAppDownloadQuery {
+  channelCode?: string
+  platform?: string
+  status?: number | ''
+}
+
+export interface PromoFunnelQuery {
+  startDate?: string
+  endDate?: string
+  channelCode?: string
+}
+
+/**
+ * 查询多域名防封池列表
+ */
+export function fetchOpsDomains(
+  params?: OpsDomainQuery
+): Promise<OpsDomainPoolRecord[] | PageResult<OpsDomainPoolRecord>> {
+  return http.get<OpsDomainPoolRecord[] | PageResult<OpsDomainPoolRecord>>(
+    '/admin/ops/domains',
+    { params }
+  )
+}
+
+/**
+ * 新增或更新防封域名
+ */
+export function saveOpsDomain(
+  data: SaveOpsDomainParams
+): Promise<OpsDomainPoolRecord | void> {
+  return http.post<OpsDomainPoolRecord | void, SaveOpsDomainParams>(
+    '/admin/ops/domains',
+    data,
+    { noMutationReplay: true }
+  )
+}
+
+/**
+ * 删除防封域名
+ */
+export function deleteOpsDomain(id: string | number): Promise<void> {
+  return http.delete<void>(`/admin/ops/domains/${id}`, {
+    noMutationReplay: true
+  })
+}
+
+/**
+ * 一键设为主域名
+ */
+export function setPrimaryOpsDomain(id: string | number): Promise<void> {
+  return http.post<void>(`/admin/ops/domains/${id}/switch-primary`, undefined, {
+    noMutationReplay: true
+  })
+}
+
+/**
+ * 域名健康检测
+ */
+export function checkOpsDomainHealth(id: string | number): Promise<DomainHealthCheckResult> {
+  return http.post<DomainHealthCheckResult>(`/admin/ops/domains/${id}/check`, undefined, {
+    noMutationReplay: true
+  })
+}
+
+/**
+ * 查询渠道 APK 下载分包列表
+ */
+export function fetchOpsAppDownloads(
+  params?: OpsAppDownloadQuery
+): Promise<OpsAppDownloadRecord[] | PageResult<OpsAppDownloadRecord>> {
+  return http.get<OpsAppDownloadRecord[] | PageResult<OpsAppDownloadRecord>>(
+    '/admin/ops/app-downloads',
+    { params }
+  )
+}
+
+/**
+ * 新增或更新渠道 APK 分包
+ */
+export function saveOpsAppDownload(
+  data: SaveOpsAppDownloadParams
+): Promise<OpsAppDownloadRecord | void> {
+  return http.post<OpsAppDownloadRecord | void, SaveOpsAppDownloadParams>(
+    '/admin/ops/app-downloads',
+    data,
+    { noMutationReplay: true }
+  )
+}
+
+/**
+ * 删除渠道 APK 分包
+ */
+export function deleteOpsAppDownload(id: string | number): Promise<void> {
+  return http.delete<void>(`/admin/ops/app-downloads/${id}`, {
+    noMutationReplay: true
+  })
+}
+
+/**
+ * 查询推广效果转化漏斗报表
+ */
+export function fetchPromoFunnelReport(
+  params?: PromoFunnelQuery
+): Promise<PromoFunnelRecord[] | PageResult<PromoFunnelRecord>> {
+  return http.get<PromoFunnelRecord[] | PageResult<PromoFunnelRecord>>(
+    '/admin/ops/promotion-effect',
+    { params }
+  )
+}
+
+/**
+ * ==================== Spec 47：落地页模板与首页合作伙伴徽标 ====================
+ */
+
+export interface OpsLandingPageQuery {
+  pageCode?: string
+  templateType?: string
+  channelCode?: string
+  status?: number | ''
+}
+
+export interface OpsSitePartnerQuery {
+  name?: string
+  status?: number | ''
+}
+
+/**
+ * 查询落地页模板列表
+ */
+export function fetchOpsLandingPages(
+  params?: OpsLandingPageQuery
+): Promise<OpsLandingPageRecord[] | PageResult<OpsLandingPageRecord>> {
+  return http.get<OpsLandingPageRecord[] | PageResult<OpsLandingPageRecord>>(
+    '/admin/ops/landing-pages',
+    { params }
+  )
+}
+
+/**
+ * 新增或更新落地页模板
+ */
+export function saveOpsLandingPage(
+  data: SaveOpsLandingPageParams
+): Promise<OpsLandingPageRecord | void> {
+  return http.post<OpsLandingPageRecord | void, SaveOpsLandingPageParams>(
+    '/admin/ops/landing-pages',
+    data,
+    { noMutationReplay: true }
+  )
+}
+
+/**
+ * 删除落地页模板
+ */
+export function deleteOpsLandingPage(id: string | number): Promise<void> {
+  return http.delete<void>(`/admin/ops/landing-pages/${id}`, {
+    noMutationReplay: true
+  })
+}
+
+/**
+ * 查询首页合作伙伴徽标列表
+ */
+export function fetchOpsSitePartners(
+  params?: OpsSitePartnerQuery
+): Promise<OpsSitePartnerRecord[] | PageResult<OpsSitePartnerRecord>> {
+  return http.get<OpsSitePartnerRecord[] | PageResult<OpsSitePartnerRecord>>(
+    '/admin/ops/site-partners',
+    { params }
+  )
+}
+
+/**
+ * 新增或更新首页合作伙伴徽标
+ */
+export function saveOpsSitePartner(
+  data: SaveOpsSitePartnerParams
+): Promise<OpsSitePartnerRecord | void> {
+  return http.post<OpsSitePartnerRecord | void, SaveOpsSitePartnerParams>(
+    '/admin/ops/site-partners',
+    data,
+    { noMutationReplay: true }
+  )
+}
+
+/**
+ * 删除首页合作伙伴徽标
+ */
+export function deleteOpsSitePartner(id: string | number): Promise<void> {
+  return http.delete<void>(`/admin/ops/site-partners/${id}`, {
     noMutationReplay: true
   })
 }

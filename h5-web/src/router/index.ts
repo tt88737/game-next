@@ -14,6 +14,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '登录 / 注册', requiresAuth: false },
   },
   {
+    path: '/lp/:code',
+    name: 'LandingPage',
+    component: () => import('@/pages/landing/LandingPage.vue'),
+    meta: { title: '官方下载', requiresAuth: false, showTabbar: false },
+  },
+  {
     path: '/home',
     name: 'Home',
     component: () => import('@/pages/home/HomePage.vue'),

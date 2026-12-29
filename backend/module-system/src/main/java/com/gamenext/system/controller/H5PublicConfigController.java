@@ -3,11 +3,20 @@ package com.gamenext.system.controller;
 import com.gamenext.common.api.SysConfigQueryApi;
 import com.gamenext.common.result.Result;
 import com.gamenext.system.dto.I18nOverridesVO;
+import com.gamenext.system.dto.OpsLandingPageVO;
+import com.gamenext.system.entity.OpsAppDownload;
+import com.gamenext.system.entity.OpsDomainPool;
+import com.gamenext.system.entity.OpsSitePartner;
+import com.gamenext.system.service.OpsLandingPageService;
+import com.gamenext.system.service.OpsPromotionHubService;
 import com.gamenext.system.service.SysAreaCodeService;
 import com.gamenext.system.service.SysI18nMessageService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
@@ -27,6 +36,8 @@ public class H5PublicConfigController {
     private final SysConfigQueryApi sysConfigQueryApi;
     private final SysAreaCodeService sysAreaCodeService;
     private final SysI18nMessageService sysI18nMessageService;
+    private final OpsPromotionHubService opsPromotionHubService;
+    private final OpsLandingPageService opsLandingPageService;
 
     @GetMapping("/config")
     public Result<PublicConfigVO> getPublicConfig() {
@@ -82,6 +93,44 @@ public class H5PublicConfigController {
                 areaCodes,
                 i18nOverrides
         ));
+    }
+
+    // ==================== Spec 46：多域名防封池与 APK 分包免登录接口 ====================
+
+    @GetMapping("/active-domain")
+    public Result<OpsDomainPool> getActiveDomain(
+            @RequestParam(name = "domainType", required = false) String domainType,
+            @RequestParam(name = "channelCode", required = false) String channelCode) {
+        return Result.ok(opsPromotionHubService.getActiveDomain(domainType, channelCode));
+    }
+
+    @GetMapping("/app-download")
+    public Result<OpsAppDownload> getPublicAppDownload(
+            @RequestParam(name = "channelCode", required = false) String channelCode,
+            @RequestParam(name = "platform", required = false) String platform) {
+        return Result.ok(opsPromotionHubService.getPublicAppDownload(channelCode, platform));
+    }
+
+    @PostMapping("/app-download/{id}/track")
+    public Result<OpsAppDownload> trackAppDownload(@PathVariable Long id) {
+        return Result.ok(opsPromotionHubService.trackAppDownload(id));
+    }
+
+    // ==================== Spec 47：落地页模板与合作伙伴免登录接口 ====================
+
+    @GetMapping("/landing/{pageCode}")
+    public Result<OpsLandingPageVO> getPublicLandingPage(@PathVariable String pageCode) {
+        return Result.ok(opsLandingPageService.getPublicLandingPage(pageCode));
+    }
+
+    @PostMapping("/landing/{pageCode}/click")
+    public Result<OpsLandingPageVO> trackLandingClick(@PathVariable String pageCode) {
+        return Result.ok(opsLandingPageService.trackLandingClick(pageCode));
+    }
+
+    @GetMapping("/partners")
+    public Result<List<OpsSitePartner>> listPublicPartners() {
+        return Result.ok(opsLandingPageService.listEnabledPartners());
     }
 
     public record AreaCodeItem(

@@ -1,6 +1,8 @@
 import { http } from '@/utils/http';
 import type { PageQuery, PageResult } from '@/shared/types/api';
 import type {
+  AgentApplyPayload,
+  AgentApplyResp,
   AgentGiftCodeItem,
   ClaimRebateResult,
   ClaimVipRewardPayload,
@@ -8,6 +10,7 @@ import type {
   ClaimWashResult,
   CreateAgentGiftCodePayload,
   GrowthRecordsPageResp,
+  PartnerProgressResp,
   PromotionOverview,
   PromotionTeamItem,
   RebateRecordItem,
@@ -148,5 +151,17 @@ export const growthApi = {
         },
       },
     );
+  },
+
+  /** 查询团队合伙人阶梯进度（Spec 45） */
+  getPartnerProgress(): Promise<PartnerProgressResp> {
+    return http.get<PartnerProgressResp>('/h5/growth/partner-progress');
+  },
+
+  /** 申请成为高级代理（Spec 45，非幂等写接口禁止重放） */
+  applyAgent(payload: AgentApplyPayload): Promise<AgentApplyResp> {
+    return http.post<AgentApplyResp>('/h5/growth/agent-apply', payload, {
+      noMutationReplay: true,
+    });
   },
 };

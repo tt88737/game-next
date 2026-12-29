@@ -5,14 +5,19 @@ import com.gamenext.common.result.PageQuery;
 import com.gamenext.common.result.PageResult;
 import com.gamenext.common.result.Result;
 import com.gamenext.system.dto.*;
+import com.gamenext.system.entity.OpsAppDownload;
 import com.gamenext.system.entity.OpsCustomerService;
+import com.gamenext.system.entity.OpsDomainPool;
 import com.gamenext.system.entity.OpsReplenishmentRecord;
+import com.gamenext.system.entity.OpsSitePartner;
 import com.gamenext.system.entity.OpsWorkOrderConfig;
 import com.gamenext.system.entity.SysNotice;
 import com.gamenext.system.service.OpsBannerService;
 import com.gamenext.system.service.OpsChannelService;
 import com.gamenext.system.service.OpsCustomerServiceService;
 import com.gamenext.system.service.OpsHelpFeedbackService;
+import com.gamenext.system.service.OpsLandingPageService;
+import com.gamenext.system.service.OpsPromotionHubService;
 import com.gamenext.system.service.OpsReplenishmentService;
 import com.gamenext.system.service.OpsService;
 import com.gamenext.system.service.OpsSharePosterService;
@@ -36,6 +41,8 @@ public class AdminOpsController {
     private final OpsChannelService opsChannelService;
     private final OpsCustomerServiceService opsCustomerServiceService;
     private final OpsReplenishmentService opsReplenishmentService;
+    private final OpsPromotionHubService opsPromotionHubService;
+    private final OpsLandingPageService opsLandingPageService;
 
     @PreAuthorize("@perm.has('ops:notice:list')")
     @GetMapping("/notices")
@@ -292,6 +299,129 @@ public class AdminOpsController {
     @DeleteMapping("/work-order-configs/{id}")
     public Result<Void> deleteWorkOrderConfig(@PathVariable Long id) {
         opsReplenishmentService.deleteWorkOrderConfig(id);
+        return Result.ok();
+    }
+
+    // ==================== Spec 46：多域名防封池、APK 分包与推广效果报表 ====================
+
+    @PreAuthorize("@perm.has('ops:promo:list')")
+    @GetMapping("/domains")
+    public Result<List<OpsDomainPool>> listDomains(
+            @RequestParam(name = "domainType", required = false) String domainType,
+            @RequestParam(name = "channelCode", required = false) String channelCode,
+            @RequestParam(name = "status", required = false) String status,
+            @RequestParam(name = "keyword", required = false) String keyword) {
+        return Result.ok(opsPromotionHubService.listDomains(domainType, channelCode, status, keyword));
+    }
+
+    @AuditLog(module = "运营管理", action = "保存防封域名")
+    @PreAuthorize("@perm.has('ops:promo:save')")
+    @PostMapping("/domains")
+    public Result<Long> saveDomain(@Valid @RequestBody OpsDomainSaveReq req) {
+        return Result.ok(opsPromotionHubService.saveDomain(req));
+    }
+
+    @AuditLog(module = "运营管理", action = "删除防封域名")
+    @PreAuthorize("@perm.has('ops:promo:save')")
+    @DeleteMapping("/domains/{id}")
+    public Result<Void> deleteDomain(@PathVariable Long id) {
+        opsPromotionHubService.deleteDomain(id);
+        return Result.ok();
+    }
+
+    @AuditLog(module = "运营管理", action = "切换主备域名")
+    @PreAuthorize("@perm.has('ops:promo:save')")
+    @PostMapping("/domains/{id}/switch-primary")
+    public Result<OpsDomainPool> switchPrimaryDomain(@PathVariable Long id) {
+        return Result.ok(opsPromotionHubService.switchPrimaryDomain(id));
+    }
+
+    @AuditLog(module = "运营管理", action = "检测域名连通性")
+    @PreAuthorize("@perm.has('ops:promo:save')")
+    @PostMapping("/domains/{id}/check")
+    public Result<OpsDomainCheckRespVO> checkDomain(@PathVariable Long id) {
+        return Result.ok(opsPromotionHubService.checkDomain(id));
+    }
+
+    @PreAuthorize("@perm.has('ops:promo:list')")
+    @GetMapping("/app-downloads")
+    public Result<List<OpsAppDownload>> listAppDownloads(
+            @RequestParam(name = "channelCode", required = false) String channelCode,
+            @RequestParam(name = "platform", required = false) String platform,
+            @RequestParam(name = "status", required = false) Integer status) {
+        return Result.ok(opsPromotionHubService.listAppDownloads(channelCode, platform, status));
+    }
+
+    @AuditLog(module = "运营管理", action = "保存APK分包")
+    @PreAuthorize("@perm.has('ops:promo:save')")
+    @PostMapping("/app-downloads")
+    public Result<Long> saveAppDownload(@Valid @RequestBody OpsAppDownloadSaveReq req) {
+        return Result.ok(opsPromotionHubService.saveAppDownload(req));
+    }
+
+    @AuditLog(module = "运营管理", action = "删除APK分包")
+    @PreAuthorize("@perm.has('ops:promo:save')")
+    @DeleteMapping("/app-downloads/{id}")
+    public Result<Void> deleteAppDownload(@PathVariable Long id) {
+        opsPromotionHubService.deleteAppDownload(id);
+        return Result.ok();
+    }
+
+    @PreAuthorize("@perm.has('ops:promo:list')")
+    @GetMapping("/promotion-effect")
+    public Result<List<PromotionEffectVO>> getPromotionEffect(
+            @RequestParam(name = "channelCode", required = false) String channelCode,
+            @RequestParam(name = "keyword", required = false) String keyword) {
+        return Result.ok(opsPromotionHubService.getPromotionEffect(channelCode, keyword));
+    }
+
+    // ==================== Spec 47：落地页模板引擎与首页合作伙伴徽标 ====================
+
+    @PreAuthorize("@perm.has('ops:landing:list')")
+    @GetMapping("/landing-pages")
+    public Result<List<OpsLandingPageVO>> listLandingPages(
+            @RequestParam(name = "templateType", required = false) String templateType,
+            @RequestParam(name = "channelCode", required = false) String channelCode,
+            @RequestParam(name = "status", required = false) Integer status,
+            @RequestParam(name = "keyword", required = false) String keyword) {
+        return Result.ok(opsLandingPageService.listLandingPages(templateType, channelCode, status, keyword));
+    }
+
+    @AuditLog(module = "运营管理", action = "保存落地页模板")
+    @PreAuthorize("@perm.has('ops:landing:save')")
+    @PostMapping("/landing-pages")
+    public Result<Long> saveLandingPage(@Valid @RequestBody OpsLandingPageSaveReq req) {
+        return Result.ok(opsLandingPageService.saveLandingPage(req));
+    }
+
+    @AuditLog(module = "运营管理", action = "删除落地页模板")
+    @PreAuthorize("@perm.has('ops:landing:save')")
+    @DeleteMapping("/landing-pages/{id}")
+    public Result<Void> deleteLandingPage(@PathVariable Long id) {
+        opsLandingPageService.deleteLandingPage(id);
+        return Result.ok();
+    }
+
+    @PreAuthorize("@perm.has('ops:landing:list')")
+    @GetMapping("/site-partners")
+    public Result<List<OpsSitePartner>> listSitePartners(
+            @RequestParam(name = "name", required = false) String name,
+            @RequestParam(name = "status", required = false) Integer status) {
+        return Result.ok(opsLandingPageService.listSitePartners(name, status));
+    }
+
+    @AuditLog(module = "运营管理", action = "保存合作伙伴徽标")
+    @PreAuthorize("@perm.has('ops:landing:save')")
+    @PostMapping("/site-partners")
+    public Result<Long> saveSitePartner(@Valid @RequestBody OpsSitePartnerSaveReq req) {
+        return Result.ok(opsLandingPageService.saveSitePartner(req));
+    }
+
+    @AuditLog(module = "运营管理", action = "删除合作伙伴徽标")
+    @PreAuthorize("@perm.has('ops:landing:save')")
+    @DeleteMapping("/site-partners/{id}")
+    public Result<Void> deleteSitePartner(@PathVariable Long id) {
+        opsLandingPageService.deleteSitePartner(id);
         return Result.ok();
     }
 }

@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#140c1c"/>
+      <stop offset="55%" stop-color="#1c1124"/>
+      <stop offset="100%" stop-color="#0a0c12"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="65%" cy="35%" r="55%">
+      <stop offset="0%" stop-color="#ff2e63" stop-opacity="0.45"/>
+      <stop offset="60%" stop-color="#d4af37" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fceabb"/>
+      <stop offset="50%" stop-color="#d4af37"/>
+      <stop offset="100%" stop-color="#a67c1e"/>
+    </linearGradient>
+    <linearGradient id="trail" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ff2e63" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#ff2e63" stop-opacity="0.85"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#bg)"/>
+  <rect width="400" height="300" fill="url(#glow)"/>
+  <g stroke="rgba(212,175,55,0.08)" stroke-width="1">
+    <line x1="0" y1="75" x2="400" y2="75"/>
+    <line x1="0" y1="150" x2="400" y2="150"/>
+    <line x1="0" y1="225" x2="400" y2="225"/>
+    <line x1="100" y1="0" x2="100" y2="300"/>
+    <line x1="200" y1="0" x2="200" y2="300"/>
+    <line x1="300" y1="0" x2="300" y2="300"/>
+  </g>
+  <!-- Flight Curve -->
+  <path d="M 30 245 Q 160 220 315 80 L 315 245 Z" fill="url(#trail)"/>
+  <path d="M 30 245 Q 160 220 315 80" fill="none" stroke="#ff3b6b" stroke-width="4" stroke-linecap="round"/>
+  <!-- Jet Plane -->
+  <g transform="translate(315,76) rotate(-32)">
+    <path d="M -28 0 L 22 -8 L 32 0 L 22 8 Z" fill="url(#gold)"/>
+    <path d="M -6 -4 L -18 -24 L 4 -6 Z" fill="#ff3b6b"/>
+    <path d="M -6 4 L -18 24 L 4 6 Z" fill="#ff3b6b"/>
+    <circle cx="8" cy="0" r="3" fill="#fff"/>
+  </g>
+  <!-- Multiplier Badge -->
+  <rect x="26" y="24" width="108" height="34" rx="17" fill="rgba(255,46,99,0.18)" stroke="#ff3b6b" stroke-width="1.2"/>
+  <text x="80" y="46" text-anchor="middle" fill="#ff7597" font-family="Arial,sans-serif" font-weight="800" font-size="16">128.50x</text>
+  <!-- Title -->
+  <text x="28" y="256" fill="url(#gold)" font-family="Arial,sans-serif" font-weight="900" font-size="28" letter-spacing="1.5">AVIATOR</text>
+  <text x="28" y="278" fill="#a89f8c" font-family="PingFang SC,Arial,sans-serif" font-size="12" font-weight="600">极速飞行员 · 随时逃顶</text>
+</svg>

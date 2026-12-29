@@ -3,7 +3,14 @@ package com.gamenext.report.controller;
 import com.gamenext.common.result.Result;
 import com.gamenext.report.dto.AdvancedReportVO;
 import com.gamenext.report.dto.CohortReportVO;
+import com.gamenext.report.dto.FirstWithdrawReportItemVO;
 import com.gamenext.report.dto.GameReportVO;
+import com.gamenext.report.dto.LoginActiveReportVO;
+import com.gamenext.report.dto.LtvLifecycleReportItemVO;
+import com.gamenext.report.dto.RewardOverviewReportItemVO;
+import com.gamenext.report.dto.SafeDailyReportItemVO;
+import com.gamenext.report.dto.TrialRoiReportItemVO;
+import com.gamenext.report.dto.WithdrawTurnoverReportItemVO;
 import com.gamenext.report.service.ReportService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -65,5 +72,71 @@ public class AdminAdvancedReportController {
         headers.setContentType(new MediaType("text", "csv", StandardCharsets.UTF_8));
         headers.setContentDisposition(ContentDisposition.attachment().filename("game-report.csv").build());
         return ResponseEntity.ok().headers(headers).body(csvBytes);
+    }
+
+    // ===================== Spec 44: 全维度经营与财务专项报表 =====================
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping("/api/v1/admin/report/first-withdraw")
+    public Result<List<FirstWithdrawReportItemVO>> firstWithdraw(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(name = "excludeTest", required = false, defaultValue = "true") boolean excludeTest) {
+        return Result.ok(reportService.getFirstWithdrawReport(startDate, endDate, excludeTest));
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping("/api/v1/admin/report/withdraw-turnover")
+    public Result<List<WithdrawTurnoverReportItemVO>> withdrawTurnover(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(name = "excludeTest", required = false, defaultValue = "true") boolean excludeTest) {
+        return Result.ok(reportService.getWithdrawTurnoverReport(startDate, endDate, excludeTest));
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping("/api/v1/admin/report/reward-overview")
+    public Result<List<RewardOverviewReportItemVO>> rewardOverview(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(name = "excludeTest", required = false, defaultValue = "true") boolean excludeTest) {
+        return Result.ok(reportService.getRewardOverviewReport(startDate, endDate, excludeTest));
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping("/api/v1/admin/report/safe-daily")
+    public Result<List<SafeDailyReportItemVO>> safeDaily(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(name = "excludeTest", required = false, defaultValue = "true") boolean excludeTest) {
+        return Result.ok(reportService.getSafeDailyReport(startDate, endDate, excludeTest));
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping("/api/v1/admin/report/ltv-lifecycle")
+    public Result<List<LtvLifecycleReportItemVO>> ltvLifecycle(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(name = "channelCode", required = false) String channelCode,
+            @RequestParam(name = "excludeTest", required = false, defaultValue = "true") boolean excludeTest) {
+        return Result.ok(reportService.getLtvLifecycleReport(startDate, endDate, channelCode, excludeTest));
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping("/api/v1/admin/report/trial-roi")
+    public Result<List<TrialRoiReportItemVO>> trialRoi(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(name = "excludeTest", required = false, defaultValue = "true") boolean excludeTest) {
+        return Result.ok(reportService.getTrialRoiReport(startDate, endDate, excludeTest));
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping("/api/v1/admin/report/login-active")
+    public Result<LoginActiveReportVO> loginActive(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(name = "excludeTest", required = false, defaultValue = "true") boolean excludeTest) {
+        return Result.ok(reportService.getLoginActiveReport(startDate, endDate, excludeTest));
     }
 }
