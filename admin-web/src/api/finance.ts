@@ -9,6 +9,7 @@ import type {
   FinancePayChannelRecord,
   PageQuery,
   PageResult,
+  PaymentProfileRecord,
   RechargeOrder,
   SaveFinancePayChannelParams,
   WalletLedgerRecord,
@@ -145,6 +146,17 @@ export function fetchFinanceChannels(
   return http.get<FinancePayChannelRecord[] | PageResult<FinancePayChannelRecord>>(
     '/admin/finance/channels',
     { params }
+  )
+}
+
+/**
+ * 查询 28 家预置三方支付商协议模板列表（Spec 40）
+ */
+export function fetchPaymentProfiles(): Promise<
+  PaymentProfileRecord[] | PageResult<PaymentProfileRecord>
+> {
+  return http.get<PaymentProfileRecord[] | PageResult<PaymentProfileRecord>>(
+    '/admin/finance/payment-profiles'
   )
 }
 

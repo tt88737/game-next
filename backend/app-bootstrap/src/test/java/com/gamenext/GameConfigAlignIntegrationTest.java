@@ -54,7 +54,7 @@ class GameConfigAlignIntegrationTest {
         mockMvc.perform(get("/api/v1/admin/game/providers")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(4));
+                .andExpect(jsonPath("$.data.length()").value(21));
 
         mockMvc.perform(get("/api/v1/admin/game/lottery/rooms")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
@@ -81,7 +81,7 @@ class GameConfigAlignIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
-                                "providerCode", "EVO",
+                                "providerCode", "EVO_SIM",
                                 "providerName", "Evolution",
                                 "apiGateway", "https://api.evo.sim",
                                 "merchantCode", "MCH_EVO_01",
@@ -101,7 +101,7 @@ class GameConfigAlignIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "gameCode", "INVALID_GAME",
-                                "providerCode", "EVO",
+                                "providerCode", "EVO_SIM",
                                 "categoryCode", "NOT_EXISTS",
                                 "gameName", "无效游戏",
                                 "coverUrl", "",
@@ -117,7 +117,7 @@ class GameConfigAlignIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "gameCode", "CRAZY_TIME",
-                                "providerCode", "EVO",
+                                "providerCode", "EVO_SIM",
                                 "categoryCode", "ARCADE",
                                 "gameName", "Crazy Time",
                                 "coverUrl", "/assets/games/crazy-time.png",
@@ -134,7 +134,7 @@ class GameConfigAlignIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "gameCode", "CRAZY_TIME",
-                                "providerCode", "EVO",
+                                "providerCode", "EVO_SIM",
                                 "categoryCode", "ARCADE",
                                 "gameName", "Crazy Time Pro",
                                 "coverUrl", "/assets/games/crazy-time-pro.png",
@@ -177,7 +177,7 @@ class GameConfigAlignIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         Assertions.assertTrue(h5MetaStr.contains("ARCADE"));
-        Assertions.assertTrue(h5MetaStr.contains("EVO"));
+        Assertions.assertTrue(h5MetaStr.contains("EVO_SIM"));
 
         String h5CatStr = mockMvc.perform(get("/api/v1/h5/game/third/catalog")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + h5Token))
@@ -222,7 +222,7 @@ class GameConfigAlignIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
-                                "providerCode", "EVO",
+                                "providerCode", "EVO_SIM",
                                 "providerName", "Evolution",
                                 "apiGateway", "https://api.evo.sim",
                                 "merchantCode", "MCH_EVO_01",

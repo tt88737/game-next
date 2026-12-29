@@ -434,6 +434,9 @@ export interface GameProviderRecord {
   apiSecret?: string | null
   callbackSecret?: string | null
   ipWhitelist?: string | null
+  currency?: string | null
+  lang?: string | null
+  extConfig?: string | null
   feeRate?: string | number
   sortOrder?: number
   status: number
@@ -452,6 +455,9 @@ export interface CreateGameProviderParams {
   apiSecret?: string
   callbackSecret?: string
   ipWhitelist?: string
+  currency?: string
+  lang?: string
+  extConfig?: string
   feeRate?: string | number
   sortOrder?: number
   status: number
@@ -468,10 +474,37 @@ export interface UpdateGameProviderParams {
   apiSecret?: string
   callbackSecret?: string
   ipWhitelist?: string
+  currency?: string
+  lang?: string
+  extConfig?: string
   feeRate?: string | number
   sortOrder?: number
   status: number
   remark?: string
+}
+
+/**
+ * 三方厂商 Transfer 运维操作请求与响应（Spec 41）
+ */
+export interface PullProviderOrdersParams {
+  startTime?: string
+  endTime?: string
+}
+
+export interface ProviderActionResult {
+  syncedCount?: number
+  pulledCount?: number
+  createdCount?: number
+  updatedCount?: number
+  settledCount?: number
+  total?: number
+  ok?: boolean
+  connected?: boolean
+  message?: string
+  latencyMs?: number
+  providerCode?: string
+  cursor?: string
+  [key: string]: unknown
 }
 
 /**
@@ -975,7 +1008,36 @@ export interface ReplyWorkOrderParams {
  */
 export type FinanceChannelType = 'BANK' | 'USDT' | 'FAST'
 export type FinanceBizScene = 'RECHARGE' | 'WITHDRAW' | 'BOTH'
-export type FinanceGatewayCode = 'MOCK' | 'HMAC_STANDARD'
+export type FinanceGatewayCode = 'MOCK' | 'HMAC_STANDARD' | 'LEGACY_CONFIG' | string
+
+/**
+ * 预置三方支付商协议模板（Spec 40：28 家旧版支付统一协议引擎）
+ */
+export interface PaymentProfileRecord {
+  profileCode: string
+  code?: string
+  displayName?: string
+  name?: string
+  profileName?: string
+  rechargePath?: string
+  withdrawPath?: string
+  queryPath?: string
+  contentType?: 'JSON' | 'FORM' | string
+  signMode?:
+    | 'MD5_ASCII_UPPER'
+    | 'MD5_ASCII_LOWER'
+    | 'MD5_CONCAT'
+    | 'HMAC_SHA256'
+    | 'RSA_SHA256'
+    | string
+  signKeyParam?: string
+  signParam?: string
+  fieldMapping?: Record<string, string>
+  successCode?: string
+  defaultApiBaseUrl?: string
+  sampleConfig?: Record<string, unknown>
+  description?: string
+}
 
 export interface FinancePayChannelRecord {
   id: string | number

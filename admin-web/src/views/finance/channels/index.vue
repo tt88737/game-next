@@ -6,6 +6,7 @@ import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'elem
 import {
   createFinanceChannel,
   fetchFinanceChannels,
+  fetchPaymentProfiles,
   resetFinanceChannelCircuit,
   updateFinanceChannel
 } from '@/api/finance'
@@ -15,7 +16,8 @@ import type {
   FinanceChannelType,
   FinanceGatewayCode,
   FinancePayChannelRecord,
-  PageResult
+  PageResult,
+  PaymentProfileRecord
 } from '@/types/api'
 import { extractPageList, formatAmount, formatDateTime } from '@/utils/format'
 
@@ -31,14 +33,62 @@ const BIZ_SCENE_OPTIONS: Array<{ label: string; value: FinanceBizScene }> = [
   { label: '充提通用 (BOTH)', value: 'BOTH' }
 ]
 
-const GATEWAY_CODE_OPTIONS: Array<{ label: string; value: FinanceGatewayCode }> = [
+const CORE_GATEWAY_CODE_OPTIONS: Array<{ label: string; value: FinanceGatewayCode }> = [
   { label: '模拟沙箱网关 (MOCK)', value: 'MOCK' },
-  { label: '标准 HMAC 网关 (HMAC_STANDARD)', value: 'HMAC_STANDARD' }
+  { label: '标准 HMAC 网关 (HMAC_STANDARD)', value: 'HMAC_STANDARD' },
+  { label: '旧版协议统一配置引擎 (LEGACY_CONFIG)', value: 'LEGACY_CONFIG' }
 ]
+
+const FALLBACK_PAYMENT_PROFILE_CODES: string[] = [
+  'AG_PAY',
+  'CECO_PAY',
+  'CLOUDS_PAY',
+  'EASY_PAY',
+  'FINJA_PAY',
+  'GAAY_PAY',
+  'GLOBAL_PAY',
+  'HAPPY_PAY',
+  'HK_PAY',
+  'H_PAY',
+  'HP_PAY',
+  'INRU_PAY',
+  'MAGIC_PAY',
+  'OS_PAY',
+  'OX_PAY',
+  'RS_PAY',
+  'RUPEE_LINK_PAY',
+  'SEVEN77_PAY',
+  'SEVEN_DAY_PAY',
+  'SUPER_PAY',
+  'TB_PAY',
+  'THREE_C_PAY',
+  'T_PAY',
+  'TY_PAY',
+  'U_PAY',
+  'UU_PAY',
+  'VV_PAY',
+  'YAYA_PAY'
+]
+
+const FALLBACK_PAYMENT_PROFILES: PaymentProfileRecord[] = FALLBACK_PAYMENT_PROFILE_CODES.map(
+  (code) => ({
+    profileCode: code,
+    displayName: code,
+    contentType: 'JSON',
+    signMode: 'MD5_ASCII_UPPER',
+    signKeyParam: 'key',
+    rechargePath: '/pay/create',
+    withdrawPath: '/payout/create',
+    queryPath: '/order/query',
+    successCode: '0'
+  })
+)
 
 const router = useRouter()
 const loading = ref(false)
 const rawList = ref<FinancePayChannelRecord[]>([])
+const paymentProfiles = ref<PaymentProfileRecord[]>([...FALLBACK_PAYMENT_PROFILES])
+const profilesLoaded = ref(false)
 
 const query = reactive({
   keyword: '',
@@ -391,16 +441,142 @@ function openEditDialog(row: FinancePayChannelRecord): void {
   formRef.value?.clearValidate()
 }
 
-function fillGatewayConfigTemplate(): void {
-  form.gatewayConfigJson = JSON.stringify(
-    {
-      appKey: '',
-      secretKey: '',
-      publicKey: ''
-    },
-    null,
-    2
+function getProfileLabel(profile: PaymentProfileRecord): string {
+  const code = profile.profileCode || profile.code || ''
+  const name = profile.displayName || profile.profileName || profile.name || ''
+  if (name && name.toUpperCase() !== code.toUpperCase()) {
+    return `${name} (${code})`
+  }
+  return code
+}
+
+const selectedPaymentProfile = computed<PaymentProfileRecord | null>(() => {
+  const current = (form.gatewayCode || '').trim().toUpperCase()
+  if (!current) return null
+  return (
+    paymentProfiles.value.find(
+      (item) => (item.profileCode || item.code || '').toUpperCase() === current
+    ) ?? null
   )
+})
+
+async function loadPaymentProfiles(): Promise<void> {
+  try {
+    const res = await fetchPaymentProfiles()
+    const list = Array.isArray(res) ? res : extractPageList(res)
+    if (list.length > 0) {
+      const normalized = list
+        .map((item) => ({
+          ...item,
+          profileCode: (item.profileCode || item.code || '').trim().toUpperCase()
+        }))
+        .filter((item) => Boolean(item.profileCode))
+      if (normalized.length > 0) {
+        paymentProfiles.value = normalized
+      }
+    }
+    profilesLoaded.value = true
+  } catch {
+    // 接口未就绪或网络异常时静默保留内置 28 家预置支付商兜底列表
+  }
+}
+
+function buildProfileTemplateObject(profile: PaymentProfileRecord): Record<string, unknown> {
+  const signMode = profile.signMode || 'MD5_ASCII_UPPER'
+  const isRsa = signMode.toUpperCase().includes('RSA')
+  const baseTemplate: Record<string, unknown> = {
+    profileCode: profile.profileCode,
+    contentType: profile.contentType || 'JSON',
+    signMode,
+    signKeyParam: profile.signKeyParam || 'key',
+    rechargePath: profile.rechargePath || '/pay/create',
+    withdrawPath: profile.withdrawPath || '/payout/create',
+    queryPath: profile.queryPath || '/order/query',
+    successCode: profile.successCode ?? '0',
+    ...(isRsa
+      ? { privateKey: '', publicKey: '' }
+      : { secretKey: '', publicKey: '' }),
+    payType: '',
+    fieldMapping:
+      profile.fieldMapping && Object.keys(profile.fieldMapping).length > 0
+        ? profile.fieldMapping
+        : {
+            merchantId: 'mchId',
+            orderNo: 'orderNo',
+            amount: 'amount',
+            notifyUrl: 'notifyUrl',
+            sign: profile.signParam || 'sign'
+          }
+  }
+  if (profile.sampleConfig && typeof profile.sampleConfig === 'object') {
+    return {
+      ...baseTemplate,
+      ...profile.sampleConfig,
+      profileCode: profile.profileCode
+    }
+  }
+  return baseTemplate
+}
+
+function applySelectedGatewayTemplate(): void {
+  const gateway = (form.gatewayCode || '').trim().toUpperCase()
+  const profile = selectedPaymentProfile.value
+
+  if (profile) {
+    const tpl = buildProfileTemplateObject(profile)
+    form.gatewayConfigJson = JSON.stringify(tpl, null, 2)
+    if (profile.defaultApiBaseUrl && !form.apiBaseUrl.trim()) {
+      form.apiBaseUrl = profile.defaultApiBaseUrl
+    }
+    ElMessage.success(`已套用「${getProfileLabel(profile)}」标准配置模板，请补充商户密钥`)
+    return
+  }
+
+  if (gateway === 'LEGACY_CONFIG') {
+    form.gatewayConfigJson = JSON.stringify(
+      {
+        profileCode: '',
+        contentType: 'JSON',
+        signMode: 'MD5_ASCII_UPPER',
+        signKeyParam: 'key',
+        rechargePath: '/pay/create',
+        withdrawPath: '/payout/create',
+        queryPath: '/order/query',
+        successCode: '0',
+        secretKey: '',
+        publicKey: '',
+        payType: '',
+        fieldMapping: {
+          merchantId: 'mchId',
+          orderNo: 'orderNo',
+          amount: 'amount',
+          notifyUrl: 'notifyUrl',
+          sign: 'sign'
+        }
+      },
+      null,
+      2
+    )
+    ElMessage.success('已套用「LEGACY_CONFIG」通用旧版协议配置模板')
+    return
+  }
+
+  if (gateway === 'HMAC_STANDARD') {
+    form.gatewayConfigJson = JSON.stringify(
+      {
+        appKey: '',
+        secretKey: '',
+        publicKey: ''
+      },
+      null,
+      2
+    )
+    ElMessage.success('已套用「HMAC_STANDARD」标准配置模板')
+    return
+  }
+
+  form.gatewayConfigJson = '{}'
+  ElMessage.success(`已重置「${gateway || 'MOCK'}」网关配置模板`)
 }
 
 function fillBonusTiersTemplate(): void {
@@ -465,6 +641,7 @@ async function handleSubmit(): Promise<void> {
 
 onMounted(() => {
   void loadChannels()
+  void loadPaymentProfiles()
 })
 </script>
 
@@ -665,14 +842,37 @@ onMounted(() => {
         </el-row>
         <el-row :gutter="16">
           <el-col :span="12">
-            <el-form-item label="网关驱动" prop="gatewayCode">
-              <el-select v-model="form.gatewayCode" filterable allow-create style="width: 100%">
-                <el-option
-                  v-for="item in GATEWAY_CODE_OPTIONS"
-                  :key="item.value"
-                  :label="item.label"
-                  :value="item.value"
-                />
+            <el-form-item label="网关编码" prop="gatewayCode">
+              <el-select
+                v-model="form.gatewayCode"
+                filterable
+                allow-create
+                placeholder="选择基础引擎或 28 家预置支付商"
+                style="width: 100%"
+              >
+                <el-option-group label="基础网关引擎">
+                  <el-option
+                    v-for="item in CORE_GATEWAY_CODE_OPTIONS"
+                    :key="item.value"
+                    :label="item.label"
+                    :value="item.value"
+                  />
+                </el-option-group>
+                <el-option-group :label="`预置三方支付商 (${paymentProfiles.length} 家)`">
+                  <el-option
+                    v-for="profile in paymentProfiles"
+                    :key="profile.profileCode"
+                    :label="getProfileLabel(profile)"
+                    :value="profile.profileCode"
+                  >
+                    <div class="flex items-center justify-between gap-2">
+                      <span>{{ getProfileLabel(profile) }}</span>
+                      <span class="text-xs text-slate-400">
+                        {{ profile.contentType || 'JSON' }} · {{ profile.signMode || 'MD5' }}
+                      </span>
+                    </div>
+                  </el-option>
+                </el-option-group>
               </el-select>
             </el-form-item>
           </el-col>
@@ -693,19 +893,30 @@ onMounted(() => {
         </el-form-item>
         <el-form-item label="网关配置 JSON" prop="gatewayConfigJson">
           <div class="w-full">
-            <div class="mb-1.5 flex items-center justify-between">
-              <el-button size="small" plain @click="fillGatewayConfigTemplate">
-                填充 HMAC_STANDARD 模板
+            <div class="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+              <el-button type="primary" size="small" plain @click="applySelectedGatewayTemplate">
+                一键套用该支付商标准配置模板
               </el-button>
+              <div v-if="selectedPaymentProfile" class="flex flex-wrap items-center gap-1.5 text-xs">
+                <el-tag size="small" type="info" effect="plain">
+                  {{ selectedPaymentProfile.contentType || 'JSON' }}
+                </el-tag>
+                <el-tag size="small" type="warning" effect="plain">
+                  {{ selectedPaymentProfile.signMode || 'MD5_ASCII_UPPER' }}
+                </el-tag>
+                <span v-if="selectedPaymentProfile.rechargePath" class="text-slate-500">
+                  下单: {{ selectedPaymentProfile.rechargePath }}
+                </span>
+              </div>
             </div>
             <el-input
               v-model="form.gatewayConfigJson"
               type="textarea"
-              :rows="4"
-              placeholder='例如：{"appKey":"","secretKey":"","publicKey":""}'
+              :rows="6"
+              placeholder='例如：{"profileCode":"AG_PAY","contentType":"JSON","signMode":"MD5_ASCII_UPPER","secretKey":""}'
             />
             <div class="field-hint">
-              提示：密钥字段已脱敏掩码回显；编辑保存时保持掩码不变或留空将保留原密钥不覆盖。
+              提示：选择 28 家预置支付商后点击上方按钮可一键生成协议与示例字段结构（密钥留空由运营填写）；密钥字段已脱敏掩码回显，编辑保存时保持掩码不变或留空将保留原密钥不覆盖。
             </div>
           </div>
         </el-form-item>

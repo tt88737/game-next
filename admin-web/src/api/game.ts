@@ -14,6 +14,8 @@ import type {
   PageQuery,
   PageResult,
   PresetLotteryIssueParams,
+  ProviderActionResult,
+  PullProviderOrdersParams,
   RecoverBalanceParams,
   StrandedBalanceRecord,
   SyncLotteryPlaysParams,
@@ -237,6 +239,42 @@ export function updateGameProvider(
   return http.put<void, UpdateGameProviderParams>(`/admin/game/providers/${id}`, data, {
     noMutationReplay: true
   })
+}
+
+/**
+ * 同步三方厂商游戏目录（Spec 41）
+ */
+export function syncProviderGames(code: string): Promise<ProviderActionResult> {
+  return http.post<ProviderActionResult, Record<string, never>>(
+    `/admin/game/providers/${encodeURIComponent(code)}/sync-games`,
+    {},
+    { noMutationReplay: true }
+  )
+}
+
+/**
+ * 手动拉取三方厂商注单（Spec 41）
+ */
+export function pullProviderOrders(
+  code: string,
+  params?: PullProviderOrdersParams
+): Promise<ProviderActionResult> {
+  return http.post<ProviderActionResult, PullProviderOrdersParams>(
+    `/admin/game/providers/${encodeURIComponent(code)}/pull-orders`,
+    params ?? {},
+    { noMutationReplay: true }
+  )
+}
+
+/**
+ * 测试三方厂商连通性（Spec 41）
+ */
+export function testProviderConnection(code: string): Promise<ProviderActionResult> {
+  return http.post<ProviderActionResult, Record<string, never>>(
+    `/admin/game/providers/${encodeURIComponent(code)}/test-connection`,
+    {},
+    { noMutationReplay: true }
+  )
 }
 
 /**

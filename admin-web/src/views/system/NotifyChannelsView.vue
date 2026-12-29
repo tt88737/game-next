@@ -25,26 +25,15 @@ const channelTypeOptions: Array<{ label: string; value: NotifyChannelType }> = [
 ]
 
 const CONFIG_TEMPLATES: Record<string, { label: string; channelType: NotifyChannelType; json: Record<string, unknown> }> = {
-  EMAIL_SMTP: {
-    label: 'SMTP 邮件模板',
-    channelType: 'EMAIL',
+  SMS_BUKA: {
+    label: '不卡国际短信 (buka)',
+    channelType: 'SMS',
     json: {
-      host: 'smtp.example.com',
-      port: 587,
-      username: 'noreply@example.com',
-      password: '',
-      from: 'GameNext <noreply@example.com>',
-      starttls: true,
-      ssl: false
-    }
-  },
-  TG_BOT: {
-    label: 'TG Bot 模板',
-    channelType: 'TG_BOT',
-    json: {
-      apiBase: 'https://api.telegram.org',
-      botToken: '',
-      defaultChatId: '-1001234567890'
+      provider: 'buka',
+      endpoint: 'https://api.onbuka.com/v3/sendSms',
+      apiKey: '',
+      apiSecret: '',
+      appId: ''
     }
   },
   SMS_ALIYUN: {
@@ -78,6 +67,41 @@ const CONFIG_TEMPLATES: Record<string, { label: string; channelType: NotifyChann
       method: 'POST',
       apiKey: '',
       sender: 'GameNext'
+    }
+  },
+  EMAIL_ALIYUN_DM: {
+    label: '阿里云邮件推送 API (aliyun_dm)',
+    channelType: 'EMAIL',
+    json: {
+      provider: 'aliyun_dm',
+      endpoint: 'https://dm.aliyuncs.com/',
+      accessKeyId: '',
+      accessKeySecret: '',
+      accountName: 'noreply@example.com',
+      fromAlias: 'GameNext',
+      regionId: 'cn-hangzhou'
+    }
+  },
+  EMAIL_SMTP: {
+    label: 'SMTP 邮件模板',
+    channelType: 'EMAIL',
+    json: {
+      host: 'smtp.example.com',
+      port: 587,
+      username: 'noreply@example.com',
+      password: '',
+      from: 'GameNext <noreply@example.com>',
+      starttls: true,
+      ssl: false
+    }
+  },
+  TG_BOT: {
+    label: 'TG Bot 模板',
+    channelType: 'TG_BOT',
+    json: {
+      apiBase: 'https://api.telegram.org',
+      botToken: '',
+      defaultChatId: '-1001234567890'
     }
   }
 }
@@ -523,6 +547,7 @@ onMounted(() => {
               v-for="(tpl, key) in CONFIG_TEMPLATES"
               :key="key"
               size="small"
+              :type="editForm.channelType === tpl.channelType ? 'primary' : 'default'"
               plain
               @click="applyConfigTemplate(key)"
             >
@@ -538,7 +563,7 @@ onMounted(() => {
             placeholder='例如：{"apiKey":"xxx","sender":"GameNext"}'
           />
           <div class="mt-1 text-xs leading-5 text-slate-500">
-            提示：密钥字段（password / botToken / accessKeySecret / authToken / apiKey）已脱敏掩码回显。编辑保存时保持掩码不变或留空将保留原密钥不覆盖。
+            提示：密钥字段（password / botToken / accessKeySecret / apiSecret / authToken / apiKey）已脱敏掩码回显。编辑保存时保持掩码不变或留空将保留原密钥不覆盖。
           </div>
         </el-form-item>
         <el-form-item label="启停状态" prop="status">

@@ -9,12 +9,23 @@ import org.springframework.util.StringUtils;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
+import java.security.KeyFactory;
 import java.security.MessageDigest;
+import java.security.PrivateKey;
+import java.security.PublicKey;
+import java.security.Signature;
+import java.security.spec.PKCS8EncodedKeySpec;
+import java.security.spec.X509EncodedKeySpec;
+import java.util.Base64;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * 支付网关加解密、签名校验、IP 白名单与配置脱敏工具。
@@ -43,6 +54,98 @@ public final class GatewayCryptoUtils {
         } catch (Exception ex) {
             throw new BizException(ErrorCode.SYSTEM_ERROR, "HMAC-SHA256 计算失败");
         }
+    }
+
+    public static String md5Hex(String data) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("MD5");
+            byte[] raw = md.digest((data == null ? "" : data).getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(raw).toLowerCase(Locale.ROOT);
+        } catch (Exception ex) {
+            throw new BizException(ErrorCode.SYSTEM_ERROR, "MD5 计算失败");
+        }
+    }
+
+    public static String buildAsciiSignString(Map<String, ?> params, Collection<String> excludeKeys) {
+        if (params == null || params.isEmpty()) {
+            return "";
+        }
+        Set<String> excluded = new HashSet<>();
+        excluded.add("sign");
+        excluded.add("signtype");
+        excluded.add("sign_type");
+        excluded.add("pay_md5sign");
+        excluded.add("datasignature");
+        if (excludeKeys != null) {
+            for (String k : excludeKeys) {
+                if (k != null) {
+                    excluded.add(k.trim().toLowerCase(Locale.ROOT));
+                }
+            }
+        }
+        TreeMap<String, String> sorted = new TreeMap<>();
+        for (Map.Entry<String, ?> entry : params.entrySet()) {
+            String key = entry.getKey();
+            Object val = entry.getValue();
+            if (!StringUtils.hasText(key) || val == null) {
+                continue;
+            }
+            if (excluded.contains(key.trim().toLowerCase(Locale.ROOT))) {
+                continue;
+            }
+            String strVal = String.valueOf(val).trim();
+            if (!StringUtils.hasText(strVal)) {
+                continue;
+            }
+            sorted.put(key.trim(), strVal);
+        }
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, String> entry : sorted.entrySet()) {
+            if (!sb.isEmpty()) {
+                sb.append('&');
+            }
+            sb.append(entry.getKey()).append('=').append(entry.getValue());
+        }
+        return sb.toString();
+    }
+
+    public static String rsaSha256Sign(String data, String privateKeyPemOrBase64) {
+        try {
+            byte[] keyBytes = decodePemOrBase64(privateKeyPemOrBase64);
+            PKCS8EncodedKeySpec spec = new PKCS8EncodedKeySpec(keyBytes);
+            PrivateKey privateKey = KeyFactory.getInstance("RSA").generatePrivate(spec);
+            Signature signature = Signature.getInstance("SHA256withRSA");
+            signature.initSign(privateKey);
+            signature.update((data == null ? "" : data).getBytes(StandardCharsets.UTF_8));
+            return Base64.getEncoder().encodeToString(signature.sign());
+        } catch (Exception ex) {
+            throw new BizException(ErrorCode.SYSTEM_ERROR, "RSA-SHA256 签名失败: " + ex.getMessage());
+        }
+    }
+
+    public static boolean rsaSha256Verify(String data, String signBase64, String publicKeyPemOrBase64) {
+        if (!StringUtils.hasText(signBase64) || !StringUtils.hasText(publicKeyPemOrBase64)) {
+            return false;
+        }
+        try {
+            byte[] keyBytes = decodePemOrBase64(publicKeyPemOrBase64);
+            X509EncodedKeySpec spec = new X509EncodedKeySpec(keyBytes);
+            PublicKey publicKey = KeyFactory.getInstance("RSA").generatePublic(spec);
+            Signature signature = Signature.getInstance("SHA256withRSA");
+            signature.initVerify(publicKey);
+            signature.update((data == null ? "" : data).getBytes(StandardCharsets.UTF_8));
+            return signature.verify(Base64.getDecoder().decode(signBase64.trim()));
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
+    private static byte[] decodePemOrBase64(String pemOrBase64) {
+        String cleaned = pemOrBase64
+                .replaceAll("-----BEGIN [^-]+-----", "")
+                .replaceAll("-----END [^-]+-----", "")
+                .replaceAll("\\s+", "");
+        return Base64.getDecoder().decode(cleaned);
     }
 
     public static boolean constantTimeEquals(String a, String b) {

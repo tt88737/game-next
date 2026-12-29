@@ -1,19 +1,36 @@
 package com.gamenext.system.notify;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gamenext.common.api.NotifySendResult;
+import com.gamenext.common.http.ProxySpec;
+import com.gamenext.common.http.ThirdHttpClient;
+import com.gamenext.common.http.ThirdHttpResponse;
 import com.gamenext.system.entity.SysNotifyChannel;
 import jakarta.mail.internet.MimeMessage;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.Base64;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Properties;
+import java.util.TreeMap;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
@@ -21,7 +38,23 @@ import java.util.concurrent.ConcurrentHashMap;
 public class EmailNotifyChannelProvider implements NotifyChannelProvider {
 
     private static final String MOCK_HOST = "smtp.mock.local";
+    private static final String DEFAULT_ALIYUN_DM_ENDPOINT = "https://dm.aliyuncs.com";
+    private static final DateTimeFormatter ALIYUN_TS_FMT =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'").withZone(ZoneOffset.UTC);
+
     private final ConcurrentHashMap<String, JavaMailSenderImpl> senderCache = new ConcurrentHashMap<>();
+    private final ThirdHttpClient thirdHttpClient;
+    private final ObjectMapper objectMapper;
+
+    public EmailNotifyChannelProvider() {
+        this(new ThirdHttpClient(), new ObjectMapper());
+    }
+
+    @Autowired
+    public EmailNotifyChannelProvider(ThirdHttpClient thirdHttpClient, ObjectMapper objectMapper) {
+        this.thirdHttpClient = thirdHttpClient;
+        this.objectMapper = objectMapper;
+    }
 
     @Override
     public String supportedChannelType() {
@@ -30,6 +63,14 @@ public class EmailNotifyChannelProvider implements NotifyChannelProvider {
 
     @Override
     public NotifySendResult send(SysNotifyChannel channel, JsonNode config, String target, String content) {
+        String provider = text(config, "provider").toLowerCase(Locale.ROOT);
+        if ("aliyun_dm".equals(provider)) {
+            if (!StringUtils.hasText(target)) {
+                return NotifySendResult.fail("收件邮箱不能为空");
+            }
+            return sendAliyunDirectMail(config, target.trim(), content);
+        }
+
         String host = text(config, "host");
         if (!StringUtils.hasText(host) || MOCK_HOST.equalsIgnoreCase(host)) {
             return NotifySendResult.mockOk();
@@ -65,6 +106,112 @@ public class EmailNotifyChannelProvider implements NotifyChannelProvider {
             log.warn("SMTP send failed for target={}: {}", target, ex.getMessage());
             return NotifySendResult.fail(truncateError(ex.getMessage()));
         }
+    }
+
+    private NotifySendResult sendAliyunDirectMail(JsonNode config, String toAddress, String content) {
+        String accessKeyId = text(config, "accessKeyId");
+        String accessKeySecret = text(config, "accessKeySecret");
+        String accountName = StringUtils.hasText(text(config, "accountName"))
+                ? text(config, "accountName") : text(config, "from");
+        String replyToAddress = StringUtils.hasText(text(config, "replyToAddress"))
+                ? text(config, "replyToAddress") : "false";
+        String endpoint = StringUtils.hasText(text(config, "endpoint"))
+                ? text(config, "endpoint") : DEFAULT_ALIYUN_DM_ENDPOINT;
+        String addressType = StringUtils.hasText(text(config, "addressType"))
+                ? text(config, "addressType") : "1";
+        String regionId = StringUtils.hasText(text(config, "regionId"))
+                ? text(config, "regionId") : "cn-hangzhou";
+        String fromAlias = text(config, "fromAlias");
+        String subject = StringUtils.hasText(text(config, "subject"))
+                ? text(config, "subject") : "GameNext Notification";
+
+        if (!StringUtils.hasText(accessKeyId) || !StringUtils.hasText(accessKeySecret) || !StringUtils.hasText(accountName)) {
+            return NotifySendResult.fail("阿里云 DirectMail 配置缺少 accessKeyId/accessKeySecret/accountName");
+        }
+
+        try {
+            TreeMap<String, String> params = new TreeMap<>();
+            params.put("AccessKeyId", accessKeyId);
+            params.put("AccountName", accountName);
+            params.put("Action", "SingleSendMail");
+            params.put("AddressType", addressType);
+            params.put("Format", "JSON");
+            if (StringUtils.hasText(fromAlias)) {
+                params.put("FromAlias", fromAlias);
+            }
+            boolean isHtml = content != null && content.contains("<") && content.contains(">");
+            params.put(isHtml ? "HtmlBody" : "TextBody", content == null ? "" : content);
+            params.put("RegionId", regionId);
+            params.put("ReplyToAddress", replyToAddress);
+            params.put("SignatureMethod", "HMAC-SHA1");
+            params.put("SignatureNonce", UUID.randomUUID().toString());
+            params.put("SignatureVersion", "1.0");
+            params.put("Subject", subject);
+            params.put("Timestamp", ALIYUN_TS_FMT.format(Instant.now()));
+            params.put("ToAddress", toAddress);
+            params.put("Version", "2015-11-23");
+
+            StringBuilder canonicalQuery = new StringBuilder();
+            for (Map.Entry<String, String> entry : params.entrySet()) {
+                if (!canonicalQuery.isEmpty()) {
+                    canonicalQuery.append('&');
+                }
+                canonicalQuery.append(percentEncode(entry.getKey())).append('=').append(percentEncode(entry.getValue()));
+            }
+            String stringToSign = "POST&%2F&" + percentEncode(canonicalQuery.toString());
+            String signature = hmacSha1Base64(accessKeySecret + "&", stringToSign);
+
+            if (config.path("dryRun").asBoolean(false)) {
+                return NotifySendResult.ok("alidm-dry-" + System.currentTimeMillis());
+            }
+
+            Map<String, Object> form = new LinkedHashMap<>(params);
+            form.put("Signature", signature);
+
+            ProxySpec proxySpec = parseProxy(config);
+            ThirdHttpResponse resp = thirdHttpClient.postForm(endpoint, null, form, proxySpec);
+            if (resp.error() != null) {
+                return NotifySendResult.fail(truncateError("阿里云 DirectMail 请求异常: " + resp.error()));
+            }
+            if (resp.is2xx() && StringUtils.hasText(resp.body())) {
+                JsonNode parsed = objectMapper.readTree(resp.body());
+                String requestId = parsed.path("RequestId").asText("");
+                if (StringUtils.hasText(requestId) && !StringUtils.hasText(parsed.path("Code").asText(""))) {
+                    return NotifySendResult.ok(requestId);
+                }
+                String errMsg = parsed.path("Message").asText("阿里云 DirectMail 发送失败");
+                return NotifySendResult.fail(truncateError(errMsg));
+            }
+            return NotifySendResult.fail(truncateError("阿里云 DirectMail 发送失败 (HTTP " + resp.statusCode() + ")"));
+        } catch (Exception ex) {
+            log.warn("Aliyun DirectMail send failed for target={}: {}", toAddress, ex.getMessage());
+            return NotifySendResult.fail(truncateError(ex.getMessage()));
+        }
+    }
+
+    private static ProxySpec parseProxy(JsonNode config) {
+        JsonNode proxyNode = config.path("proxy");
+        String host = proxyNode.isObject() ? text(proxyNode, "host") : text(config, "proxyHost");
+        int port = proxyNode.isObject() ? proxyNode.path("port").asInt(0) : config.path("proxyPort").asInt(0);
+        String username = proxyNode.isObject() ? text(proxyNode, "username") : text(config, "proxyUsername");
+        String password = proxyNode.isObject() ? text(proxyNode, "password") : text(config, "proxyPassword");
+        if (StringUtils.hasText(host) && port > 0) {
+            return new ProxySpec(host, port, username, password);
+        }
+        return null;
+    }
+
+    private static String percentEncode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8)
+                .replace("+", "%20")
+                .replace("*", "%2A")
+                .replace("%7E", "~");
+    }
+
+    private static String hmacSha1Base64(String key, String data) throws Exception {
+        Mac mac = Mac.getInstance("HmacSHA1");
+        mac.init(new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "HmacSHA1"));
+        return Base64.getEncoder().encodeToString(mac.doFinal(data.getBytes(StandardCharsets.UTF_8)));
     }
 
     private JavaMailSenderImpl getOrCreateSender(String host, int port, String username, String password,

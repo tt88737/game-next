@@ -5,6 +5,8 @@ import com.gamenext.common.result.PageResult;
 import com.gamenext.common.result.Result;
 import com.gamenext.finance.dto.*;
 import com.gamenext.finance.entity.FinanceDiscountGiftRecord;
+import com.gamenext.finance.gateway.LegacyPaymentProfile;
+import com.gamenext.finance.gateway.LegacyPaymentProfileRegistry;
 import com.gamenext.finance.service.AdminDiscountGiftService;
 import com.gamenext.finance.service.FinanceGatewayNotifyService;
 import com.gamenext.finance.service.FinancePayChannelService;
@@ -29,6 +31,7 @@ public class AdminFinanceController {
     private final FinancePayChannelService payChannelService;
     private final FinanceGatewayNotifyService notifyService;
     private final AdminDiscountGiftService discountGiftService;
+    private final LegacyPaymentProfileRegistry legacyPaymentProfileRegistry;
 
     @AuditLog(module = "财务管理", action = "人工调账")
     @PreAuthorize("@perm.has('finance:wallet:adjust')")
@@ -134,6 +137,12 @@ public class AdminFinanceController {
     @GetMapping("/channels")
     public Result<List<FinancePayChannelVO>> listChannels() {
         return Result.ok(payChannelService.listAdminChannels());
+    }
+
+    @PreAuthorize("@perm.has('finance:channel:list')")
+    @GetMapping("/payment-profiles")
+    public Result<List<LegacyPaymentProfile>> listPaymentProfiles() {
+        return Result.ok(legacyPaymentProfileRegistry.listAll());
     }
 
     @AuditLog(module = "财务管理", action = "新增支付通道")

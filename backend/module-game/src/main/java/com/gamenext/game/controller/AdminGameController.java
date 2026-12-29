@@ -4,6 +4,8 @@ import com.gamenext.common.audit.AuditLog;
 import com.gamenext.common.result.PageResult;
 import com.gamenext.common.result.Result;
 import com.gamenext.game.dto.*;
+import com.gamenext.game.gateway.transfer.TransferConnectionResult;
+import com.gamenext.game.gateway.transfer.TransferGameOrchestrator;
 import com.gamenext.game.service.AdminGameConfigService;
 import com.gamenext.game.service.AdminThirdLegacyService;
 import com.gamenext.game.service.LotteryEngineService;
@@ -25,6 +27,7 @@ public class AdminGameController {
     private final ThirdGameService thirdGameService;
     private final AdminGameConfigService adminGameConfigService;
     private final AdminThirdLegacyService adminThirdLegacyService;
+    private final TransferGameOrchestrator transferGameOrchestrator;
 
     @PreAuthorize("@perm.has('game:issue:list')")
     @GetMapping("/lottery/issues")
@@ -267,5 +270,33 @@ public class AdminGameController {
     @PreAuthorize("@perm.has('game:thirdrisk:list')")
     public Result<PageResult<ThirdHighWinAlertVO>> highWinAlerts(@Valid ThirdHighWinAlertQuery query) {
         return Result.ok(adminThirdLegacyService.pageHighWinAlerts(query));
+    }
+
+    // ==================== Spec 41：Transfer 统一调度底座 ====================
+
+    @AuditLog(module = "游戏管理", action = "同步三方游戏目录")
+    @PreAuthorize("@perm.has('game:provider:save')")
+    @PostMapping("/providers/{code}/sync-games")
+    public Result<Map<String, Object>> syncProviderGames(@PathVariable("code") String code) {
+        return Result.ok(transferGameOrchestrator.syncGames(code));
+    }
+
+    @AuditLog(module = "游戏管理", action = "手动拉取三方注单")
+    @PreAuthorize("@perm.has('game:provider:save')")
+    @PostMapping("/providers/{code}/pull-orders")
+    public Result<Map<String, Object>> pullProviderOrders(
+            @PathVariable("code") String code,
+            @RequestBody(required = false) AdminPullOrdersReq req) {
+        return Result.ok(transferGameOrchestrator.pullOrders(
+                code,
+                req == null ? null : req.getStartTime(),
+                req == null ? null : req.getEndTime()
+        ));
+    }
+
+    @PreAuthorize("@perm.has('game:provider:save')")
+    @PostMapping("/providers/{code}/test-connection")
+    public Result<TransferConnectionResult> testProviderConnection(@PathVariable("code") String code) {
+        return Result.ok(transferGameOrchestrator.testConnection(code));
     }
 }

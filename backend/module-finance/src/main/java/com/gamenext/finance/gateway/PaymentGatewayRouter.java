@@ -16,14 +16,17 @@ import java.util.stream.Collectors;
 public class PaymentGatewayRouter {
 
     private final Map<String, PaymentGatewayAdapter> adapters;
+    private final LegacyPaymentProfileRegistry legacyProfileRegistry;
 
-    public PaymentGatewayRouter(List<PaymentGatewayAdapter> adapterList) {
+    public PaymentGatewayRouter(List<PaymentGatewayAdapter> adapterList,
+                                LegacyPaymentProfileRegistry legacyProfileRegistry) {
         this.adapters = adapterList.stream()
                 .collect(Collectors.toMap(
                         a -> a.getGatewayCode().toUpperCase(Locale.ROOT),
                         Function.identity(),
                         (a, b) -> a
                 ));
+        this.legacyProfileRegistry = legacyProfileRegistry;
     }
 
     public boolean isOnlineGateway(FinancePayChannel channel) {
@@ -38,7 +41,11 @@ public class PaymentGatewayRouter {
         if (!StringUtils.hasText(gatewayCode)) {
             throw new BizException(ErrorCode.BIZ_ERROR, "未配置支付网关适配器");
         }
-        PaymentGatewayAdapter adapter = adapters.get(gatewayCode.trim().toUpperCase(Locale.ROOT));
+        String normalized = gatewayCode.trim().toUpperCase(Locale.ROOT);
+        PaymentGatewayAdapter adapter = adapters.get(normalized);
+        if (adapter == null && legacyProfileRegistry.contains(normalized)) {
+            adapter = adapters.get(ConfigurableLegacyPaymentGatewayAdapter.GATEWAY_CODE);
+        }
         if (adapter == null) {
             throw new BizException(ErrorCode.BIZ_ERROR, "不支持的支付网关适配器: " + gatewayCode);
         }

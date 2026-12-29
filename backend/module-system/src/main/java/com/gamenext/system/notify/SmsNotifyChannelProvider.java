@@ -1,9 +1,14 @@
 package com.gamenext.system.notify;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gamenext.common.api.NotifySendResult;
+import com.gamenext.common.http.ProxySpec;
+import com.gamenext.common.http.ThirdHttpClient;
+import com.gamenext.common.http.ThirdHttpResponse;
 import com.gamenext.system.entity.SysNotifyChannel;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -16,12 +21,16 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -30,16 +39,26 @@ import java.util.UUID;
 @Component
 public class SmsNotifyChannelProvider implements NotifyChannelProvider {
 
+    private static final String DEFAULT_BUKA_ENDPOINT = "https://api.onbuka.com/v3/sendSms";
     private static final DateTimeFormatter ALIYUN_TS_FMT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'").withZone(ZoneOffset.UTC);
 
     private final RestClient restClient;
+    private final ThirdHttpClient thirdHttpClient;
+    private final ObjectMapper objectMapper;
 
     public SmsNotifyChannelProvider() {
+        this(new ThirdHttpClient(), new ObjectMapper());
+    }
+
+    @Autowired
+    public SmsNotifyChannelProvider(ThirdHttpClient thirdHttpClient, ObjectMapper objectMapper) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(3));
         factory.setReadTimeout(Duration.ofSeconds(5));
         this.restClient = RestClient.builder().requestFactory(factory).build();
+        this.thirdHttpClient = thirdHttpClient;
+        this.objectMapper = objectMapper;
     }
 
     @Override
@@ -60,9 +79,92 @@ public class SmsNotifyChannelProvider implements NotifyChannelProvider {
         return switch (provider) {
             case "aliyun" -> sendAliyun(config, target.trim(), content);
             case "twilio" -> sendTwilio(config, target.trim(), content);
+            case "buka" -> sendBuKa(config, target.trim(), content);
             case "custom_http" -> sendCustomHttp(config, target.trim(), content);
             default -> NotifySendResult.fail("不支持的短信通道 provider: " + provider);
         };
+    }
+
+    /**
+     * 计算 BuKaSms 签名：md5Hex(apiKey + apiSecret + ts).toLowerCase()
+     */
+    public static String computeBuKaSign(String apiKey, String apiSecret, long ts) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("MD5");
+            byte[] digest = md.digest((apiKey + apiSecret + ts).getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest).toLowerCase(Locale.ROOT);
+        } catch (Exception ex) {
+            throw new IllegalStateException("MD5 计算失败", ex);
+        }
+    }
+
+    private NotifySendResult sendBuKa(JsonNode config, String phone, String content) {
+        String apiKey = text(config, "apiKey");
+        String apiSecret = text(config, "apiSecret");
+        String appId = text(config, "appId");
+        String endpoint = StringUtils.hasText(text(config, "endpoint"))
+                ? text(config, "endpoint") : DEFAULT_BUKA_ENDPOINT;
+
+        if (!StringUtils.hasText(apiKey) || !StringUtils.hasText(apiSecret) || !StringUtils.hasText(appId)) {
+            return NotifySendResult.fail("BuKa 短信配置缺少 apiKey/apiSecret/appId");
+        }
+        if (!StringUtils.hasText(content)) {
+            return NotifySendResult.fail("短信内容不能为空");
+        }
+
+        long ts = Instant.now().getEpochSecond();
+        String sign = computeBuKaSign(apiKey, apiSecret, ts);
+        String orderId = "BK" + System.currentTimeMillis() + UUID.randomUUID().toString().substring(0, 6);
+        String areaCode = text(config, "areaCode");
+        String numbers = StringUtils.hasText(areaCode) && !phone.startsWith(areaCode) ? areaCode + phone : phone;
+
+        if (config.path("dryRun").asBoolean(false)) {
+            return NotifySendResult.ok(orderId);
+        }
+
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Api-Key", apiKey);
+        headers.put("Timestamp", String.valueOf(ts));
+        headers.put("Sign", sign);
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("appId", appId);
+        body.put("numbers", numbers);
+        body.put("content", content);
+        body.put("orderId", orderId);
+
+        ProxySpec proxySpec = parseProxy(config);
+        ThirdHttpResponse resp = thirdHttpClient.postJson(endpoint, headers, body, proxySpec);
+        if (resp.error() != null) {
+            return NotifySendResult.fail(truncateError("BuKa 请求异常: " + resp.error()));
+        }
+        if (!StringUtils.hasText(resp.body())) {
+            return NotifySendResult.fail("BuKa 短信无响应数据 (HTTP " + resp.statusCode() + ")");
+        }
+        try {
+            JsonNode parsed = objectMapper.readTree(resp.body());
+            String status = parsed.path("status").asText("");
+            if ("0".equals(status)) {
+                return NotifySendResult.ok(orderId);
+            }
+            String reason = parsed.path("reason").asText(parsed.path("message").asText("BuKa 短信发送失败: status=" + status));
+            return NotifySendResult.fail(truncateError(reason));
+        } catch (Exception ex) {
+            log.warn("BuKa SMS response parse failed: {}", ex.getMessage());
+            return NotifySendResult.fail(truncateError("BuKa 响应解析失败: " + ex.getMessage()));
+        }
+    }
+
+    private static ProxySpec parseProxy(JsonNode config) {
+        JsonNode proxyNode = config.path("proxy");
+        String host = proxyNode.isObject() ? text(proxyNode, "host") : text(config, "proxyHost");
+        int port = proxyNode.isObject() ? proxyNode.path("port").asInt(0) : config.path("proxyPort").asInt(0);
+        String username = proxyNode.isObject() ? text(proxyNode, "username") : text(config, "proxyUsername");
+        String password = proxyNode.isObject() ? text(proxyNode, "password") : text(config, "proxyPassword");
+        if (StringUtils.hasText(host) && port > 0) {
+            return new ProxySpec(host, port, username, password);
+        }
+        return null;
     }
 
     private NotifySendResult sendAliyun(JsonNode config, String phone, String content) {

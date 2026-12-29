@@ -41,3 +41,7 @@
 | 2026-12-29-37-wave-a-channels-mall-reports | Batch 2 Wave A：支付通道熔断与阶梯加赠、三大报表SVG图表与CSV导出、爆奖氛围与二线体验修复 | Implemented | [37-wave-a-channels-mall-reports.md](37-wave-a-channels-mall-reports.md) |
 | 2026-12-29-38-wave-b-wakeup-rebate-championship | Batch 2 Wave B：沉默会员流失唤醒雷达、首充当日净负盈利兜底与锦标赛阶梯热场 | Implemented | [38-wave-b-wakeup-rebate-championship.md](38-wave-b-wakeup-rebate-championship.md) |
 | 2026-12-29-39-wave-c-cohort-fingerprint-rebate | Batch 2 Wave C：Cohort留存矩阵、轻量设备指纹排查、代理反自刷门禁与补签卡/安装礼 | Implemented | [39-wave-c-cohort-fingerprint-rebate.md](39-wave-c-cohort-fingerprint-rebate.md) |
+| 2026-12-29-40-legacy-notify-and-28-payment-engines | 公共代理ThirdHttpClient、BuKaSms不卡短信、阿里云DM邮件API与28家旧版支付商统一协议引擎及模板 | Implemented | [40-legacy-notify-and-28-payment-engines.md](40-legacy-notify-and-28-payment-engines.md) |
+| 2026-12-29-41-third-game-transfer-engine-batch1 | 三方游戏Transfer统一调度底座（V37）与首批6大核心厂商（JILI/SPRIBE/CQ9/JDB/EVO/PG_SOFT） | Implemented | [41-third-game-transfer-engine-batch1.md](41-third-game-transfer-engine-batch1.md) |
+| 2026-12-29-42-third-game-adapters-batch2 | 第二批6家真人与棋牌厂商Transfer适配器（AG/MG/EZUGI/SEXY_VIDEO/KING_MIDAS/OG） | Implemented | [42-third-game-adapters-batch2.md](42-third-game-adapters-batch2.md) |
+| 2026-12-29-43-third-game-adapters-batch3 | 第三批8家体育与特色厂商Transfer适配器（BTI/BETBY/SB/SV388/PLAYSTAR/TB/MP_CHESS/WICKEST9） | Implemented | [43-third-game-adapters-batch3.md](43-third-game-adapters-batch3.md) |
