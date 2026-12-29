@@ -229,7 +229,7 @@ onActivated(() => {
           <span v-else>-</span>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="130" align="center">
+      <el-table-column label="操作" width="130" align="center" fixed="right">
         <template #default="{ row }">
           <template v-if="row.status === 0">
             <el-button

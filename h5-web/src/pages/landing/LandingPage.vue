@@ -172,7 +172,7 @@
       <!-- 合规声明底部留白 -->
       <footer class="store-footer">
         <div>安全合规娱乐平台 · 仅供 18 岁以上成年人使用</div>
-        <div class="store-footer-ch">推广渠道标识：{{ effectiveChannel }}</div>
+        <div class="store-footer-ch">官方来源：{{ effectiveChannel === 'default' ? '官方直营渠道' : effectiveChannel }}</div>
       </footer>
 
       <!-- 吸底主按钮 -->
@@ -690,7 +690,7 @@ onMounted(() => {
 .store-topbar {
   position: sticky;
   top: 0;
-  z-index: 20;
+  z-index: 40;
   display: flex;
   align-items: center;
   justify-content: space-between;

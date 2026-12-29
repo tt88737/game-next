@@ -401,7 +401,7 @@ onActivated(() => {
       <el-table-column label="申请时间" width="150">
         <template #default="{ row }">{{ formatDateTime(row.createTime) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="190" align="center">
+      <el-table-column label="操作" width="190" align="center" fixed="right">
         <template #default="{ row }">
           <template v-if="row.status === 0">
             <el-button
@@ -491,12 +491,19 @@ onActivated(() => {
       />
     </div>
 
-    <el-dialog v-model="autoConfigDialogVisible" title="自动出款规则配置" width="440px" destroy-on-close>
-      <el-form label-width="140px">
+    <el-dialog v-model="autoConfigDialogVisible" title="自动出款规则配置" width="460px" destroy-on-close>
+      <el-alert
+        type="warning"
+        :closable="false"
+        show-icon
+        style="margin-bottom: 14px"
+        title="资金风控提醒：开启自动出款后，低于单笔上限且通过打码量校验的提现申请将自动触发代付，请务必结合通道余额与风控策略审慎开启。"
+      />
+      <el-form label-width="155px">
         <el-form-item label="开启自动出款">
           <el-switch v-model="autoConfigForm.enabled" />
         </el-form-item>
-        <el-form-item label="单笔自动出款上限">
+        <el-form-item label="单笔自动出款上限(元)">
           <el-input-number
             v-model="autoConfigForm.maxAmount"
             :min="0"

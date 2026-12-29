@@ -607,7 +607,13 @@ onMounted(() => {
 
     <el-table v-loading="loading" :data="tableData" border stripe>
       <el-table-column prop="id" label="会员ID" width="100" />
-      <el-table-column prop="account" label="会员账号" min-width="140" />
+      <el-table-column prop="account" label="会员账号" min-width="140" show-overflow-tooltip>
+        <template #default="{ row }">
+          <el-button type="primary" link @click="openDetailDrawer(row)">
+            {{ row.account }}
+          </el-button>
+        </template>
+      </el-table-column>
       <el-table-column prop="nickname" label="昵称" min-width="130">
         <template #default="{ row }">{{ row.nickname || '-' }}</template>
       </el-table-column>
@@ -660,7 +666,7 @@ onMounted(() => {
           {{ formatDateTime(row.createTime) }}
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="260" align="center">
+      <el-table-column label="操作" width="260" align="center" fixed="right">
         <template #default="{ row }">
           <div class="inline-flex items-center gap-2 px-2">
             <el-button type="primary" link :icon="View" @click="openDetailDrawer(row)">

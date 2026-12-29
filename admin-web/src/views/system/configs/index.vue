@@ -175,10 +175,10 @@ onMounted(() => {
       <el-table-column prop="configKey" label="参数键名" min-width="160" />
       <el-table-column prop="configName" label="参数名称" min-width="120" />
       <el-table-column prop="configValue" label="参数值" min-width="110" show-overflow-tooltip />
-      <el-table-column label="分组" width="100">
+      <el-table-column label="分组" width="110">
         <template #default="{ row }">
-          <el-tag v-if="row.configGroup" size="small" type="info">
-            {{ row.configGroup }}
+          <el-tag v-if="row.configGroup" size="small" type="info" effect="plain">
+            {{ ({ general: '常规配置', finance: '财务资金', activity: '活动营销', game: '游戏配置', system: '系统安全' } as Record<string, string>)[row.configGroup] || row.configGroup }}
           </el-tag>
           <span v-else>-</span>
         </template>
