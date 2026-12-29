@@ -7,7 +7,9 @@ import com.gamenext.common.exception.ErrorCode;
 import com.gamenext.finance.dto.FinancePayChannelVO;
 import com.gamenext.finance.dto.PayChannelSaveReq;
 import com.gamenext.finance.entity.FinancePayChannel;
+import com.gamenext.finance.gateway.ConfigurableLegacyPaymentGatewayAdapter;
 import com.gamenext.finance.gateway.GatewayCryptoUtils;
+import com.gamenext.finance.gateway.LegacyPaymentProfileRegistry;
 import com.gamenext.finance.mapper.FinancePayChannelMapper;
 import com.gamenext.finance.mapper.FinanceRechargeOrderMapper;
 import lombok.RequiredArgsConstructor;
@@ -34,12 +36,15 @@ public class FinancePayChannelService {
 
     private static final Set<String> ALLOWED_TYPES = Set.of("BANK", "USDT", "FAST");
     private static final Set<String> ALLOWED_BIZ_SCENES = Set.of("RECHARGE", "WITHDRAW", "BOTH");
-    private static final Set<String> ALLOWED_GATEWAYS = Set.of("OFFLINE", "MOCK", "HMAC_STANDARD");
+    private static final Set<String> ALLOWED_GATEWAYS = Set.of(
+            "OFFLINE", "MOCK", "HMAC_STANDARD", ConfigurableLegacyPaymentGatewayAdapter.GATEWAY_CODE
+    );
     private static final BigDecimal MIN_ALLOWED_AMOUNT = BigDecimal.ONE;
     private static final int DEFAULT_CIRCUIT_MINUTES = 15;
 
     private final FinancePayChannelMapper payChannelMapper;
     private final FinanceRechargeOrderMapper rechargeOrderMapper;
+    private final LegacyPaymentProfileRegistry legacyProfileRegistry;
 
     public List<FinancePayChannelVO> listAdminChannels() {
         List<FinancePayChannel> list = payChannelMapper.selectList(
@@ -237,9 +242,11 @@ public class FinancePayChannelService {
                 && !ALLOWED_BIZ_SCENES.contains(req.getBizScene().trim().toUpperCase(Locale.ROOT))) {
             throw new BizException(ErrorCode.PARAM_ERROR, "业务场景仅支持 RECHARGE / WITHDRAW / BOTH");
         }
-        if (StringUtils.hasText(req.getGatewayCode())
-                && !ALLOWED_GATEWAYS.contains(req.getGatewayCode().trim().toUpperCase(Locale.ROOT))) {
-            throw new BizException(ErrorCode.PARAM_ERROR, "网关适配器仅支持 OFFLINE / MOCK / HMAC_STANDARD");
+        if (StringUtils.hasText(req.getGatewayCode())) {
+            String gw = req.getGatewayCode().trim().toUpperCase(Locale.ROOT);
+            if (!ALLOWED_GATEWAYS.contains(gw) && !legacyProfileRegistry.contains(gw)) {
+                throw new BizException(ErrorCode.PARAM_ERROR, "不支持的网关适配器: " + gw);
+            }
         }
         if (req.getMinAmount().compareTo(MIN_ALLOWED_AMOUNT) < 0) {
             throw new BizException(ErrorCode.PARAM_ERROR, "单笔最小金额不能小于 1");
