@@ -56,9 +56,15 @@ services:
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:?请配置 REDIS_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?请配置 REDIS_PASSWORD}
+      UPLOAD_DIR: /app/uploads
       JWT_SECRET: ${JWT_SECRET:?请配置至少32位生产JWT密钥}
       JWT_EXPIRATION_SECONDS: ${JWT_EXPIRATION_SECONDS:-86400}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?请配置生产允许的CORS域名列表}
+    volumes:
+      - uploads_data:/app/uploads
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8810}:8810"
     healthcheck:
@@ -117,3 +123,4 @@ services:
 volumes:
   mysql_data:
   redis_data:
+  uploads_data:

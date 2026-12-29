@@ -30,7 +30,7 @@ WORKDIR /app
 
 RUN addgroup -S gamenext && adduser -S gamenext -G gamenext
 COPY --from=builder /build/app-bootstrap/target/app-bootstrap-*.jar app.jar
-RUN chown gamenext:gamenext app.jar
+RUN mkdir -p /app/uploads && chown -R gamenext:gamenext app.jar /app/uploads
 
 USER gamenext
 EXPOSE 8810

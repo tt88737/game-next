@@ -1,6 +1,6 @@
 -- ============================================================================
 -- game-next 生产环境上线前基线清洗脚本 (prod-cleanup.sql)
--- 适用迁移版本：V1 ~ V26
+-- 适用迁移版本：V1 ~ V41
 -- 说明：请在正式对外开放流量前，备份数据库后按需执行本脚本。
 -- ============================================================================
 
@@ -51,6 +51,16 @@ UPDATE member_user
 SET status = 0,
     update_time = UTC_TIMESTAMP()
 WHERE is_test = 1;
+
+-- 7. 停用 V40 演示域名池与演示 APK 分包记录（避免生产环境误指向 .example 域名）
+UPDATE ops_domain_pool
+SET status = 'BLOCKED',
+    is_primary = 0
+WHERE domain_url LIKE '%.gamenext.example%';
+
+UPDATE ops_app_download
+SET status = 0
+WHERE download_url LIKE '%.gamenext.example%';
 
 COMMIT;
 

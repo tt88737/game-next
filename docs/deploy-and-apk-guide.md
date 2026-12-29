@@ -13,14 +13,16 @@ cp .env.prod.example .env
 ```bash
 docker compose up -d --build
 ```
-启动顺序已通过 `healthcheck` 自动编排：`mysql`（默认时区已统一为 `+00:00` UTC）与 `redis` 就绪后自动启动 `backend`（自动执行 Flyway `V1~V26` 数据库迁移），随后启动 `admin-web`（默认端口 `3335`）与 `h5-web`（默认端口 `5175`）。
+启动顺序已通过 `healthcheck` 自动编排：`mysql`（默认时区已统一为 `+00:00` UTC）与 `redis` 就绪后自动启动 `backend`（自动执行 Flyway `V1~V41` 数据库迁移），随后启动 `admin-web`（默认端口 `3335`）与 `h5-web`（默认端口 `5175`）。
 
 ### 3. 生产上线前基线清洗（首次部署必做）
-服务首次启动并完成 `V1~V26` Flyway 迁移后，执行生产清洗脚本停用测试口令红包（`GAMENEXT88`）、`MOCK` 支付/消息通道、`GAME_SIM` 模拟厂商及演示推广渠道，并冻结 `is_test = 1` 测试账号：
+服务首次启动并完成 `V1~V41` Flyway 迁移后，执行生产清洗脚本停用测试口令红包（`GAMENEXT88`）、`MOCK` 支付/消息通道、`GAME_SIM` 模拟厂商、演示推广渠道以及演示 `.gamenext.example` 域名/APK 记录，并冻结 `is_test = 1` 测试账号：
 ```bash
 docker exec -i game-next-mysql mysql -uroot -p"$DB_ROOT_PASSWORD" game_next < backend/scripts/prod-cleanup.sql
 ```
-> 执行后请按脚本末尾提示完成：**修改 `admin` 默认密码**、**开启全局管理员 Google 2FA**、**配置 `sys_ip_whitelist` 管理端 IP 白名单**，并核对是否需要清理联调期测试流水。
+> 执行后请按脚本末尾提示完成：**修改 `admin` 默认密码**、**开启全局管理员 Google 2FA**、**配置 `sys_ip_whitelist` 管理端 IP 白名单**，并核对：
+> - **上传目录持久化**：`docker-compose.yml` 已通过 `uploads_data` 卷挂载 `/app/uploads`，并在双端 Nginx 配置了 `/uploads/` 反向代理及 `client_max_body_size 10m`。备份时请一并备份 `uploads_data` 卷。
+> - **真实三方商户参数**：在管理后台填入真实的支付通道密钥、三方游戏商代理密钥、不卡短信（`buka`）与阿里云邮件（`aliyun_dm`）凭证后逐家做沙箱/小额实测。
 
 ### 4. 域名与 HTTPS 建议（生产前置 Nginx / Caddy）
 - `docker-compose.yml` 默认将 `backend:8810` 仅绑定在宿主机 `127.0.0.1:8810`，避免绕过前置网关直接暴露；
@@ -49,6 +51,6 @@ docker exec game-next-mysql mysqldump -uroot -p"$DB_ROOT_PASSWORD" --single-tran
 
 ### 方式 B：本机 Android Studio 打包
 1. 在 `h5-web/` 下配置 `.env.production`（写入 `VITE_API_BASE_URL=https://h5.你的域名/api/v1`）；
-2. 若本地打 Release 签名包，设置环境变量 `ANDROID_KEYSTORE_FILE`（Keystore 路径）、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`；
+2. 若本地打 Release 签名包，设置环境变量 `ANDROID_KEYSTORE_PATH`（Keystore 路径，与 `h5-web/android/app/build.gradle` 和 GitHub Actions 保持一致）、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`；
 3. 执行 `pnpm cap:sync` 完成静态构建并同步至 `h5-web/android/`；
 4. 执行 `pnpm cap:open`（或用 Android Studio 打开 `h5-web/android`），等待 Gradle 同步后点击 **Build -> Build Bundle(s) / APK(s) -> Build APK(s)**（正式上架选择 **Generate Signed Bundle / APK**）。
