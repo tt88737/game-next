@@ -548,19 +548,22 @@ onMounted(() => {
             重置密码
           </el-button>
           <el-button
+            v-if="!isUserTotpBound(row)"
             v-perm="'system:user:totp'"
             type="primary"
             link
             :icon="Lock"
+            style="white-space: nowrap"
             @click="openBindTotpDialog(row)"
           >
             绑定 2FA
           </el-button>
           <el-button
+            v-else
             v-perm="'system:user:totp'"
             type="danger"
             link
-            :disabled="!isUserTotpBound(row)"
+            style="white-space: nowrap"
             @click="handleResetUserTotp(row)"
           >
             重置 2FA

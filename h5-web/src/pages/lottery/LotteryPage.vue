@@ -343,7 +343,13 @@
           class="bet-submit-btn"
           @click="handlePlaceBet"
         >
-          {{ isClosed ? '已封盘' : '确认下注' }}
+          {{
+            isClosed
+              ? '已封盘'
+              : wallet && compareMoney(betAmount || '0', wallet.balance) > 0
+                ? '余额不足 · 去充值'
+                : '确认下注'
+          }}
         </van-button>
       </div>
     </section>
@@ -631,6 +637,8 @@
       position="bottom"
       round
       closeable
+      :close-on-click-overlay="true"
+      close-on-popstate
       :style="{ maxHeight: '72vh' }"
     >
       <div class="rule-popup">
@@ -642,6 +650,15 @@
             <div class="rule-item__desc">{{ item.desc }}</div>
           </div>
         </div>
+        <van-button
+          type="primary"
+          round
+          block
+          style="margin-top: 14px"
+          @click="showRulePopup = false"
+        >
+          我知道了
+        </van-button>
       </div>
     </van-popup>
   </div>
@@ -1881,7 +1898,10 @@ onUnmounted(() => {
 }
 
 .num-ball {
-  height: 44px;
+  width: 100%;
+  max-width: 48px;
+  aspect-ratio: 1 / 1;
+  margin: 0 auto;
   border-radius: 999px;
   border: 2px solid transparent;
   color: #fff;

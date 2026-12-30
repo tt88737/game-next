@@ -19,7 +19,7 @@
           type="button"
           class="cat-pill tap-press"
           :class="{ 'is-active': activeCategory === cat.key }"
-          @click="activeCategory = cat.key"
+          @click="selectCategory(cat.key)"
         >
           <span>{{ cat.label }}</span>
           <span class="cat-count mono-num">{{ getCategoryCount(cat.key) }}</span>
@@ -131,7 +131,9 @@
                       isCheckInDayClaimed(item.day)
                         ? '已领取'
                         : isCheckInDayCurrent(item.day)
-                          ? '可领取'
+                          ? isCheckInRechargeEnough
+                            ? '可领取'
+                            : '待充值解锁'
                           : '待解锁'
                     }}
                   </div>
@@ -1765,6 +1767,15 @@ const filteredActivityEntries = computed(() => {
 function getCategoryCount(key: ActivityCategoryKey): number {
   if (key === 'all') return ACTIVITY_ENTRIES.length;
   return ACTIVITY_ENTRIES.filter((item) => item.category === key).length;
+}
+
+function selectCategory(key: ActivityCategoryKey): void {
+  activeCategory.value = key;
+  const list = key === 'all' ? ACTIVITY_ENTRIES : ACTIVITY_ENTRIES.filter((item) => item.category === key);
+  if (list.length > 0 && !list.some((item) => item.name === activeTab.value)) {
+    activeTab.value = list[0].name;
+    loadTabData(list[0].name);
+  }
 }
 
 function selectActivityEntry(name: ActivityTabName): void {

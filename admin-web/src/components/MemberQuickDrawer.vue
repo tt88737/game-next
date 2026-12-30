@@ -46,6 +46,31 @@ function unwrapArray<T>(res: T[] | PageResult<T>): T[] {
   return Array.isArray(res) ? res : extractPageList(res)
 }
 
+const BIZ_TYPE_LABEL_MAP: Record<string, string> = {
+  RECHARGE: '充值入账',
+  WITHDRAW: '提现扣款',
+  WITHDRAW_REFUND: '提现退回',
+  GAME_BET: '游戏下注',
+  GAME_WIN: '游戏中奖',
+  GAME_CANCEL: '游戏撤单',
+  SAFE_IN: '转入保险箱',
+  SAFE_OUT: '保险箱转出',
+  SAFE_INTEREST: '保险箱收益',
+  MANUAL_ADD: '人工加款',
+  MANUAL_SUB: '人工扣款',
+  REBATE: '代理返佣',
+  WASH: '洗码返水',
+  VIP_REWARD: 'VIP 礼金',
+  ACTIVITY_BONUS: '活动彩金',
+  THIRD_TRANSFER_IN: '三方上分',
+  THIRD_TRANSFER_OUT: '三方下分'
+}
+
+function bizTypeLabel(code?: string): string {
+  if (!code) return '-'
+  return BIZ_TYPE_LABEL_MAP[code.toUpperCase()] || code
+}
+
 function rechargeStatusMeta(status: number): { text: string; type: 'warning' | 'success' | 'danger' } {
   if (status === 0) return { text: '待确认', type: 'warning' }
   if (status === 1) return { text: '已入账', type: 'success' }
@@ -190,10 +215,10 @@ const drawerTitle = computed(() => {
           </el-tag>
         </el-descriptions-item>
         <el-descriptions-item label="可用余额">
-          <span class="amount-positive">{{ formatAmount(memberInfo.balance, 4) }}</span>
+          <span class="amount-positive">{{ formatAmount(memberInfo.balance, 2) }}</span>
         </el-descriptions-item>
         <el-descriptions-item label="冻结余额">
-          <span class="amount-neutral">{{ formatAmount(memberInfo.frozenBalance, 4) }}</span>
+          <span class="amount-neutral">{{ formatAmount(memberInfo.frozenBalance, 2) }}</span>
         </el-descriptions-item>
         <el-descriptions-item label="所需打码量">
           {{ formatAmount(memberInfo.requiredTurnover, 2) }}
@@ -279,7 +304,9 @@ const drawerTitle = computed(() => {
         <el-tab-pane :label="`最近账变 (${ledgers.length})`" name="ledgers">
           <el-table :data="ledgers" border stripe size="small">
             <template #empty><el-empty description="暂无账变流水" :image-size="50" /></template>
-            <el-table-column prop="bizType" label="业务类型" width="120" show-overflow-tooltip />
+            <el-table-column label="业务类型" width="120" show-overflow-tooltip>
+              <template #default="{ row }">{{ bizTypeLabel(row.bizType) }}</template>
+            </el-table-column>
             <el-table-column label="变动金额" width="115" align="right">
               <template #default="{ row }">
                 <span :class="Number(row.delta) >= 0 ? 'amount-positive' : 'amount-negative'">

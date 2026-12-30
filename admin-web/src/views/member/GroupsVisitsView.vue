@@ -484,6 +484,7 @@ onMounted(() => {
                 编辑
               </el-button>
               <el-button
+                v-if="row.groupName !== '普通会员' && Number(row.id) !== 1"
                 v-perm="'member:group:save'"
                 type="danger"
                 link
@@ -492,6 +493,7 @@ onMounted(() => {
               >
                 删除
               </el-button>
+              <span v-else class="text-xs text-slate-400" style="margin-left: 8px">默认分组</span>
             </template>
           </el-table-column>
         </el-table>

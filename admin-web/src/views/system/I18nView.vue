@@ -183,7 +183,9 @@ onMounted(() => {
       <el-table-column prop="id" label="ID" width="80" align="center" />
       <el-table-column label="模块" width="120" align="center">
         <template #default="{ row }">
-          <el-tag size="small" type="info">{{ row.moduleName || 'common' }}</el-tag>
+          <el-tag size="small" type="info">
+            {{ ({ common: '通用', home: '首页', profile: '个人中心', activity: '活动', mall: '商城', lottery: '彩票', finance: '财务', auth: '登录认证' } as Record<string, string>)[row.moduleName || 'common'] || row.moduleName || '通用' }}
+          </el-tag>
         </template>
       </el-table-column>
       <el-table-column prop="msgKey" label="词条 Key" min-width="200" show-overflow-tooltip />

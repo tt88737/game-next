@@ -424,6 +424,8 @@ onMounted(() => {
                 link
                 type="success"
                 :icon="Promotion"
+                :disabled="row.status !== 1"
+                :title="row.status !== 1 ? '请先启用该通道后再测试发送' : ''"
                 @click="openTestDialog(row.channelType)"
               >
                 测试发送

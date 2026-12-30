@@ -42,7 +42,20 @@ const breadcrumbs = computed(() =>
   buildBreadcrumbs(displayMenus.value, route.path, route.meta.title as string | undefined)
 )
 
-const roleLabel = computed(() => authStore.userInfo?.roles?.[0] || '超级管理员')
+const ROLE_LABEL_MAP: Record<string, string> = {
+  SUPER_ADMIN: '超级管理员',
+  ADMIN: '管理员',
+  OPERATOR: '运营专员',
+  FINANCE: '财务专员',
+  RISK: '风控专员',
+  CS: '客服专员'
+}
+
+const roleLabel = computed(() => {
+  const code = authStore.userInfo?.roles?.[0]
+  if (!code) return '超级管理员'
+  return ROLE_LABEL_MAP[code.toUpperCase()] || code
+})
 
 function syncFullscreenState(): void {
   isFullscreen.value = Boolean(document.fullscreenElement)

@@ -420,7 +420,7 @@ onMounted(() => {
         </el-table>
       </el-tab-pane>
 
-      <el-tab-pane label="黑白名单管理" name="blacklist">
+      <el-tab-pane label="风控黑名单" name="blacklist">
         <div class="search-bar">
           <el-input
             v-model="blacklistQuery.username"

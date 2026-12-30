@@ -263,21 +263,6 @@
               @error="onGameCoverError(game.id || game.gameCode)"
             />
             <div v-else class="cover-placeholder">{{ game.gameName.slice(0, 2).toUpperCase() }}</div>
-            <span class="game-status" :class="game.status === 1 ? 'is-online' : 'is-off'">
-              {{
-                game.status !== 1
-                  ? isZh
-                    ? '维护中'
-                    : 'Maint.'
-                  : isSimGame(game)
-                    ? isZh
-                      ? '可试玩'
-                      : 'Demo'
-                    : isZh
-                      ? '立即游戏'
-                      : 'Play'
-              }}
-            </span>
             <button
               type="button"
               class="game-fav-btn tap-press"
@@ -298,8 +283,7 @@
             <div class="game-card__actions" @click.stop>
               <button
                 type="button"
-                class="game-action-btn tap-press"
-                :class="preferDemoMode ? 'is-primary' : 'is-secondary'"
+                class="game-action-btn tap-press is-secondary"
                 :disabled="game.status !== 1"
                 @click="handleDemoGame(game)"
               >
@@ -307,8 +291,7 @@
               </button>
               <button
                 type="button"
-                class="game-action-btn tap-press"
-                :class="preferDemoMode ? 'is-secondary' : 'is-primary'"
+                class="game-action-btn tap-press is-primary"
                 :disabled="game.status !== 1 || launchingGameCode === game.gameCode"
                 @click="handleOpenGame(game)"
               >
@@ -641,6 +624,13 @@ const lotteryEntries: Array<{
     tag: '三骰和值',
     desc: '3~18 和值 · 豹子顺子形态',
     badgeClass: 'is-purple',
+  },
+  {
+    gameKind: 'DRAGON_TIGER',
+    title: '龙虎斗',
+    tag: '双牌对决',
+    desc: '龙虎和大小单双 · 极速结算',
+    badgeClass: 'is-red',
   },
 ];
 
@@ -1232,14 +1222,19 @@ onUnmounted(() => {
 }
 
 .brand-name {
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 700;
   line-height: 1.2;
+  white-space: nowrap;
 }
 
 .brand-tag {
   font-size: 11px;
   color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 112px;
 }
 
 .user-pill {
@@ -1672,6 +1667,11 @@ onUnmounted(() => {
 .lottery-badge.is-purple {
   background: rgba(168, 85, 247, 0.18);
   color: #c084fc;
+}
+
+.lottery-badge.is-red {
+  background: rgba(239, 68, 68, 0.16);
+  color: #f87171;
 }
 
 .lottery-arrow {
