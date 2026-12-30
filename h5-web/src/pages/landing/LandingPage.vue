@@ -291,6 +291,10 @@
         </div>
       </section>
 
+      <footer class="store-footer" style="padding-bottom: 84px">
+        <div class="store-footer-ch">18+ 理性娱乐 · 仅限年满 18 周岁成年人参与</div>
+      </footer>
+
       <div class="sticky-cta bg-sticky-cta">
         <button
           type="button"
@@ -307,7 +311,7 @@
     <div v-else class="vip-page">
       <div class="vip-hero">
         <div class="vip-crown">♛</div>
-        <div class="vip-club-tag">BLACK GOLD VIP CLUB</div>
+        <div class="vip-club-tag">黑金尊享俱乐部 · VIP CLUB</div>
         <h1 class="vip-title gold-text">{{ pageData.title }}</h1>
         <p class="vip-subtitle">
           {{ pageData.subtitle || 'VIP 0~10 高达 1.00% 实时洗码 · 专属周月俸禄' }}
@@ -384,6 +388,10 @@
           </div>
         </div>
       </section>
+
+      <footer class="store-footer" style="padding-bottom: 84px">
+        <div class="store-footer-ch">18+ 理性娱乐 · 仅限年满 18 周岁成年人参与</div>
+      </footer>
 
       <div class="sticky-cta bg-sticky-cta">
         <button
@@ -959,7 +967,8 @@ onMounted(() => {
 .store-shot-img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  background: #0d1018;
   display: block;
 }
 

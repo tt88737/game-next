@@ -82,7 +82,12 @@
                 <div v-else class="cover-placeholder">礼</div>
               </div>
               <div class="product-info">
-                <div class="product-title">{{ item.title }}</div>
+                <div class="product-title" style="display: flex; align-items: center; gap: 6px">
+                  <span>{{ item.title }}</span>
+                  <van-tag size="medium" plain :type="item.title.includes('券') ? 'primary' : 'warning'">
+                    {{ item.title.includes('券') ? '虚拟礼券' : '实物好礼' }}
+                  </van-tag>
+                </div>
                 <div class="product-meta">
                   <span class="price-score mono-num">{{ formatScore(item.scoreCost) }} 积分</span>
                   <span class="stock-text mono-num">库存 {{ item.stock }}</span>
@@ -1031,12 +1036,12 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--border-gold);
-  background: rgba(212, 175, 55, 0.12);
+  padding: 2px 0;
   color: var(--gold-light);
-  font-size: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  opacity: 0.85;
   flex-shrink: 0;
 }
 
@@ -1076,7 +1081,8 @@ onMounted(() => {
 .cover-img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  background: rgba(15, 18, 28, 0.9);
 }
 
 .cover-placeholder {

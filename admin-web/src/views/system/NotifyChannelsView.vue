@@ -331,6 +331,11 @@ function isLogSuccess(row: SysNotifyLogRecord): boolean {
   return s === 'MOCK_SUCCESS' || s.includes('SUCCESS') || s === '1' || s === 'SENT' || s === 'OK'
 }
 
+function stripHtml(raw?: string | null): string {
+  const cleaned = String(raw ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+  return cleaned || '-'
+}
+
 function logStatusLabel(row: SysNotifyLogRecord): string {
   if (row.sendStatus) return row.sendStatus
   if (row.status === 1 || row.status === '1') return 'SUCCESS'
@@ -475,7 +480,9 @@ onMounted(() => {
             </template>
           </el-table-column>
           <el-table-column prop="target" label="接收目标" min-width="170" show-overflow-tooltip />
-          <el-table-column prop="content" label="发送内容" min-width="220" show-overflow-tooltip />
+          <el-table-column label="发送内容" min-width="220" show-overflow-tooltip>
+            <template #default="{ row }">{{ stripHtml(row.content) }}</template>
+          </el-table-column>
           <el-table-column label="发送状态" width="110" align="center">
             <template #default="{ row }">
               <el-tag :type="isLogSuccess(row) ? 'success' : 'danger'">

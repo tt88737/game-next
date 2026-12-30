@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowDown,
@@ -30,6 +30,10 @@ watch(
   () => route.path,
   () => {
     tagsViewStore.addView(route)
+    void nextTick(() => {
+      const activeEl = scrollContainerRef.value?.querySelector('.tag-item.is-active') as HTMLElement | null
+      activeEl?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+    })
   },
   { immediate: true }
 )
@@ -194,7 +198,7 @@ onUnmounted(() => {
         :class="[
           'tag-item group inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-all',
           isTagActive(tag)
-            ? 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:border-amber-400/40 dark:bg-amber-400/15 dark:text-amber-300'
+            ? 'is-active border-amber-500/40 bg-amber-500/10 text-amber-600 dark:border-amber-400/40 dark:bg-amber-400/15 dark:text-amber-300'
             : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-800 dark:hover:text-white'
         ]"
         @click="handleTagClick(tag)"

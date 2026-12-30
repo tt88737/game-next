@@ -10,6 +10,7 @@ export interface TagViewItem {
 }
 
 const TAGS_STORAGE_KEY = 'gn_admin_tags_view'
+const MAX_VISITED_VIEWS = 12
 
 const DEFAULT_AFFIX_VIEW: TagViewItem = {
   path: '/dashboard',
@@ -52,6 +53,12 @@ function normalizeVisitedViews(items: TagViewItem[]): TagViewItem[] {
       const [affixItem] = deduped.splice(idx, 1)
       deduped.unshift(affixItem)
     }
+  }
+
+  while (deduped.length > MAX_VISITED_VIEWS) {
+    const dropIdx = deduped.findIndex((v) => !v.affix)
+    if (dropIdx === -1) break
+    deduped.splice(dropIdx, 1)
   }
 
   return deduped
@@ -113,6 +120,11 @@ export const useTagsViewStore = defineStore('admin-tags-view', () => {
       title,
       affix: path === DEFAULT_AFFIX_VIEW.path
     })
+    while (visitedViews.value.length > MAX_VISITED_VIEWS) {
+      const dropIdx = visitedViews.value.findIndex((v) => !v.affix)
+      if (dropIdx === -1) break
+      visitedViews.value.splice(dropIdx, 1)
+    }
     save()
   }
 
