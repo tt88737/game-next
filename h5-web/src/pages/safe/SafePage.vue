@@ -16,7 +16,7 @@
           <div>
             <div class="hero-label">保险箱总资产</div>
             <div class="hero-amount mono-num gold-text">
-              ¥ {{ formatMoney(safeInfo?.safeBalance) }}
+              {{ currencySymbol }} {{ formatMoney(safeInfo?.safeBalance) }}
             </div>
           </div>
           <van-tag type="warning" plain round>
@@ -28,14 +28,14 @@
           <div class="metric-item">
             <div class="metric-label">主钱包可用余额</div>
             <div class="metric-value mono-num">
-              ¥ {{ formatMoney(safeInfo?.walletBalance) }}
+              {{ currencySymbol }} {{ formatMoney(safeInfo?.walletBalance) }}
             </div>
           </div>
           <div class="metric-divider" />
           <div class="metric-item">
             <div class="metric-label">最低转入门槛</div>
             <div class="metric-value mono-num">
-              ¥ {{ formatMoney(minTransferIn) }}
+              {{ currencySymbol }} {{ formatMoney(minTransferIn) }}
             </div>
           </div>
         </div>
@@ -65,7 +65,7 @@
           v-model="amountInput"
           type="number"
           label="操作金额"
-          :placeholder="transferMode === 'in' ? `最低转入 ¥ ${formatMoney(minTransferIn)}` : '请输入转出金额'"
+          :placeholder="transferMode === 'in' ? `最低转入 ${currencySymbol} ${formatMoney(minTransferIn)}` : '请输入转出金额'"
           clearable
           class="amount-field"
         >
@@ -84,7 +84,7 @@
             class="preset-pill mono-num"
             @click="amountInput = preset"
           >
-            ¥{{ preset }}
+            {{ currencySymbol }}{{ preset }}
           </button>
         </div>
 
@@ -131,12 +131,12 @@
                 class="record-amount mono-num"
                 :class="isOutflow(item.recordType) ? 'is-out' : 'is-in'"
               >
-                {{ isOutflow(item.recordType) ? '-' : '+' }}¥ {{ formatMoney(item.amount) }}
+                {{ isOutflow(item.recordType) ? '-' : '+' }}{{ currencySymbol }} {{ formatMoney(item.amount) }}
               </span>
             </div>
             <div class="record-mid mono-num">
               <span>单号：{{ item.bizNo }}</span>
-              <span>余额：¥ {{ formatMoney(item.balanceAfter) }}</span>
+              <span>余额：{{ currencySymbol }} {{ formatMoney(item.balanceAfter) }}</span>
             </div>
             <div class="record-time">{{ formatDateTime(item.createTime) }}</div>
           </div>
@@ -160,6 +160,7 @@
 </template>
 
 <script setup lang="ts">
+import { currencySymbol } from '@/shared/utils/currency';
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { showSuccessToast, showToast } from 'vant';
@@ -266,7 +267,7 @@ async function handleTransfer(): Promise<void> {
 
   if (transferMode.value === 'in') {
     if (compareMoney(normalized, minTransferIn.value) < 0) {
-      showToast(`转入金额不能低于 ¥ ${formatMoney(minTransferIn.value)}`);
+      showToast(`转入金额不能低于 ${currencySymbol.value} ${formatMoney(minTransferIn.value)}`);
       return;
     }
     if (safeInfo.value && compareMoney(normalized, safeInfo.value.walletBalance) > 0) {
@@ -284,10 +285,10 @@ async function handleTransfer(): Promise<void> {
   try {
     if (transferMode.value === 'in') {
       await safeApi.transferIn({ amount: normalized });
-      showSuccessToast(`已转入保险箱 ¥ ${formatMoney(normalized)}`);
+      showSuccessToast(`已转入保险箱 ${currencySymbol.value} ${formatMoney(normalized)}`);
     } else {
       await safeApi.transferOut({ amount: normalized });
-      showSuccessToast(`已转出至主钱包 ¥ ${formatMoney(normalized)}`);
+      showSuccessToast(`已转出至主钱包 ${currencySymbol.value} ${formatMoney(normalized)}`);
     }
     amountInput.value = '';
     await Promise.all([fetchInfo(), fetchRecords(true)]);

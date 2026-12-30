@@ -60,19 +60,19 @@
         </div>
         <div class="stat-card gold-card">
           <div class="stat-label">{{ t('promotion.todayTeamDeposit') }}</div>
-          <div class="stat-value mono-num is-highlight">¥ {{ formatMoney(todayTeamDeposit) }}</div>
+          <div class="stat-value mono-num is-highlight">{{ currencySymbol }} {{ formatMoney(todayTeamDeposit) }}</div>
         </div>
         <div class="stat-card gold-card">
           <div class="stat-label">{{ t('promotion.todayTeamBet') }}</div>
-          <div class="stat-value mono-num is-highlight">¥ {{ formatMoney(todayTeamBet) }}</div>
+          <div class="stat-value mono-num is-highlight">{{ currencySymbol }} {{ formatMoney(todayTeamBet) }}</div>
         </div>
         <div class="stat-card gold-card">
           <div class="stat-label">{{ t('promotion.pendingRebate') }}</div>
-          <div class="stat-value mono-num is-highlight">¥ {{ formatMoney(overview?.pendingRebate) }}</div>
+          <div class="stat-value mono-num is-highlight">{{ currencySymbol }} {{ formatMoney(overview?.pendingRebate) }}</div>
         </div>
         <div class="stat-card gold-card">
           <div class="stat-label">{{ t('promotion.totalClaimedRebate') }}</div>
-          <div class="stat-value mono-num">¥ {{ formatMoney(overview?.totalClaimedRebate) }}</div>
+          <div class="stat-value mono-num">{{ currencySymbol }} {{ formatMoney(overview?.totalClaimedRebate) }}</div>
         </div>
       </section>
 
@@ -82,7 +82,7 @@
           <div>
             <div class="claim-title">{{ t('promotion.claimableTitle') }}</div>
             <div class="claim-amount mono-num gold-text">
-              ¥ {{ formatMoney(overview?.pendingRebate) }}
+              {{ currencySymbol }} {{ formatMoney(overview?.pendingRebate) }}
             </div>
           </div>
           <van-button
@@ -139,7 +139,7 @@
           <div class="partner-summary__divider" />
           <div class="partner-summary__item">
             <span class="partner-summary__label">团队有效投注</span>
-            <span class="partner-summary__val mono-num gold-text">¥ {{ formatMoney(partnerTeamBet) }}</span>
+            <span class="partner-summary__val mono-num gold-text">{{ currencySymbol }} {{ formatMoney(partnerTeamBet) }}</span>
           </div>
         </div>
 
@@ -165,7 +165,7 @@
                 <van-tag v-else type="default" plain round>进行中</van-tag>
               </div>
               <span class="partner-tier__bonus mono-num">
-                奖励 ¥{{ formatMoney(tier.bonusAmount) }}
+                奖励 {{ currencySymbol }}{{ formatMoney(tier.bonusAmount) }}
               </span>
             </div>
 
@@ -188,7 +188,7 @@
               <div class="partner-progress-meta">
                 <span>团队有效投注</span>
                 <span class="mono-num">
-                  ¥{{ formatMoney(partnerTeamBet) }} / ¥{{ formatMoney(tier.minTeamBet) }}
+                  {{ currencySymbol }}{{ formatMoney(partnerTeamBet) }} / {{ currencySymbol }}{{ formatMoney(tier.minTeamBet) }}
                 </span>
               </div>
               <div class="partner-bar-track">
@@ -351,7 +351,7 @@
               </div>
             </div>
             <div class="gift-code-item__meta mono-num">
-              <span>¥ {{ formatMoney(getGiftCodeTotalAmount(gc)) }}</span>
+              <span>{{ currencySymbol }} {{ formatMoney(getGiftCodeTotalAmount(gc)) }}</span>
               <span>
                 {{
                   t('promotion.giftCodeUsedCount', {
@@ -431,11 +431,11 @@
             <div class="team-metrics">
               <div class="metric-cell">
                 <span class="metric-label">{{ t('promotion.depositLabel') }}</span>
-                <span class="metric-val mono-num">¥ {{ formatMoney(member.totalDeposit) }}</span>
+                <span class="metric-val mono-num">{{ currencySymbol }} {{ formatMoney(member.totalDeposit) }}</span>
               </div>
               <div class="metric-cell">
                 <span class="metric-label">{{ t('promotion.betLabel') }}</span>
-                <span class="metric-val mono-num">¥ {{ formatMoney(member.totalBet) }}</span>
+                <span class="metric-val mono-num">{{ currencySymbol }} {{ formatMoney(member.totalBet) }}</span>
               </div>
             </div>
 
@@ -495,14 +495,14 @@
                 </van-tag>
               </div>
               <span class="mono-num gold-text" style="font-weight: 700; font-size: 15px;">
-                +¥ {{ formatMoney(rec.rebateAmount ?? rec.amount ?? 0) }}
+                +{{ currencySymbol }} {{ formatMoney(rec.rebateAmount ?? rec.amount ?? 0) }}
               </span>
             </div>
 
             <div class="team-metrics">
               <div class="metric-cell">
                 <span class="metric-label">{{ t('promotion.rebateBetLabel') }}</span>
-                <span class="metric-val mono-num">¥ {{ formatMoney(rec.betAmount) }}</span>
+                <span class="metric-val mono-num">{{ currencySymbol }} {{ formatMoney(rec.betAmount) }}</span>
               </div>
               <div class="metric-cell">
                 <span class="metric-label">{{ t('promotion.rebateRateLabel') }}</span>
@@ -629,6 +629,7 @@
 </template>
 
 <script setup lang="ts">
+import { currencySymbol } from '@/shared/utils/currency';
 import { computed, nextTick, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { showSuccessToast, showToast } from 'vant';

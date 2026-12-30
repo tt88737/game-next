@@ -178,9 +178,10 @@ class Spec30Batch1IntegrationTest {
                 .andExpect(header().string(HttpHeaders.CONTENT_TYPE, org.hamcrest.Matchers.containsString("text/csv")))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("游戏类型,游戏编码,游戏名称")));
 
-        // 5. 校验通用上传与静态映射
+        // 5. 校验通用上传与静态映射（使用真实 PNG / JPEG 文件头魔数）
+        byte[] realPngHeader = new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D};
         MockMultipartFile validPng = new MockMultipartFile(
-                "file", "avatar.png", "image/png", "png-data".getBytes(StandardCharsets.UTF_8));
+                "file", "avatar.png", "image/png", realPngHeader);
         MvcResult adminUploadRes = mockMvc.perform(multipart("/api/v1/admin/common/upload")
                         .file(validPng)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
@@ -191,10 +192,12 @@ class Spec30Batch1IntegrationTest {
         Assertions.assertTrue(uploadedUrl.startsWith("/uploads/"));
 
         mockMvc.perform(get(uploadedUrl))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"));
 
+        byte[] realJpgHeader = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F'};
         MockMultipartFile h5Png = new MockMultipartFile(
-                "file", "h5.jpg", "image/jpeg", "jpg-data".getBytes(StandardCharsets.UTF_8));
+                "file", "h5.jpg", "image/jpeg", realJpgHeader);
         mockMvc.perform(multipart("/api/v1/h5/common/upload")
                         .file(h5Png)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + h5Token))

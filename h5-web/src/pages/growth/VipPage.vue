@@ -69,18 +69,18 @@
           <div class="vip1-compare-grid">
             <div class="compare-cell">
               <div class="compare-label">晋级礼金</div>
-              <div class="compare-vip1 mono-num gold-text">¥{{ formatMoney(vip1Config.upgradeBonus, 0) }}</div>
-              <div class="compare-vip0 mono-num">VIP0: ¥0</div>
+              <div class="compare-vip1 mono-num gold-text">{{ currencySymbol }}{{ formatMoney(vip1Config.upgradeBonus, 0) }}</div>
+              <div class="compare-vip0 mono-num">VIP0: {{ currencySymbol }}0</div>
             </div>
             <div class="compare-cell">
               <div class="compare-label">周俸禄</div>
-              <div class="compare-vip1 mono-num gold-text">¥{{ formatMoney(vip1Config.weeklyBonus, 0) }}</div>
-              <div class="compare-vip0 mono-num">VIP0: ¥0</div>
+              <div class="compare-vip1 mono-num gold-text">{{ currencySymbol }}{{ formatMoney(vip1Config.weeklyBonus, 0) }}</div>
+              <div class="compare-vip0 mono-num">VIP0: {{ currencySymbol }}0</div>
             </div>
             <div class="compare-cell">
               <div class="compare-label">月俸禄</div>
-              <div class="compare-vip1 mono-num gold-text">¥{{ formatMoney(vip1Config.monthlyBonus, 0) }}</div>
-              <div class="compare-vip0 mono-num">VIP0: ¥0</div>
+              <div class="compare-vip1 mono-num gold-text">{{ currencySymbol }}{{ formatMoney(vip1Config.monthlyBonus, 0) }}</div>
+              <div class="compare-vip0 mono-num">VIP0: {{ currencySymbol }}0</div>
             </div>
           </div>
 
@@ -138,7 +138,7 @@
             <div class="reward-row">
               <div class="reward-info">
                 <div class="reward-name">升级礼金</div>
-                <div class="reward-amount mono-num">¥ {{ formatMoney(selectedConfig.upgradeBonus) }}</div>
+                <div class="reward-amount mono-num">{{ currencySymbol }} {{ formatMoney(selectedConfig.upgradeBonus) }}</div>
                 <div class="reward-desc">首次晋级至该等级可领一次</div>
               </div>
               <van-button
@@ -157,7 +157,7 @@
             <div class="reward-row">
               <div class="reward-info">
                 <div class="reward-name">周俸禄</div>
-                <div class="reward-amount mono-num">¥ {{ formatMoney(selectedConfig.weeklyBonus) }}</div>
+                <div class="reward-amount mono-num">{{ currencySymbol }} {{ formatMoney(selectedConfig.weeklyBonus) }}</div>
                 <div class="reward-desc">每周可领取一次对应等级周俸</div>
               </div>
               <van-button
@@ -176,7 +176,7 @@
             <div class="reward-row">
               <div class="reward-info">
                 <div class="reward-name">月俸禄</div>
-                <div class="reward-amount mono-num">¥ {{ formatMoney(selectedConfig.monthlyBonus) }}</div>
+                <div class="reward-amount mono-num">{{ currencySymbol }} {{ formatMoney(selectedConfig.monthlyBonus) }}</div>
                 <div class="reward-desc">每月可领取一次对应等级月俸</div>
               </div>
               <van-button
@@ -234,7 +234,7 @@
                   </van-tag>
                 </div>
                 <span class="record-amount mono-num gold-text">
-                  +¥ {{ formatMoney(rec.rewardAmount ?? rec.amount ?? 0) }}
+                  +{{ currencySymbol }} {{ formatMoney(rec.rewardAmount ?? rec.amount ?? 0) }}
                 </span>
               </div>
               <div class="record-item__meta mono-num">
@@ -263,6 +263,7 @@
 </template>
 
 <script setup lang="ts">
+import { currencySymbol } from '@/shared/utils/currency';
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { showSuccessToast, showToast } from 'vant';
@@ -414,7 +415,7 @@ async function handleClaimReward(type: VipRewardType, config: VipLevelConfigItem
       rewardType: type,
       levelId: config.levelId,
     });
-    showSuccessToast(`成功领取礼金 ¥ ${formatMoney(res.amount)}`);
+    showSuccessToast(`成功领取礼金 ${currencySymbol.value} ${formatMoney(res.amount)}`);
     await Promise.all([fetchOverview(), fetchVipRecords(1, false)]);
   } catch (error) {
     showToast(error instanceof ApiError ? error.message : '领取 VIP 礼金失败');

@@ -3,7 +3,7 @@
     <div class="wallet-card__top">
       <div class="wallet-card__label">
         <van-icon name="gold-coin-o" class="gold-icon" />
-        <span>可用余额 (CNY)</span>
+        <span>可用余额 ({{ currencyCode }})</span>
       </div>
       <button type="button" class="refresh-btn" :disabled="loading" @click="$emit('refresh')">
         <van-icon name="replay" :class="{ spinning: loading }" />
@@ -12,13 +12,13 @@
     </div>
 
     <div class="wallet-card__balance mono-num gold-text">
-      ¥ {{ formatMoney(wallet?.balance) }}
+      {{ currencySymbol }} {{ formatMoney(wallet?.balance) }}
     </div>
 
     <div class="wallet-card__metrics">
       <div class="metric-item">
         <span class="metric-item__label">提现冻结</span>
-        <span class="metric-item__value mono-num">¥ {{ formatMoney(wallet?.frozenBalance) }}</span>
+        <span class="metric-item__value mono-num">{{ currencySymbol }} {{ formatMoney(wallet?.frozenBalance) }}</span>
       </div>
       <div class="metric-divider"></div>
       <div class="metric-item">
@@ -27,7 +27,7 @@
           class="metric-item__value mono-num"
           :class="{ 'is-blocked': hasTurnoverBlock }"
         >
-          ¥ {{ formatMoney(wallet?.requiredTurnover) }}
+          {{ currencySymbol }} {{ formatMoney(wallet?.requiredTurnover) }}
         </span>
       </div>
     </div>
@@ -39,6 +39,7 @@
 </template>
 
 <script setup lang="ts">
+import { currencyCode, currencySymbol } from '@/shared/utils/currency';
 import { computed } from 'vue';
 import type { WalletInfo } from '@/api/types';
 import { formatMoney, isPositiveMoney } from '@/shared/utils/decimal';
@@ -156,7 +157,7 @@ const hasTurnoverBlock = computed(() => isPositiveMoney(props.wallet?.requiredTu
   width: 1px;
   height: 28px;
   margin: 0 14px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--border-subtle);
 }
 
 .wallet-card__actions {

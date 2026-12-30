@@ -10,7 +10,7 @@
     >
       <template #right>
         <button type="button" class="nav-balance mono-num" @click="refreshWallet">
-          ¥{{ formatMoney(wallet?.balance) }}
+          {{ currencySymbol }}{{ formatMoney(wallet?.balance) }}
         </button>
       </template>
     </van-nav-bar>
@@ -301,17 +301,17 @@
         >
           <span v-if="currentSelectedBet.minBet || currentSelectedBet.maxBet">
             单注限红：{{
-              currentSelectedBet.minBet ? `¥${formatMoney(currentSelectedBet.minBet)}` : '不限'
+              currentSelectedBet.minBet ? `${currencySymbol}${formatMoney(currentSelectedBet.minBet)}` : '不限'
             }}
             ~
-            {{ currentSelectedBet.maxBet ? `¥${formatMoney(currentSelectedBet.maxBet)}` : '不限' }}
+            {{ currentSelectedBet.maxBet ? `${currencySymbol}${formatMoney(currentSelectedBet.maxBet)}` : '不限' }}
           </span>
           <span v-if="currentSelectedBet.periodMaxBet">
-            单期限红：¥{{ formatMoney(currentSelectedBet.periodMaxBet) }}
+            单期限红：{{ currencySymbol }}{{ formatMoney(currentSelectedBet.periodMaxBet) }}
           </span>
         </div>
         <div class="bet-summary__fee mono-num">
-          有效投注 ¥{{ realBetPreview }}（已扣 {{ lotteryFeePercentText }}% 平台服务费）
+          有效投注 {{ currencySymbol }}{{ realBetPreview }}（已扣 {{ lotteryFeePercentText }}% 平台服务费）
         </div>
       </div>
 
@@ -324,7 +324,7 @@
           :class="{ 'is-active': betAmount === String(chip) }"
           @click="pickChip(chip)"
         >
-          ¥{{ chip }}
+          {{ currencySymbol }}{{ chip }}
         </button>
       </div>
 
@@ -507,9 +507,9 @@
                 <span class="mono-num">赔率 {{ bet.odds }}x</span>
               </div>
               <div class="bet-row__bot mono-num">
-                <span>下注 ¥{{ formatMoney(bet.betAmount) }}</span>
+                <span>下注 {{ currencySymbol }}{{ formatMoney(bet.betAmount) }}</span>
                 <span :class="bet.status === 1 ? 'win-text' : 'muted-text'">
-                  {{ bet.status === 1 ? `派奖 +¥${formatMoney(bet.winAmount)}` : `扣费 ¥${formatMoney(bet.feeAmount)}` }}
+                  {{ bet.status === 1 ? `派奖 +${currencySymbol}${formatMoney(bet.winAmount)}` : `扣费 ${currencySymbol}${formatMoney(bet.feeAmount)}` }}
                 </span>
               </div>
             </div>
@@ -606,7 +606,7 @@
         </div>
         <div class="balance-guide-popup__title gold-text">当前余额不足</div>
         <div class="balance-guide-popup__desc">
-          可用余额 <span class="mono-num">¥{{ formatMoney(wallet?.balance) }}</span>，立即充值享首充福利
+          可用余额 <span class="mono-num">{{ currencySymbol }}{{ formatMoney(wallet?.balance) }}</span>，立即充值享首充福利
         </div>
         <div class="balance-guide-popup__actions">
           <van-button
@@ -665,6 +665,7 @@
 </template>
 
 <script setup lang="ts">
+import { currencySymbol, quickBetAmounts } from '@/shared/utils/currency';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { showSuccessToast, showToast } from 'vant';
@@ -727,7 +728,7 @@ const lotteryPlaysMeta = ref<LotteryPlayMeta[]>([]);
 const fiveDPos = ref<'A' | 'B' | 'C' | 'D' | 'E' | 'SUM'>('A');
 const selectedBet = ref<BetSelection | null>(null);
 const betAmount = ref('10');
-const quickChips = [10, 50, 100, 500];
+const quickChips = computed(() => quickBetAmounts.value);
 const submittingBet = ref(false);
 
 const activeBottomTab = ref<'history' | 'myBets'>('history');
@@ -1281,11 +1282,11 @@ async function handlePlaceBet(): Promise<void> {
     return;
   }
   if (activeSelection.minBet && compareMoney(betAmount.value, activeSelection.minBet) < 0) {
-    showToast(`当前玩法单注最低 ¥${formatMoney(activeSelection.minBet)}`);
+    showToast(`当前玩法单注最低 ${currencySymbol.value}${formatMoney(activeSelection.minBet)}`);
     return;
   }
   if (activeSelection.maxBet && compareMoney(betAmount.value, activeSelection.maxBet) > 0) {
-    showToast(`当前玩法单注最高 ¥${formatMoney(activeSelection.maxBet)}`);
+    showToast(`当前玩法单注最高 ${currencySymbol.value}${formatMoney(activeSelection.maxBet)}`);
     return;
   }
   if (wallet.value && compareMoney(betAmount.value, wallet.value.balance) > 0) {

@@ -1,5 +1,5 @@
 <template>
-  <van-config-provider theme="dark" class="h5-shell">
+  <van-config-provider :theme="vanTheme" class="h5-shell">
     <main class="shell-main">
       <router-view v-slot="{ Component, route: currentRoute }">
         <transition :name="transitionName" mode="out-in">
@@ -21,11 +21,13 @@ import { initPwa } from '@/shared/pwa/usePwaInstall';
 import AppTabbar from '@/shared/ui/AppTabbar.vue';
 import PwaInstallGuidePopup from '@/shared/ui/PwaInstallGuidePopup.vue';
 import { onUnauthorized } from '@/shared/events/auth-events';
+import { useSiteTheme } from '@/shared/theme/themeEngine';
 import { useAuthStore } from '@/stores/auth';
 
 const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
+const { vanTheme } = useSiteTheme();
 
 const showTabbar = computed(() => Boolean(route.meta.showTabbar));
 const transitionName = computed(() => (route.meta.showTabbar ? 'page-fade' : 'slide-fade'));

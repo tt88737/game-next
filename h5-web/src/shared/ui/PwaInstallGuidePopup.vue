@@ -10,9 +10,9 @@
   >
     <div class="pwa-guide">
       <div class="pwa-guide__head">
-        <img src="/icons/icon-192.png" alt="Game Next" class="pwa-guide__icon" />
+        <img :src="brand.pwaIcon192Url || '/icons/icon-192.png'" :alt="siteName" class="pwa-guide__icon" />
         <div>
-          <div class="pwa-guide__title gold-text">安装 Game Next 桌面版</div>
+          <div class="pwa-guide__title gold-text">安装 {{ siteName }} 桌面版</div>
           <div class="pwa-guide__sub">免下载安装包 · 全屏秒开 · 图标直达大厅</div>
         </div>
       </div>
@@ -37,7 +37,7 @@
         <li class="pwa-step">
           <span class="pwa-step__num">3</span>
           <div class="pwa-step__text">
-            点击右上角 <strong>「添加」</strong>，即可在手机桌面全屏启动 Game Next。
+            点击右上角 <strong>「添加」</strong>，即可在手机桌面全屏启动 {{ siteName }}。
           </div>
         </li>
       </ol>
@@ -76,15 +76,17 @@
 
 <script setup lang="ts">
 import { usePwaInstall } from '@/shared/pwa/usePwaInstall';
+import { usePublicConfig } from '@/shared/config/publicConfig';
 
 const { installGuideVisible, isIos } = usePwaInstall();
+const { siteName, brand } = usePublicConfig();
 </script>
 
 <style scoped>
 .pwa-guide {
   padding: 20px 18px calc(22px + env(safe-area-inset-bottom));
-  background: #12151e;
-  color: #f4f1e8;
+  background: var(--bg-card);
+  color: var(--text-primary);
 }
 
 .pwa-guide__head {
@@ -98,7 +100,7 @@ const { installGuideVisible, isIos } = usePwaInstall();
   width: 48px;
   height: 48px;
   border-radius: 12px;
-  border: 1px solid rgba(212, 175, 55, 0.45);
+  border: 1px solid var(--border-gold);
   flex-shrink: 0;
 }
 
@@ -110,7 +112,7 @@ const { installGuideVisible, isIos } = usePwaInstall();
 .pwa-guide__sub {
   margin-top: 3px;
   font-size: 12px;
-  color: #9ba5b7;
+  color: var(--text-secondary);
 }
 
 .pwa-guide__mode-tag {
@@ -119,9 +121,9 @@ const { installGuideVisible, isIos } = usePwaInstall();
   padding: 4px 10px;
   border-radius: 999px;
   font-size: 11px;
-  color: #f4dc8f;
-  background: rgba(212, 175, 55, 0.14);
-  border: 1px solid rgba(212, 175, 55, 0.3);
+  color: var(--gold-light);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-gold);
 }
 
 .pwa-steps {
@@ -139,16 +141,16 @@ const { installGuideVisible, isIos } = usePwaInstall();
   gap: 10px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
 }
 
 .pwa-step__num {
   width: 22px;
   height: 22px;
   border-radius: 999px;
-  background: linear-gradient(135deg, #f4dc8f 0%, #d4af37 100%);
-  color: #16130b;
+  background: var(--gold-gradient);
+  color: var(--van-button-primary-color);
   font-size: 12px;
   font-weight: 800;
   display: inline-flex;
@@ -161,17 +163,17 @@ const { installGuideVisible, isIos } = usePwaInstall();
 .pwa-step__text {
   font-size: 13px;
   line-height: 1.55;
-  color: #e4e8f0;
+  color: var(--text-primary);
 }
 
 .pwa-step__text strong {
-  color: #f4dc8f;
+  color: var(--gold-light);
 }
 
 .pwa-guide__tip {
   margin-bottom: 14px;
   font-size: 12px;
-  color: #8f99ad;
+  color: var(--text-secondary);
   line-height: 1.5;
 }
 </style>

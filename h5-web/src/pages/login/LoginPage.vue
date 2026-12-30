@@ -8,9 +8,15 @@
     </div>
 
     <div class="brand-header">
-      <div class="brand-badge">{{ t('login.badge') }}</div>
+      <img
+        v-if="brand.siteLogoUrl"
+        :src="brand.siteLogoUrl"
+        :alt="siteName"
+        style="width:52px;height:52px;border-radius:14px;object-fit:cover;margin:0 auto 10px;display:block;box-shadow:0 4px 16px rgba(0,0,0,0.3)"
+      />
+      <div v-else class="brand-badge">{{ t('login.badge') }}</div>
       <h1 class="brand-title gold-text">{{ siteName }} {{ t('login.titleSuffix') }}</h1>
-      <p class="brand-subtitle">{{ t('login.subtitle') }}</p>
+      <p class="brand-subtitle">{{ brand.brandTagline || t('login.subtitle') }}</p>
     </div>
 
     <div class="auth-card gold-card">
@@ -35,12 +41,12 @@
             v-model.trim="form.account"
             name="account"
             :label="t('login.accountLabel')"
-            :placeholder="t('login.accountPlaceholder')"
+            :placeholder="accountPlaceholder"
             clearable
             autocomplete="username"
             :rules="[
               { required: true, message: t('login.accountRequired') },
-              { pattern: /^[a-zA-Z0-9_]{4,20}$/, message: t('login.accountPattern') },
+              { validator: validateAccount, message: accountRuleMessage },
             ]"
           />
 
@@ -58,8 +64,10 @@
             v-if="activeTab === 'register'"
             v-model.trim="form.inviteCode"
             name="inviteCode"
+            :required="features.requireInviteCode"
             :label="t('login.inviteCodeLabel')"
-            :placeholder="t('login.inviteCodePlaceholder')"
+            :placeholder="features.requireInviteCode ? '请填写邀请码（必填）' : t('login.inviteCodePlaceholder')"
+            :rules="features.requireInviteCode ? [{ required: true, message: '当前站点注册必须填写邀请码' }] : []"
             clearable
             maxlength="16"
           />
@@ -263,7 +271,7 @@ import { ApiError } from '@/utils/http';
 const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
-const { siteName, areaCodes, refreshPublicConfig } = usePublicConfig();
+const { siteName, brand, features, areaCodes, refreshPublicConfig } = usePublicConfig();
 const { isZh, toggleLocale, t } = useI18n();
 
 const activeTab = ref<'login' | 'register'>('login');
@@ -300,6 +308,34 @@ const selectedAreaCodeText = computed(() => {
   }
   return form.areaCode || '+86';
 });
+
+const accountPlaceholder = computed(() => {
+  if (activeTab.value === 'register') {
+    if (features.value.registerMode === 'PHONE_ONLY') return '请输入手机号（7-15位数字）';
+    if (features.value.registerMode === 'EMAIL_ONLY') return '请输入邮箱地址';
+    if (features.value.registerMode === 'USERNAME_ONLY') return '请输入字母开头的账号（4-20位）';
+  }
+  return t('login.accountPlaceholder');
+});
+
+const accountRuleMessage = computed(() => {
+  if (activeTab.value === 'register') {
+    if (features.value.registerMode === 'PHONE_ONLY') return '当前站点仅支持手机号注册';
+    if (features.value.registerMode === 'EMAIL_ONLY') return '当前站点仅支持邮箱注册';
+    if (features.value.registerMode === 'USERNAME_ONLY') return '当前站点仅支持字母开头的普通账号注册';
+  }
+  return t('login.accountPattern');
+});
+
+function validateAccount(value: string): boolean {
+  const trimmed = (value || '').trim();
+  if (activeTab.value === 'register') {
+    if (features.value.registerMode === 'PHONE_ONLY') return /^\+?[0-9]{7,15}$/.test(trimmed);
+    if (features.value.registerMode === 'EMAIL_ONLY') return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(trimmed);
+    if (features.value.registerMode === 'USERNAME_ONLY') return /^[a-zA-Z][a-zA-Z0-9_]{3,19}$/.test(trimmed);
+  }
+  return /^[a-zA-Z0-9_]{4,20}$/.test(trimmed) || /^\+?[0-9]{7,15}$/.test(trimmed) || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(trimmed);
+}
 
 watch(
   areaCodes,
@@ -443,7 +479,7 @@ async function handleSubmit(): Promise<void> {
     }
 
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/home';
-    await router.replace(redirect.startsWith('/') ? redirect : '/home');
+    await router.replace(redirect.startsWith('/') && !redirect.startsWith('//') && !redirect.includes('\\') ? redirect : '/home');
   } catch (error) {
     const message = error instanceof ApiError ? error.message : t('common.operationFailed');
     showToast(message);

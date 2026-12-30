@@ -9,7 +9,7 @@
           <div class="balance-strip gold-card">
         <span class="balance-strip__label">当前可用余额</span>
         <span class="balance-strip__value mono-num gold-text">
-          ¥ {{ formatMoney(wallet?.balance) }}
+          {{ currencySymbol }} {{ formatMoney(wallet?.balance) }}
         </span>
       </div>
 
@@ -79,7 +79,7 @@
                 :class="{ 'is-hit': matchedBonusTier?.minAmount === tier.minAmount }"
                 @click="pickPreset(String(tier.minAmount))"
               >
-                满 ¥{{ tier.minAmount }} 赠 {{ formatBonusRate(tier.bonusRate) }}%
+                满 {{ currencySymbol }}{{ tier.minAmount }} 赠 {{ formatBonusRate(tier.bonusRate) }}%
               </button>
             </div>
           </div>
@@ -88,7 +88,7 @@
           </div>
         </div>
 
-        <div class="card-title" style="margin-top: 16px">充值金额 (CNY)</div>
+        <div class="card-title" style="margin-top: 16px">充值金额 ({{ currencyCode }})</div>
         <div class="preset-grid">
           <button
             v-for="preset in presetAmounts"
@@ -98,7 +98,7 @@
             :class="{ active: amountInput === preset }"
             @click="pickPreset(preset)"
           >
-            ¥{{ preset }}
+            {{ currencySymbol }}{{ preset }}
           </button>
         </div>
 
@@ -122,7 +122,7 @@
         <div v-if="isPositiveMoney(amountInput) && effectiveBonusRate > 0" class="bonus-estimate-tip">
           <van-icon name="gift-o" />
           <span>
-            本笔预计额外赠送 <strong class="mono-num gold-text">¥ {{ estimatedBonusAmount }}</strong>
+            本笔预计额外赠送 <strong class="mono-num gold-text">{{ currencySymbol }} {{ estimatedBonusAmount }}</strong>
             （{{ formatBonusRate(effectiveBonusRate) }}%）
             <template v-if="nextBonusTierHint"> · {{ nextBonusTierHint }}</template>
           </span>
@@ -136,7 +136,9 @@
           <van-icon name="exchange" />
           <span>
             预计需转账 <strong class="mono-num gold-text">{{ estimatedUsdtAmount }} USDT</strong>
-            （按参考汇率 1 USDT ≈ ¥{{ USDT_EXCHANGE_RATE }}）
+          <span v-if="currencyCode === 'CNY'" class="usdt-rate-hint">
+            （按参考汇率 1 USDT ≈ {{ currencySymbol }}{{ USDT_EXCHANGE_RATE }}）
+          </span>
           </span>
         </div>
 
@@ -173,7 +175,7 @@
 
         <div class="cashier-inline__amount-box">
           <div class="cashier-amount-main">
-            <span class="mono-num gold-text">¥ {{ formatMoney(activeCashierOrder.amount) }}</span>
+            <span class="mono-num gold-text">{{ currencySymbol }} {{ formatMoney(activeCashierOrder.amount) }}</span>
             <button
               type="button"
               class="copy-btn tap-press"
@@ -265,7 +267,7 @@
         <div v-else class="order-list">
           <div v-for="item in orders" :key="item.id" class="order-card gold-card">
             <div class="order-card__top">
-              <span class="order-amount mono-num gold-text">+¥ {{ formatMoney(item.amount) }}</span>
+              <span class="order-amount mono-num gold-text">+{{ currencySymbol }} {{ formatMoney(item.amount) }}</span>
               <order-status-tag :status="item.status" kind="recharge" />
             </div>
             <div class="order-card__meta">
@@ -325,7 +327,7 @@
       <div v-if="cashierOrder" class="cashier-popup">
         <div class="cashier-popup__title gold-text">在线收银台</div>
         <div class="cashier-popup__amount mono-num gold-text">
-          ¥ {{ formatMoney(cashierOrder.amount) }}
+          {{ currencySymbol }} {{ formatMoney(cashierOrder.amount) }}
         </div>
         <div class="cashier-popup__meta">
           <div class="cashier-row">
@@ -373,6 +375,7 @@
 </template>
 
 <script setup lang="ts">
+import { currencyCode, currencySymbol, quickRechargeAmounts } from '@/shared/utils/currency';
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { showSuccessToast, showToast } from 'vant';
@@ -436,7 +439,7 @@ const DEFAULT_CHANNELS: H5PayChannelItem[] = [
   },
 ];
 
-const presetAmounts = ['100', '500', '1000', '5000'];
+const presetAmounts = computed(() => quickRechargeAmounts.value.map(String));
 
 const channels = ref<H5PayChannelItem[]>(DEFAULT_CHANNELS);
 const selectedChannelCode = ref(DEFAULT_CHANNELS[0].channelCode);
@@ -534,13 +537,13 @@ const limitText = computed(() => {
   const hasMin = toDecimal(ch.minAmount).gt(0);
   const hasMax = toDecimal(ch.maxAmount).gt(0);
   if (hasMin && hasMax) {
-    return `¥ ${formatMoney(ch.minAmount)} ~ ¥ ${formatMoney(ch.maxAmount)}`;
+    return `${currencySymbol.value} ${formatMoney(ch.minAmount)} ~ ${currencySymbol.value} ${formatMoney(ch.maxAmount)}`;
   }
   if (hasMin) {
-    return `最低 ¥ ${formatMoney(ch.minAmount)}`;
+    return `最低 ${currencySymbol.value} ${formatMoney(ch.minAmount)}`;
   }
   if (hasMax) {
-    return `最高 ¥ ${formatMoney(ch.maxAmount)}`;
+    return `最高 ${currencySymbol.value} ${formatMoney(ch.maxAmount)}`;
   }
   return '';
 });
@@ -633,7 +636,7 @@ const nextBonusTierHint = computed(() => {
   const next = activeBonusTiers.value.find((t) => numericAmount.value < t.minAmount);
   if (!next) return '';
   const gap = toDecimal(next.minAmount).minus(numericAmount.value).toFixed(2);
-  return `再充 ¥${gap} 可享 ${formatBonusRate(next.bonusRate)}% 阶梯加赠`;
+  return `再充 ${currencySymbol.value}${gap} 可享 ${formatBonusRate(next.bonusRate)}% 阶梯加赠`;
 });
 
 function pickChannel(channel: H5PayChannelItem): void {
@@ -762,11 +765,11 @@ async function handleSubmit(): Promise<void> {
   }
 
   if (toDecimal(channel.minAmount).gt(0) && compareMoney(amountInput.value, channel.minAmount) < 0) {
-    showToast(`当前通道单笔最低充值 ¥${formatMoney(channel.minAmount)}`);
+    showToast(`当前通道单笔最低充值 ${currencySymbol.value}${formatMoney(channel.minAmount)}`);
     return;
   }
   if (toDecimal(channel.maxAmount).gt(0) && compareMoney(amountInput.value, channel.maxAmount) > 0) {
-    showToast(`当前通道单笔最高充值 ¥${formatMoney(channel.maxAmount)}`);
+    showToast(`当前通道单笔最高充值 ${currencySymbol.value}${formatMoney(channel.maxAmount)}`);
     return;
   }
 

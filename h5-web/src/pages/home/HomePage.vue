@@ -5,15 +5,22 @@
       <template v-else>
         <header class="home-header">
           <div class="brand-left">
-            <span class="brand-crown">♛</span>
+            <img
+              v-if="brand.siteLogoUrl"
+              :src="brand.siteLogoUrl"
+              :alt="siteName"
+              class="brand-logo-img"
+              style="width:32px;height:32px;border-radius:8px;object-fit:cover;flex-shrink:0"
+            />
+            <span v-else class="brand-crown">♛</span>
             <div>
               <div class="brand-name gold-text">{{ siteName }}</div>
-              <div class="brand-tag">{{ t('home.brandTag') }}</div>
+              <div class="brand-tag">{{ brand.brandTagline || t('home.brandTag') }}</div>
             </div>
           </div>
 
           <div class="header-actions">
-            <button type="button" class="service-pill tap-press" @click="openCustomerServicePopup">
+            <button v-if="features.enableLiveChat" type="button" class="service-pill tap-press" @click="openCustomerServicePopup">
               <van-icon name="chat-o" />
               <span>{{ t('home.onlineServiceBtn') }}</span>
             </button>
@@ -28,8 +35,8 @@
           </div>
         </header>
 
-        <section v-if="shouldShowHomeBanner" class="pwa-home-banner">
-          <img src="/icons/icon-192.png" alt="Game Next" class="pwa-home-banner__icon" />
+        <section v-if="shouldShowHomeBanner && features.enablePwaBanner" class="pwa-home-banner">
+          <img :src="brand.pwaIcon192Url || '/icons/icon-192.png'" :alt="siteName" class="pwa-home-banner__icon" />
           <div class="pwa-home-banner__body">
             <div class="pwa-home-banner__title">{{ isZh ? '安装桌面版 · 全屏秒开更流畅' : 'Add to Home Screen' }}</div>
             <div class="pwa-home-banner__sub">{{ isZh ? '免下载安装包 · 桌面图标一键直达' : 'Launch full-screen anytime' }}</div>
@@ -79,8 +86,8 @@
       <div v-if="marqueeNotices.length > 0" class="notice-bar-wrap">
         <van-notice-bar
           left-icon="volume-o"
-          background="rgba(21, 24, 33, 0.92)"
-          color="#f4dc8f"
+          background="var(--bg-card)"
+          color="var(--gold-light)"
           :scrollable="false"
           class="home-notice-bar"
         >
@@ -116,7 +123,7 @@
             <span class="jackpot-pool-label">{{ isZh ? '实时累计奖池' : 'LIVE JACKPOT' }}</span>
           </div>
           <div class="jackpot-pool-value mono-num gold-text">
-            ¥ {{ formatJackpotPool(displayJackpotPool) }}
+            {{ currencySymbol }} {{ formatJackpotPool(displayJackpotPool) }}
           </div>
         </div>
         <div v-if="jackpotWinners.length > 0" class="jackpot-ticker-row">
@@ -137,7 +144,7 @@
                 在 {{ winner.gameName || '热门游戏' }} 喜中
               </span>
               <span class="ticker-amount mono-num gold-text">
-                ¥ {{ formatJackpotAmount(winner.winAmount ?? winner.amount) }}
+                {{ currencySymbol }} {{ formatJackpotAmount(winner.winAmount ?? winner.amount) }}
               </span>
             </van-swipe-item>
           </van-swipe>
@@ -157,7 +164,7 @@
             {{ isZh ? '首充即送 100% 专属福利金' : '100% First Deposit Bonus' }}
           </div>
           <div class="first-deposit-promo__sub">
-            {{ isZh ? '极速入账 · 最低 ¥50 起充，最高立领丰厚礼金' : 'Instant credit · Min ¥50 deposit' }}
+            {{ isZh ? `极速入账 · 最低 ${currencySymbol}50 起充，最高立领丰厚礼金` : `Instant credit · Min ${currencySymbol}50 deposit` }}
           </div>
         </div>
         <div class="first-deposit-promo__cta">
@@ -201,7 +208,7 @@
       </div>
     </section>
 
-    <section class="section-block">
+    <section v-if="features.enableLottery" class="section-block">
       <div class="section-head">
         <h2 class="section-title">{{ t('home.lotterySectionTitle') }}</h2>
         <span class="section-tip">{{ t('home.lotterySectionTip') }}</span>
@@ -225,7 +232,7 @@
       </div>
     </section>
 
-    <section class="section-block">
+    <section v-if="features.enableThirdGames" class="section-block">
       <div class="section-head">
         <h2 class="section-title">{{ t('home.hallSectionTitle') }}</h2>
         <span class="section-tip">{{ t('home.hallSectionTip') }}</span>
@@ -406,6 +413,7 @@
 </template>
 
 <script setup lang="ts">
+import { currencySymbol } from '@/shared/utils/currency';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { showConfirmDialog, showToast } from 'vant';
@@ -436,7 +444,7 @@ import GameSimDialog from './components/GameSimDialog.vue';
 
 const router = useRouter();
 const authStore = useAuthStore();
-const { siteName, serviceUrl } = usePublicConfig();
+const { siteName, serviceUrl, brand, features } = usePublicConfig();
 const { isZh, toggleLocale, t } = useI18n();
 const { shouldShowHomeBanner, triggerPwaInstall, dismissInstallBanner } = usePwaInstall();
 

@@ -7,6 +7,7 @@ import com.gamenext.system.dto.*;
 import com.gamenext.system.entity.SysI18nMessage;
 import com.gamenext.system.entity.SysNotifyChannel;
 import com.gamenext.system.entity.SysNotifyLog;
+import com.gamenext.system.service.SiteConfigService;
 import com.gamenext.system.service.SysAreaCodeService;
 import com.gamenext.system.service.SysAuditLogService;
 import com.gamenext.system.service.SysConfigService;
@@ -37,6 +38,7 @@ public class AdminSystemController {
     private final SysIpWhitelistService sysIpWhitelistService;
     private final SysNotifyChannelService sysNotifyChannelService;
     private final SysI18nMessageService sysI18nMessageService;
+    private final SiteConfigService siteConfigService;
 
     // ==================== 管理员管理 ====================
 
@@ -334,5 +336,26 @@ public class AdminSystemController {
     public Result<Void> deleteI18nMessage(@PathVariable Long id) {
         sysI18nMessageService.delete(id);
         return Result.ok();
+    }
+
+    // ==================== 白标站点配置中心（Spec 48） ====================
+
+    @PreAuthorize("@perm.has('system:site-config:view')")
+    @GetMapping("/site-config")
+    public Result<SiteConfigBundleVO> getSiteConfig() {
+        return Result.ok(siteConfigService.getSiteConfigBundle());
+    }
+
+    @AuditLog(module = "系统管理", action = "更新站点白标配置")
+    @PreAuthorize("@perm.has('system:site-config:edit')")
+    @PutMapping("/site-config")
+    public Result<SiteConfigBundleVO> saveSiteConfig(@RequestBody SiteConfigSaveReq req) {
+        return Result.ok(siteConfigService.saveSiteConfigBundle(req));
+    }
+
+    @PreAuthorize("@perm.has('system:site-config:view')")
+    @GetMapping("/site-config/checklist")
+    public Result<SiteSetupChecklistVO> getSiteSetupChecklist() {
+        return Result.ok(siteConfigService.getSetupChecklist());
     }
 }

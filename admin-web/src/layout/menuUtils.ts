@@ -48,6 +48,7 @@ const iconMap: Record<string, Component> = {
   menus: MenuIcon,
   menu: MenuIcon,
   configs: Setting,
+  'site-config': Setting,
   config: Setting,
   'audit-logs': Document,
   audit: Document,

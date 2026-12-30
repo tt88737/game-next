@@ -16,7 +16,7 @@
 
       <div class="sim-balance-bar">
         <span class="balance-label">可用余额</span>
-        <span class="balance-val mono-num gold-text">¥ {{ formatMoney(walletBalance) }}</span>
+        <span class="balance-val mono-num gold-text">{{ currencySymbol }} {{ formatMoney(walletBalance) }}</span>
       </div>
 
       <div class="sim-section">
@@ -47,7 +47,7 @@
             :class="{ 'is-active': betAmount === String(chip) }"
             @click="betAmount = String(chip)"
           >
-            ¥{{ chip }}
+            {{ currencySymbol }}{{ chip }}
           </button>
         </div>
         <van-field
@@ -68,7 +68,7 @@
         class="submit-btn"
         @click="handleSubmit"
       >
-        立即试玩结算（¥ {{ formatMoney(betAmount) }}）
+        立即试玩结算（{{ currencySymbol }} {{ formatMoney(betAmount) }}）
       </van-button>
 
       <div v-if="lastResult" class="result-banner" :class="isWinResult(lastResult) ? 'is-win' : 'is-lose'">
@@ -76,7 +76,7 @@
           {{ isWinResult(lastResult) ? '试玩中奖！' : '本次未中奖' }}
         </div>
         <div class="result-banner__meta mono-num">
-          派奖 ¥ {{ formatMoney(lastResult.winAmount) }} · 单号 {{ lastResult.roundOrderNo }}
+          派奖 {{ currencySymbol }} {{ formatMoney(lastResult.winAmount) }} · 单号 {{ lastResult.roundOrderNo }}
         </div>
       </div>
 
@@ -96,9 +96,9 @@
               <div class="round-time">{{ formatDateTime(item.createTime) }}</div>
             </div>
             <div class="round-row__right mono-num">
-              <div class="round-bet">投 ¥{{ formatMoney(item.betAmount) }}</div>
+              <div class="round-bet">投 {{ currencySymbol }}{{ formatMoney(item.betAmount) }}</div>
               <div :class="isWinResult(item) ? 'win-text' : 'lose-text'">
-                {{ isWinResult(item) ? `+¥${formatMoney(item.winAmount)}` : '¥0.00' }}
+                {{ isWinResult(item) ? `+${currencySymbol}${formatMoney(item.winAmount)}` : `${currencySymbol}0.00` }}
               </div>
             </div>
           </div>
@@ -109,6 +109,7 @@
 </template>
 
 <script setup lang="ts">
+import { currencySymbol } from '@/shared/utils/currency';
 import { ref, watch } from 'vue';
 import { showToast } from 'vant';
 import { gameApi } from '@/api/game';
@@ -193,7 +194,7 @@ async function handleSubmit(): Promise<void> {
       outcome: outcome.value,
     });
     lastResult.value = result;
-    showToast(isWinResult(result) ? `试玩中奖 +¥${formatMoney(result.winAmount)}` : '试玩已结算');
+    showToast(isWinResult(result) ? `试玩中奖 +${currencySymbol.value}${formatMoney(result.winAmount)}` : '试玩已结算');
     emit('settled');
     void loadRounds();
   } catch (error) {

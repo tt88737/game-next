@@ -1,6 +1,9 @@
 package com.gamenext.member.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.gamenext.common.api.SysConfigQueryApi;
 import com.gamenext.common.api.WalletInitApi;
 import com.gamenext.common.exception.BizException;
 import com.gamenext.common.exception.ErrorCode;
@@ -68,6 +71,8 @@ public class MemberAuthService {
     private final WalletInitApi walletInitApi;
     private final MemberRiskService memberRiskService;
     private final OtpService otpService;
+    private final SysConfigQueryApi sysConfigQueryApi;
+    private final ObjectMapper objectMapper;
     private final ObjectProvider<StringRedisTemplate> stringRedisTemplateProvider;
 
     @Value("${game-next.auth.register-rate-limit-max:5}")
@@ -91,6 +96,7 @@ public class MemberAuthService {
     public H5AuthResp register(H5RegisterReq req, String clientIp, String userAgent, String deviceFp) {
         checkRegisterIpRateLimit(clientIp);
         String account = req.getAccount().trim();
+        validateRegisterFeaturePolicy(account, req.getInviteCode());
         Long count = memberUserMapper.selectCount(
                 new LambdaQueryWrapper<MemberUser>().eq(MemberUser::getAccount, account)
         );
@@ -219,6 +225,39 @@ public class MemberAuthService {
         user.setPasswordHash(passwordEncoder.encode(req.getNewPassword()));
         user.setUpdateTime(LocalDateTime.now(ZoneOffset.UTC));
         memberUserMapper.updateById(user);
+    }
+
+    private void validateRegisterFeaturePolicy(String account, String inviteCode) {
+        String json = sysConfigQueryApi.getString("site_feature_flags_json", null);
+        if (!StringUtils.hasText(json)) {
+            return;
+        }
+        try {
+            Map<String, Object> flags = objectMapper.readValue(json, new TypeReference<>() {});
+            boolean requireInviteCode = Boolean.TRUE.equals(flags.get("requireInviteCode"))
+                    || "true".equalsIgnoreCase(String.valueOf(flags.get("requireInviteCode")));
+            if (requireInviteCode && !StringUtils.hasText(inviteCode)) {
+                throw new BizException(ErrorCode.PARAM_ERROR, "当前站点注册需要填写邀请码");
+            }
+            Object modeRaw = flags.get("registerMode");
+            if (modeRaw instanceof String mode) {
+                String normalized = mode.trim().toUpperCase(Locale.ROOT);
+                if ("PHONE_ONLY".equals(normalized) && !account.matches("^\\+?[0-9]{7,15}$")) {
+                    throw new BizException(ErrorCode.PARAM_ERROR, "当前站点仅支持手机号注册");
+                }
+                if ("EMAIL_ONLY".equals(normalized) && !account.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
+                    throw new BizException(ErrorCode.PARAM_ERROR, "当前站点仅支持邮箱注册");
+                }
+                if ("USERNAME_ONLY".equals(normalized) && (!account.matches("^[a-zA-Z][a-zA-Z0-9_]{3,19}$"))) {
+                    throw new BizException(ErrorCode.PARAM_ERROR, "当前站点仅支持字母开头的普通账号注册（4~20位字母数字下划线）");
+                }
+            }
+        } catch (BizException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            log.error("解析站点注册策略失败，已拒绝注册以保证安全: {}", ex.getMessage());
+            throw new BizException(ErrorCode.SYSTEM_ERROR, "站点注册策略配置异常，请稍后重试");
+        }
     }
 
     private void checkRegisterIpRateLimit(String clientIp) {

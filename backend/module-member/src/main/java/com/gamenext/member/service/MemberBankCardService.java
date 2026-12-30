@@ -2,6 +2,9 @@ package com.gamenext.member.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.gamenext.common.api.SysConfigQueryApi;
 import com.gamenext.common.exception.BizException;
 import com.gamenext.common.exception.ErrorCode;
 import com.gamenext.common.security.SecurityUtils;
@@ -17,6 +20,7 @@ import org.springframework.util.StringUtils;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Service
@@ -26,6 +30,8 @@ public class MemberBankCardService {
     private static final Set<String> ALLOWED_ACCOUNT_TYPES = Set.of("BANK", "USDT", "EWALLET");
 
     private final MemberBankCardMapper memberBankCardMapper;
+    private final SysConfigQueryApi sysConfigQueryApi;
+    private final ObjectMapper objectMapper;
 
     public List<BankCardVO> listMyBankCards() {
         Long userId = SecurityUtils.getCurrentUserId();
@@ -57,6 +63,7 @@ public class MemberBankCardService {
         if (!ALLOWED_ACCOUNT_TYPES.contains(accountType)) {
             throw new BizException(ErrorCode.PARAM_ERROR, "账户类型仅支持 BANK/USDT/EWALLET");
         }
+        assertWithdrawAccountTypeEnabled(accountType);
         String network = req.getNetwork() == null ? "" : req.getNetwork().trim();
         int isDefault = (req.getIsDefault() != null && req.getIsDefault() == 1) ? 1 : 0;
 
@@ -81,5 +88,36 @@ public class MemberBankCardService {
         card.setCreateTime(LocalDateTime.now(ZoneOffset.UTC));
         memberBankCardMapper.insert(card);
         return card.getId();
+    }
+
+    private void assertWithdrawAccountTypeEnabled(String accountType) {
+        String raw = sysConfigQueryApi.getString("site_feature_flags_json", null);
+        if (!StringUtils.hasText(raw)) {
+            return;
+        }
+        try {
+            Map<String, Object> flags = objectMapper.readValue(raw, new TypeReference<>() {});
+            Object wtObj = flags.get("enabledWithdrawTypes");
+            if (!(wtObj instanceof List<?> list) || list.isEmpty()) {
+                return;
+            }
+            List<String> enabled = list.stream()
+                    .filter(String.class::isInstance)
+                    .map(s -> ((String) s).trim().toUpperCase())
+                    .toList();
+            boolean allowed = switch (accountType) {
+                case "BANK" -> enabled.contains("BANK_CARD");
+                case "USDT" -> enabled.contains("USDT_TRC20");
+                case "EWALLET" -> enabled.contains("UPI") || enabled.contains("PIX");
+                default -> false;
+            };
+            if (!allowed) {
+                throw new BizException(ErrorCode.FORBIDDEN, "当前站点未开启该收款账户类型：" + accountType);
+            }
+        } catch (BizException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new BizException(ErrorCode.SYSTEM_ERROR, "站点提现策略配置异常，请联系管理员");
+        }
     }
 }

@@ -160,13 +160,26 @@ class ButtonRbacIntegrationTest {
                 .andReturn();
         assertNoButtonMenuInTree(readData(refreshedMenusRes));
 
-        // 无需重新登录，再次调用 PUT /admin/system/configs/1 成功 (200)
+        // 无需重新登录，再次调用 PUT /admin/system/configs/2（非白标受管参数 min_withdraw_amount）成功 (200)
+        String safeUpdateBody = objectMapper.writeValueAsString(Map.of(
+                "configName", "最低提现金额",
+                "configValue", "100",
+                "configGroup", "finance",
+                "remark", "权限刷新测试"
+        ));
+        mockMvc.perform(put("/api/v1/admin/system/configs/2")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + auditorToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(safeUpdateBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+
+        // 而受保护的白标品牌参数 site_name (id=1) 会被拒绝 (40300)
         mockMvc.perform(put("/api/v1/admin/system/configs/1")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + auditorToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(updateConfigBody))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(0));
+                .andExpect(jsonPath("$.code").value(40300));
 
         // 仍未分配 finance:wallet:adjust，调账接口依然返回 403
         mockMvc.perform(post("/api/v1/admin/finance/manual-adjust")

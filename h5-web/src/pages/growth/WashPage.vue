@@ -25,21 +25,21 @@
           </div>
 
           <div class="hero-amount mono-num gold-text">
-            ¥ {{ formatMoney(washInfo?.estimatedWashAmount) }}
+            {{ currencySymbol }} {{ formatMoney(washInfo?.estimatedWashAmount) }}
           </div>
 
           <div class="hero-metrics">
             <div class="metric-item">
               <div class="metric-label">待洗码有效投注</div>
               <div class="metric-value mono-num">
-                ¥ {{ formatMoney(washInfo?.pendingBetAmount) }}
+                {{ currencySymbol }} {{ formatMoney(washInfo?.pendingBetAmount) }}
               </div>
             </div>
             <div class="metric-divider" />
             <div class="metric-item">
               <div class="metric-label">最低领取门槛</div>
               <div class="metric-value mono-num">
-                ¥ {{ formatMoney(minClaimThreshold) }}
+                {{ currencySymbol }} {{ formatMoney(minClaimThreshold) }}
               </div>
             </div>
           </div>
@@ -54,14 +54,14 @@
               loading-text="正在洗码入账..."
               @click="handleClaimWash"
             >
-              {{ isReachThreshold ? '一键洗码' : `未满 ¥ ${formatMoney(minClaimThreshold)} 暂不可领` }}
+              {{ isReachThreshold ? '一键洗码' : `未满 ${currencySymbol} ${formatMoney(minClaimThreshold)} 暂不可领` }}
             </van-button>
           </div>
 
           <div v-if="!isReachThreshold" class="threshold-progress-box">
             <div class="threshold-progress-head">
-              <span>距 ¥ {{ formatMoney(minClaimThreshold) }} 门槛进度</span>
-              <span class="mono-num gold-text">{{ thresholdProgress }}%（还差 ¥ {{ remainingToThreshold }}）</span>
+              <span>距 {{ currencySymbol }} {{ formatMoney(minClaimThreshold) }} 门槛进度</span>
+              <span class="mono-num gold-text">{{ thresholdProgress }}%（还差 {{ currencySymbol }} {{ remainingToThreshold }}）</span>
             </div>
             <van-progress
               :percentage="thresholdProgress"
@@ -130,7 +130,7 @@
           <ul class="rules-list">
             <li>自研彩票与三方游戏有效投注结算后，系统自动按当前 VIP 洗码率累计至会员洗码池。</li>
             <li>VIP 0 ~ VIP 10 对应洗码比例范围为 <span class="mono-num">0.10% ~ 1.00%</span>，等级越高返水越多。</li>
-            <li>洗码池最低领取门槛为 <span class="mono-num">¥ 1.00</span>，手动点击「一键洗码」后清零洗码池。</li>
+            <li>洗码池最低领取门槛为 <span class="mono-num">{{ currencySymbol }} 1.00</span>，手动点击「一键洗码」后清零洗码池。</li>
             <li>洗码返水实时入账主钱包，并同步增加 <span class="mono-num">1x</span> 有效打码量。</li>
           </ul>
         </section>
@@ -164,11 +164,11 @@
                   <span class="mono-num">{{ rec.orderNo || `#${rec.id}` }}</span>
                 </div>
                 <span class="record-amount mono-num gold-text">
-                  +¥ {{ formatMoney(rec.washAmount ?? rec.amount ?? 0) }}
+                  +{{ currencySymbol }} {{ formatMoney(rec.washAmount ?? rec.amount ?? 0) }}
                 </span>
               </div>
               <div class="record-item__metrics mono-num">
-                <span>{{ t('wash.betAmountLabel') }}: ¥ {{ formatMoney(rec.betAmount) }}</span>
+                <span>{{ t('wash.betAmountLabel') }}: {{ currencySymbol }} {{ formatMoney(rec.betAmount) }}</span>
                 <span>{{ t('wash.rateLabel') }}: {{ formatRate(rec.washRate) }}</span>
               </div>
               <div class="record-item__time">
@@ -196,6 +196,7 @@
 </template>
 
 <script setup lang="ts">
+import { currencySymbol } from '@/shared/utils/currency';
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { showSuccessToast, showToast } from 'vant';
@@ -296,14 +297,14 @@ async function fetchWashInfo(): Promise<void> {
 async function handleClaimWash(): Promise<void> {
   if (claiming.value) return;
   if (!isReachThreshold.value) {
-    showToast(`未达到最低洗码门槛 ¥ ${formatMoney(minClaimThreshold.value)}`);
+    showToast(`未达到最低洗码门槛 ${currencySymbol.value} ${formatMoney(minClaimThreshold.value)}`);
     return;
   }
 
   claiming.value = true;
   try {
     const res = await growthApi.claimWash();
-    showSuccessToast(`洗码成功，已入账 ¥ ${formatMoney(res.amount)}`);
+    showSuccessToast(`洗码成功，已入账 ${currencySymbol.value} ${formatMoney(res.amount)}`);
     await Promise.all([fetchWashInfo(), fetchWashRecords(1, false)]);
   } catch (error) {
     showToast(error instanceof ApiError ? error.message : '洗码领取失败');

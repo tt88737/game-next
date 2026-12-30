@@ -4,6 +4,7 @@ import vantEnUS from 'vant/es/locale/lang/en-US';
 import vantZhCN from 'vant/es/locale/lang/zh-CN';
 import { enUS } from './en-US';
 import { zhCN } from './zh-CN';
+import { getCurrencySymbol } from '@/shared/utils/currency';
 
 export type AppLocale = 'zh-CN' | 'en-US';
 
@@ -118,10 +119,13 @@ export function t(key: string, params?: Record<string, string | number>): string
     resolveMessage(messagesMap['zh-CN'], key) ??
     key;
 
-  if (!params) return template;
+  const mergedParams: Record<string, string | number> = {
+    symbol: getCurrencySymbol(),
+    ...(params ?? {}),
+  };
 
   return template.replace(/\{(\w+)\}/g, (_, paramKey: string) => {
-    const val = params[paramKey];
+    const val = mergedParams[paramKey];
     return val !== undefined && val !== null ? String(val) : `{${paramKey}}`;
   });
 }

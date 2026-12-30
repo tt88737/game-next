@@ -1,14 +1,20 @@
 <script setup lang="ts">
-import { nextTick, reactive, ref } from 'vue'
+import { nextTick, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { CopyDocument, Key, Lock, User } from '@element-plus/icons-vue'
 import { ElMessage, type FormInstance, type FormRules, type InputInstance } from 'element-plus'
 import QrCodeSvg from '@/components/QrCodeSvg.vue'
 import { useAuthStore } from '@/stores/auth'
+import { useSiteBrandStore } from '@/stores/siteBrand'
 
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+const siteBrandStore = useSiteBrandStore()
+
+onMounted(() => {
+  void siteBrandStore.loadPublicBrand()
+})
 
 const formRef = ref<FormInstance>()
 const totpInputRef = ref<InputInstance>()
@@ -143,9 +149,15 @@ async function handleBindAndLogin(): Promise<void> {
   <div class="login-page">
     <div class="login-card">
       <div class="login-header">
-        <div class="login-logo">GN</div>
-        <h1 class="login-title">Game Next 运营管理后台</h1>
-        <p class="login-subtitle">Phase 1 单轨 RBAC 与钱包财务中枢</p>
+        <img
+          v-if="siteBrandStore.siteLogoUrl"
+          :src="siteBrandStore.siteLogoUrl"
+          alt="logo"
+          class="mx-auto mb-3 h-12 w-12 rounded-xl object-cover shadow"
+        />
+        <div v-else class="login-logo">{{ siteBrandStore.badgeText }}</div>
+        <h1 class="login-title">{{ siteBrandStore.siteName }} 运营管理后台</h1>
+        <p class="login-subtitle">{{ siteBrandStore.brandTagline }}</p>
       </div>
 
       <el-form

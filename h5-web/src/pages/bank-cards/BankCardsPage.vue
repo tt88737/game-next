@@ -217,20 +217,38 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { showSuccessToast, showToast } from 'vant';
 import { financeApi } from '@/api/finance';
 import type { BankCardItem, CreateBankCardReq, WithdrawAccountType } from '@/api/types';
+import { usePublicConfig } from '@/shared/config/publicConfig';
 import { getWithdrawAccountMeta, maskCardNo } from '@/shared/utils/format';
 import { useAuthStore } from '@/stores/auth';
 import { ApiError } from '@/utils/http';
 
-const ACCOUNT_TYPE_OPTIONS: Array<{ value: WithdrawAccountType; label: string }> = [
+const { features } = usePublicConfig();
+
+const ALL_ACCOUNT_TYPE_OPTIONS: Array<{ value: WithdrawAccountType; label: string }> = [
   { value: 'BANK', label: '银行卡' },
   { value: 'USDT', label: 'USDT 钱包' },
   { value: 'EWALLET', label: '电子钱包' },
 ];
+
+const ACCOUNT_TYPE_OPTIONS = computed(() => {
+  const enabled = features.value.enabledWithdrawTypes;
+  if (!Array.isArray(enabled) || enabled.length === 0) return ALL_ACCOUNT_TYPE_OPTIONS;
+  const allowBank = enabled.includes('BANK_CARD');
+  const allowUsdt = enabled.includes('USDT_TRC20');
+  const allowEwallet = enabled.includes('UPI') || enabled.includes('PIX');
+  const filtered = ALL_ACCOUNT_TYPE_OPTIONS.filter((opt) => {
+    if (opt.value === 'BANK') return allowBank;
+    if (opt.value === 'USDT') return allowUsdt;
+    if (opt.value === 'EWALLET') return allowEwallet;
+    return true;
+  });
+  return filtered.length > 0 ? filtered : ALL_ACCOUNT_TYPE_OPTIONS;
+});
 const USDT_NETWORKS = ['TRC20', 'ERC20'] as const;
 const COMMON_BANKS = [
   '中国工商银行',
@@ -278,6 +296,10 @@ function switchAccountType(accountType: WithdrawAccountType): void {
 }
 
 function openPopup(): void {
+  const allowed = ACCOUNT_TYPE_OPTIONS.value;
+  if (allowed.length > 0 && !allowed.some((opt) => opt.value === form.accountType)) {
+    resetFormFields(allowed[0].value);
+  }
   showPopup.value = true;
 }
 

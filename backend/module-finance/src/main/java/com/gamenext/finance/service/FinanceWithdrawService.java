@@ -67,6 +67,7 @@ public class FinanceWithdrawService {
         Long userId = SecurityUtils.getCurrentUserId();
         memberQueryApi.getRequiredActiveMember(userId);
         BankCardSnapshotDTO bankCard = memberQueryApi.getOwnedBankCard(userId, req.getBankCardId());
+        assertWithdrawAccountTypeEnabled(bankCard == null ? null : bankCard.getAccountType());
 
         FinanceWallet wallet = walletMapper.selectById(userId);
         if (wallet == null) {
@@ -490,6 +491,41 @@ public class FinanceWithdrawService {
             return objectMapper.writeValueAsString(dto);
         } catch (JsonProcessingException e) {
             throw new BizException(ErrorCode.SYSTEM_ERROR, "银行卡快照序列化失败");
+        }
+    }
+
+    private void assertWithdrawAccountTypeEnabled(String accountType) {
+        if (!StringUtils.hasText(accountType)) {
+            return;
+        }
+        String raw = sysConfigQueryApi.getString("site_feature_flags_json", null);
+        if (!StringUtils.hasText(raw)) {
+            return;
+        }
+        try {
+            Map<String, Object> flags = objectMapper.readValue(raw, new com.fasterxml.jackson.core.type.TypeReference<>() {});
+            Object wtObj = flags.get("enabledWithdrawTypes");
+            if (!(wtObj instanceof List<?> list) || list.isEmpty()) {
+                return;
+            }
+            List<String> enabled = list.stream()
+                    .filter(String.class::isInstance)
+                    .map(s -> ((String) s).trim().toUpperCase())
+                    .toList();
+            String norm = accountType.trim().toUpperCase();
+            boolean allowed = switch (norm) {
+                case "BANK" -> enabled.contains("BANK_CARD");
+                case "USDT" -> enabled.contains("USDT_TRC20");
+                case "EWALLET" -> enabled.contains("UPI") || enabled.contains("PIX");
+                default -> true;
+            };
+            if (!allowed) {
+                throw new BizException(ErrorCode.FORBIDDEN, "当前站点未开启该提现账户类型：" + norm);
+            }
+        } catch (BizException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new BizException(ErrorCode.SYSTEM_ERROR, "站点提现策略配置异常，请联系管理员");
         }
     }
 

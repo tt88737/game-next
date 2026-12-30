@@ -6,7 +6,9 @@ import '@/styles/theme.css';
 import App from './App.vue';
 import { router } from './router';
 import { refreshPublicConfig } from '@/shared/config/publicConfig';
+import { hydrateCachedTheme } from '@/shared/theme/themeEngine';
 
+hydrateCachedTheme();
 void refreshPublicConfig();
 
 const app = createApp(App);

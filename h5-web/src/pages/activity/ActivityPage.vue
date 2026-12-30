@@ -75,9 +75,9 @@
 
               <div class="threshold-row">
                 <span>今日已审充值：</span>
-                <span class="mono-num highlight-num">¥ {{ formatMoney(checkInInfo?.todayRecharge) }}</span>
+                <span class="mono-num highlight-num">{{ currencySymbol }} {{ formatMoney(checkInInfo?.todayRecharge) }}</span>
                 <span class="divider-dot">·</span>
-                <span>门槛 ≥ <span class="mono-num">¥ {{ formatMoney(checkInMinRecharge) }}</span></span>
+                <span>门槛 ≥ <span class="mono-num">{{ currencySymbol }} {{ formatMoney(checkInMinRecharge) }}</span></span>
               </div>
 
               <div class="checkin-actions">
@@ -125,7 +125,7 @@
                   }"
                 >
                   <div class="checkin-day">第 {{ item.day }} 天</div>
-                  <div class="checkin-amount mono-num">¥{{ formatMoney(item.rewardAmount, 0) }}</div>
+                  <div class="checkin-amount mono-num">{{ currencySymbol }}{{ formatMoney(item.rewardAmount, 0) }}</div>
                   <div class="checkin-state">
                     {{
                       isCheckInDayClaimed(item.day)
@@ -156,7 +156,7 @@
                 <div>
                   <div class="hero-label">历史首充金额</div>
                   <div class="hero-value mono-num gold-text">
-                    ¥ {{ formatMoney(firstRechargeInfo?.firstRechargeAmount) }}
+                    {{ currencySymbol }} {{ formatMoney(firstRechargeInfo?.firstRechargeAmount) }}
                   </div>
                 </div>
                 <van-tag :type="firstRechargeInfo?.claimed ? 'success' : 'warning'" plain round>
@@ -179,7 +179,7 @@
               >
                 {{
                   firstRechargeInfo?.matchedGearNo
-                    ? `立即领取第 ${firstRechargeInfo.matchedGearNo} 档（¥ ${formatMoney(firstRechargeInfo.matchedReward)}）`
+                    ? `立即领取第 ${firstRechargeInfo.matchedGearNo} 档（${currencySymbol} ${formatMoney(firstRechargeInfo.matchedReward)}）`
                     : '首充暂未达最低门槛'
                 }}
               </van-button>
@@ -194,10 +194,10 @@
               >
                 <div class="gear-info">
                   <div class="gear-title">
-                    第 {{ tier.gearNo }} 档 · 首充满 <span class="mono-num">¥{{ formatMoney(tier.minAmount, 0) }}</span>
+                    第 {{ tier.gearNo }} 档 · 首充满 <span class="mono-num">{{ currencySymbol }}{{ formatMoney(tier.minAmount, 0) }}</span>
                   </div>
                   <div class="gear-bonus mono-num gold-text">
-                    赠 ¥ {{ formatMoney(tier.rewardAmount) }}
+                    赠 {{ currencySymbol }} {{ formatMoney(tier.rewardAmount) }}
                   </div>
                 </div>
                 <van-button
@@ -284,7 +284,7 @@
                   >
                     <div class="slot-label">{{ getSlotByNo(slotNo)?.label || `奖池 ${slotNo}` }}</div>
                     <div class="slot-amount mono-num">
-                      ¥{{ formatMoney(getSlotByNo(slotNo)?.rewardAmount) }}
+                      {{ currencySymbol }}{{ formatMoney(getSlotByNo(slotNo)?.rewardAmount) }}
                     </div>
                   </div>
                 </template>
@@ -306,7 +306,7 @@
                 <div>
                   <div class="hero-label">累计有效投注</div>
                   <div class="hero-value mono-num gold-text">
-                    ¥ {{ formatMoney(newUserTotalBet) }}
+                    {{ currencySymbol }} {{ formatMoney(newUserTotalBet) }}
                   </div>
                 </div>
                 <van-tag type="warning" plain round>申请 → 审核 → 领取</van-tag>
@@ -321,15 +321,15 @@
                 <div class="gear-info">
                   <div class="gear-title-row">
                     <span class="gear-title">
-                      第 {{ gift.gearNo }} 档 · 有效投注满 ¥{{ formatMoney(gift.requiredBet, 0) }}
+                      第 {{ gift.gearNo }} 档 · 有效投注满 {{ currencySymbol }}{{ formatMoney(gift.requiredBet, 0) }}
                     </span>
                     <van-tag :type="formatNewUserStatus(gift.status).tagType" plain round>
                       {{ formatNewUserStatus(gift.status).label }}
                     </van-tag>
                   </div>
                   <div class="gear-sub">
-                    门槛：<span class="mono-num">¥ {{ formatMoney(gift.requiredBet) }}</span>
-                    · 奖励：<span class="mono-num highlight-num">¥ {{ formatMoney(gift.rewardAmount) }}</span>
+                    门槛：<span class="mono-num">{{ currencySymbol }} {{ formatMoney(gift.requiredBet) }}</span>
+                    · 奖励：<span class="mono-num highlight-num">{{ currencySymbol }} {{ formatMoney(gift.rewardAmount) }}</span>
                   </div>
                   <div v-if="gift.remark" class="gear-remark">备注：{{ gift.remark }}</div>
                 </div>
@@ -381,7 +381,7 @@
                 <div>
                   <div class="hero-label">首充当日净负盈利</div>
                   <div class="hero-value mono-num gold-text">
-                    ¥ {{ formatMoney(firstLossNetLoss) }}
+                    {{ currencySymbol }} {{ formatMoney(firstLossNetLoss) }}
                   </div>
                 </div>
                 <van-tag :type="firstLossStatusMeta.tagType" plain round>
@@ -391,18 +391,18 @@
 
               <div class="threshold-row">
                 <template v-if="isPositiveMoney(firstLossBackInfo?.firstRechargeAmount ?? 0)">
-                  首充金额：<span class="mono-num highlight-num">¥ {{ formatMoney(firstLossBackInfo?.firstRechargeAmount) }}</span>
+                  首充金额：<span class="mono-num highlight-num">{{ currencySymbol }} {{ formatMoney(firstLossBackInfo?.firstRechargeAmount) }}</span>
                   <span class="divider-dot">·</span>
                 </template>
                 赔付比例：<span class="mono-num highlight-num">{{ firstLossRateText }}</span>
                 <span class="divider-dot">·</span>
-                封顶金额：<span class="mono-num highlight-num">¥ {{ formatMoney(firstLossCap) }}</span>
+                封顶金额：<span class="mono-num highlight-num">{{ currencySymbol }} {{ formatMoney(firstLossCap) }}</span>
               </div>
 
               <div class="relief-reward-bar">
                 <span>可领包赔体验金</span>
                 <span class="mono-num gold-text relief-reward-val">
-                  ¥ {{ formatMoney(firstLossRewardAmount) }}
+                  {{ currencySymbol }} {{ formatMoney(firstLossRewardAmount) }}
                 </span>
               </div>
 
@@ -419,7 +419,7 @@
                   firstLossBackInfo?.claimed
                     ? '首充包赔体验金已领取'
                     : canClaimFirstLossBack
-                      ? `一键领取体验金（¥ ${formatMoney(firstLossRewardAmount)}）`
+                      ? `一键领取体验金（${currencySymbol} ${formatMoney(firstLossRewardAmount)}）`
                       : '暂未达到领取条件'
                 }}
               </van-button>
@@ -432,10 +432,10 @@
             <section class="gold-card">
               <div class="card-head">
                 <span class="card-title">兜底赔付说明</span>
-                <span class="card-sub">首充专属 · 最高 ¥ {{ formatMoney(firstLossCap, 0) }}</span>
+                <span class="card-sub">首充专属 · 最高 {{ currencySymbol }} {{ formatMoney(firstLossCap, 0) }}</span>
               </div>
               <div class="threshold-row">
-                会员完成首次充值当日，若当日有效投注产生净负盈利，系统将按首充净亏损的 {{ firstLossRateText }} 发放包赔体验金（封顶 ¥ {{ formatMoney(firstLossCap) }}），每位新会员限享 1 次。
+                会员完成首次充值当日，若当日有效投注产生净负盈利，系统将按首充净亏损的 {{ firstLossRateText }} 发放包赔体验金（封顶 {{ currencySymbol }} {{ formatMoney(firstLossCap) }}），每位新会员限享 1 次。
               </div>
             </section>
           </template>
@@ -443,7 +443,7 @@
       </van-tab>
 
       <!-- 5. 锦标赛 -->
-      <van-tab name="championship" :title="t('activity.tabChampionship')">
+      <van-tab v-if="features.enableChampionship" name="championship" :title="t('activity.tabChampionship')">
         <div class="tab-body">
           <div v-if="loadingChamp && championships.length === 0" class="loading-box">
             <van-loading size="22px" color="#d4af37">加载锦标赛列表...</van-loading>
@@ -467,10 +467,10 @@
               <div class="champ-meta">
                 <div>时间：{{ formatDateTime(item.startTime) }} ~ {{ formatDateTime(item.endTime) }}</div>
                 <div v-if="item.prizePool">
-                  奖池总额：<span class="mono-num highlight-num">¥ {{ formatMoney(item.prizePool) }}</span>
+                  奖池总额：<span class="mono-num highlight-num">{{ currencySymbol }} {{ formatMoney(item.prizePool) }}</span>
                 </div>
                 <div v-if="item.joined" class="champ-my-stat">
-                  我的流水：<span class="mono-num">¥ {{ formatMoney(item.myBetAmount) }}</span>
+                  我的流水：<span class="mono-num">{{ currencySymbol }} {{ formatMoney(item.myBetAmount) }}</span>
                   <template v-if="item.myRank">
                     <span class="divider-dot">·</span>
                     当前第 <span class="mono-num highlight-num">{{ item.myRank }}</span> 名
@@ -598,7 +598,7 @@
             <div class="gift-result-row">
               <span>入账金额</span>
               <span class="mono-num gold-text">
-                ¥ {{ formatMoney(lastGiftCodeResult.rewardAmount ?? lastGiftCodeResult.amount) }}
+                {{ currencySymbol }} {{ formatMoney(lastGiftCodeResult.rewardAmount ?? lastGiftCodeResult.amount) }}
               </span>
             </div>
             <div v-if="lastGiftCodeResult.orderNo" class="gift-result-row">
@@ -623,8 +623,8 @@
                     第 {{ pddWheelInfo?.roundNo ?? 1 }} 轮集奖进度
                   </div>
                   <div class="hero-value mono-num gold-text">
-                    ¥ {{ formatMoney(pddWheelInfo?.currentAmount) }}
-                    <span class="hero-target">/ ¥ {{ formatMoney(pddWheelTarget) }}</span>
+                    {{ currencySymbol }} {{ formatMoney(pddWheelInfo?.currentAmount) }}
+                    <span class="hero-target">/ {{ currencySymbol }} {{ formatMoney(pddWheelTarget) }}</span>
                   </div>
                 </div>
                 <van-tag :type="pddWheelStatusMeta.tagType" plain round>
@@ -695,8 +695,8 @@
                     pddWheelInfo?.status === 2
                       ? '本轮奖励已领取'
                       : canClaimPddWheel
-                        ? `满额一键领奖（¥ ${formatMoney(pddWheelTarget)}）`
-                        : `还差 ¥ ${formatMoney(pddWheelRemaining)} 可领奖`
+                        ? `满额一键领奖（${currencySymbol} ${formatMoney(pddWheelTarget)}）`
+                        : `还差 ${currencySymbol} ${formatMoney(pddWheelRemaining)} 可领奖`
                   }}
                 </van-button>
               </div>
@@ -725,9 +725,9 @@
               </div>
               <div class="threshold-row">
                 <template v-if="taskOverview?.dailyBet !== undefined || taskOverview?.weeklyBet !== undefined">
-                  今日打码：<span class="mono-num highlight-num">¥ {{ formatMoney(taskOverview?.dailyBet) }}</span>
+                  今日打码：<span class="mono-num highlight-num">{{ currencySymbol }} {{ formatMoney(taskOverview?.dailyBet) }}</span>
                   <span class="divider-dot">·</span>
-                  本周打码：<span class="mono-num highlight-num">¥ {{ formatMoney(taskOverview?.weeklyBet) }}</span>
+                  本周打码：<span class="mono-num highlight-num">{{ currencySymbol }} {{ formatMoney(taskOverview?.weeklyBet) }}</span>
                 </template>
                 <template v-else>
                   完成每日或每周有效打码目标即可一键领取对应彩金，每个周期限领 1 次。
@@ -760,7 +760,7 @@
                     </van-tag>
                   </div>
                   <div class="task-reward mono-num gold-text">
-                    +¥ {{ formatMoney(task.rewardAmount) }}
+                    +{{ currencySymbol }} {{ formatMoney(task.rewardAmount) }}
                   </div>
                 </div>
 
@@ -775,9 +775,9 @@
                     <span>
                       打码进度：
                       <span class="mono-num highlight-num">
-                        ¥ {{ formatMoney(getTaskCurrentBet(task)) }}
+                        {{ currencySymbol }} {{ formatMoney(getTaskCurrentBet(task)) }}
                       </span>
-                      / ¥ {{ formatMoney(task.targetBet) }}
+                      / {{ currencySymbol }} {{ formatMoney(task.targetBet) }}
                     </span>
                     <span class="mono-num">{{ getTaskPercent(task) }}%</span>
                   </div>
@@ -833,7 +833,7 @@
                 <div>
                   <div class="hero-label">昨日净亏损金额</div>
                   <div class="hero-value mono-num gold-text">
-                    ¥ {{ formatMoney(reliefInfo?.yesterdayLoss) }}
+                    {{ currencySymbol }} {{ formatMoney(reliefInfo?.yesterdayLoss) }}
                   </div>
                 </div>
                 <van-tag
@@ -858,7 +858,7 @@
               <div class="relief-reward-bar">
                 <span>预计可领救济金</span>
                 <span class="mono-num gold-text relief-reward-val">
-                  ¥ {{ formatMoney(reliefRewardAmount) }}
+                  {{ currencySymbol }} {{ formatMoney(reliefRewardAmount) }}
                 </span>
               </div>
 
@@ -875,7 +875,7 @@
                   reliefInfo?.claimed
                     ? '今日已领取救济金'
                     : canClaimRelief
-                      ? `一键领取救济金（¥ ${formatMoney(reliefRewardAmount)}）`
+                      ? `一键领取救济金（${currencySymbol} ${formatMoney(reliefRewardAmount)}）`
                       : '昨日净亏损暂未达门槛'
                 }}
               </van-button>
@@ -904,9 +904,9 @@
                   class="relief-row"
                   :class="{ 'is-matched': isReliefTierMatched(tier) }"
                 >
-                  <span class="mono-num">≥ ¥{{ formatMoney(tier.minLossAmount, 0) }}</span>
+                  <span class="mono-num">≥ {{ currencySymbol }}{{ formatMoney(tier.minLossAmount, 0) }}</span>
                   <span class="mono-num highlight-num relief-col-right">
-                    ¥ {{ formatMoney(tier.rewardAmount) }}
+                    {{ currencySymbol }} {{ formatMoney(tier.rewardAmount) }}
                   </span>
                 </div>
               </div>
@@ -927,7 +927,7 @@
                 <div>
                   <div class="hero-label">{{ t('activity.bindCardBonusLabel') }}</div>
                   <div class="hero-value mono-num gold-text">
-                    ¥ {{ formatMoney(bindCardAmount) }}
+                    {{ currencySymbol }} {{ formatMoney(bindCardAmount) }}
                   </div>
                 </div>
                 <van-tag
@@ -987,7 +987,7 @@
                 <div>
                   <div class="hero-label">{{ t('activity.returnBonusLabel') }}</div>
                   <div class="hero-value mono-num gold-text">
-                    ¥ {{ formatMoney(returnBonusAmount) }}
+                    {{ currencySymbol }} {{ formatMoney(returnBonusAmount) }}
                   </div>
                 </div>
                 <van-tag
@@ -1053,7 +1053,7 @@
                     {{ item.gameName || item.gameCode || t('activity.tabSuperJackpot') }}
                   </div>
                   <div class="hero-value mono-num gold-text">
-                    ¥ {{ formatMoney(item.rewardAmount ?? item.bonusAmount ?? item.amount) }}
+                    {{ currencySymbol }} {{ formatMoney(item.rewardAmount ?? item.bonusAmount ?? item.amount) }}
                   </div>
                 </div>
                 <van-tag
@@ -1170,7 +1170,7 @@
                   </div>
                   <div class="gear-sub">
                     {{ t('activity.invitationMinRecharge', { amount: formatMoney(getInvitationMinRecharge(tier), 0) }) }}
-                    · <span class="mono-num highlight-num">¥ {{ formatMoney(getTierReward(tier)) }}</span>
+                    · <span class="mono-num highlight-num">{{ currencySymbol }} {{ formatMoney(getTierReward(tier)) }}</span>
                   </div>
                 </div>
 
@@ -1210,7 +1210,7 @@
                 <div>
                   <div class="hero-label">{{ t('activity.dailyRankMyTodayBet') }}</div>
                   <div class="hero-value mono-num gold-text">
-                    ¥ {{ formatMoney(dailyRankMyBet) }}
+                    {{ currencySymbol }} {{ formatMoney(dailyRankMyBet) }}
                   </div>
                 </div>
                 <van-tag :type="dailyRankMyRank ? 'warning' : 'default'" plain round>
@@ -1230,7 +1230,7 @@
                   </template>
                 </span>
                 <span class="mono-num highlight-num relief-reward-val">
-                  ¥ {{ formatMoney(dailyRankYesterdayReward) }}
+                  {{ currencySymbol }} {{ formatMoney(dailyRankYesterdayReward) }}
                 </span>
               </div>
 
@@ -1260,15 +1260,15 @@
               <div class="rank-pool-grid">
                 <div class="rank-pool-cell">
                   <div class="rank-pool-no">TOP 1</div>
-                  <div class="rank-pool-val mono-num gold-text">¥ {{ formatMoney(dailyRankTopBonuses.top1) }}</div>
+                  <div class="rank-pool-val mono-num gold-text">{{ currencySymbol }} {{ formatMoney(dailyRankTopBonuses.top1) }}</div>
                 </div>
                 <div class="rank-pool-cell">
                   <div class="rank-pool-no">TOP 2</div>
-                  <div class="rank-pool-val mono-num gold-text">¥ {{ formatMoney(dailyRankTopBonuses.top2) }}</div>
+                  <div class="rank-pool-val mono-num gold-text">{{ currencySymbol }} {{ formatMoney(dailyRankTopBonuses.top2) }}</div>
                 </div>
                 <div class="rank-pool-cell">
                   <div class="rank-pool-no">TOP 3</div>
-                  <div class="rank-pool-val mono-num gold-text">¥ {{ formatMoney(dailyRankTopBonuses.top3) }}</div>
+                  <div class="rank-pool-val mono-num gold-text">{{ currencySymbol }} {{ formatMoney(dailyRankTopBonuses.top3) }}</div>
                 </div>
               </div>
             </section>
@@ -1294,11 +1294,11 @@
                       {{ row.account || row.usernameMasked || row.memberAccount || row.username || `User ${row.userId ?? ''}` }}
                     </div>
                     <div class="rank-bet mono-num">
-                      ¥ {{ formatMoney(row.betAmount ?? row.validBet ?? row.totalBet) }}
+                      {{ currencySymbol }} {{ formatMoney(row.betAmount ?? row.validBet ?? row.totalBet) }}
                     </div>
                   </div>
                   <div v-if="row.rewardAmount ?? row.bonusAmount" class="mono-num highlight-num">
-                    ¥ {{ formatMoney(row.rewardAmount ?? row.bonusAmount) }}
+                    {{ currencySymbol }} {{ formatMoney(row.rewardAmount ?? row.bonusAmount) }}
                   </div>
                 </div>
               </div>
@@ -1319,7 +1319,7 @@
                 <div>
                   <div class="hero-label">{{ t('activity.piggyBankSavedLabel') }}</div>
                   <div class="hero-value mono-num gold-text">
-                    ¥ {{ formatMoney(piggySavedAmount) }}
+                    {{ currencySymbol }} {{ formatMoney(piggySavedAmount) }}
                   </div>
                 </div>
                 <van-tag :type="canClaimPiggy ? 'success' : 'warning'" plain round>
@@ -1332,8 +1332,8 @@
                   <div class="pdd-progress-fill" :style="{ width: `${piggyProgressPercent}%` }" />
                 </div>
                 <div class="pdd-progress-meta mono-num">
-                  <span>{{ t('activity.piggyBankMinClaimLabel') }}: ¥ {{ formatMoney(piggyMinClaim) }}</span>
-                  <span>{{ t('activity.piggyBankTotalClaimedLabel') }}: ¥ {{ formatMoney(piggyInfo?.totalClaimed) }}</span>
+                  <span>{{ t('activity.piggyBankMinClaimLabel') }}: {{ currencySymbol }} {{ formatMoney(piggyMinClaim) }}</span>
+                  <span>{{ t('activity.piggyBankTotalClaimedLabel') }}: {{ currencySymbol }} {{ formatMoney(piggyInfo?.totalClaimed) }}</span>
                 </div>
               </div>
 
@@ -1371,7 +1371,7 @@
                 <div>
                   <div class="hero-label">{{ t('activity.redepositHeroLabel') }}</div>
                   <div class="hero-value mono-num gold-text">
-                    ¥ {{ formatMoney(redepositTodayAmount) }}
+                    {{ currencySymbol }} {{ formatMoney(redepositTodayAmount) }}
                   </div>
                 </div>
                 <van-tag type="warning" plain round>{{ t('activity.tabRedeposit') }}</van-tag>
@@ -1422,7 +1422,7 @@
                     </van-tag>
                   </div>
                   <div class="gear-sub">
-                    <span class="mono-num highlight-num">¥ {{ formatMoney(getTierReward(tier)) }}</span>
+                    <span class="mono-num highlight-num">{{ currencySymbol }} {{ formatMoney(getTierReward(tier)) }}</span>
                   </div>
                 </div>
 
@@ -1458,7 +1458,7 @@
               <div>
                 <div class="hero-label">客户端 / 桌面安装见面礼</div>
                 <div class="hero-value mono-num gold-text">
-                  ¥ {{ formatMoney(appInstallReward) }}
+                  {{ currencySymbol }} {{ formatMoney(appInstallReward) }}
                 </div>
               </div>
               <van-tag :type="appInstallClaimed ? 'success' : 'warning'" plain round>
@@ -1467,7 +1467,7 @@
             </div>
 
             <div class="threshold-row">
-              下载安装官方 Android APK 客户端，或将本站添加至手机桌面快捷方式（PWA），即可一键领取 ¥ 8.00 见面礼金，实时入账主钱包。
+              下载安装官方 Android APK 客户端，或将本站添加至手机桌面快捷方式（PWA），即可一键领取 {{ currencySymbol }} 8.00 见面礼金，实时入账主钱包。
             </div>
 
             <div class="app-install-actions">
@@ -1480,7 +1480,7 @@
                 loading-text="领取见面礼中..."
                 @click="handleClaimAppInstallBonus"
               >
-                {{ appInstallClaimed ? '已领取 ¥8 安装见面礼' : '一键领取 ¥8 见面礼' }}
+                {{ appInstallClaimed ? `已领取 ${currencySymbol}8 安装见面礼` : `一键领取 ${currencySymbol}8 见面礼` }}
               </van-button>
             </div>
           </section>
@@ -1555,7 +1555,7 @@
                 </strong>
               </span>
               <span class="mono-num">
-                有效投注 ¥ {{ formatMoney(champMyBet) }}
+                有效投注 {{ currencySymbol }} {{ formatMoney(champMyBet) }}
               </span>
             </div>
             <div class="pdd-progress-track">
@@ -1586,7 +1586,7 @@
                   <van-tag v-if="isMeRankRow(row)" type="warning" plain round>我</van-tag>
                   <van-tag v-else-if="isBotRankRow(row)" plain round color="#9ca3af">热场</van-tag>
                 </div>
-                <div class="rank-bet mono-num">有效投注：¥ {{ formatMoney(row.betAmount) }}</div>
+                <div class="rank-bet mono-num">有效投注：{{ currencySymbol }} {{ formatMoney(row.betAmount) }}</div>
               </div>
             </div>
           </div>
@@ -1597,6 +1597,7 @@
 </template>
 
 <script setup lang="ts">
+import { currencySymbol } from '@/shared/utils/currency';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { showConfirmDialog, showSuccessToast, showToast } from 'vant';
@@ -1691,7 +1692,7 @@ const wheelCellOrder = [1, 2, 3, 8, -1, 4, 7, 6, 5];
 const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
-const { checkinMinRecharge, refreshPublicConfig } = usePublicConfig();
+const { checkinMinRecharge, features, refreshPublicConfig } = usePublicConfig();
 const { t } = useI18n();
 
 const validTabs: ActivityTabName[] = [
@@ -1737,9 +1738,9 @@ const ACTIVITY_CATEGORIES: Array<{ key: ActivityCategoryKey; label: string }> = 
   { key: 'lottery', label: '趣味抽奖' },
 ];
 
-const ACTIVITY_ENTRIES: ActivityEntryMeta[] = [
+const ACTIVITY_ENTRIES = computed<ActivityEntryMeta[]>(() => [
   { name: 'check-in', category: 'newbie', titleKey: 'activity.tabCheckIn', badge: '7日连签', desc: '每日充值达标领阶梯礼金' },
-  { name: 'app-install', category: 'newbie', titleKey: 'activity.tabAppInstall', badge: '¥8见面礼', desc: '下载 APK 或添加桌面领 ¥8' },
+  { name: 'app-install', category: 'newbie', titleKey: 'activity.tabAppInstall', badge: `${currencySymbol.value}8见面礼`, desc: `下载 APK 或添加桌面领 ${currencySymbol.value}8` },
   { name: 'first-recharge', category: 'recharge', titleKey: 'activity.tabFirstRecharge', badge: '终身1次', desc: '首充按最高档位领加赠' },
   { name: 'new-user', category: 'newbie', titleKey: 'activity.tabNewUser', badge: '新手专享', desc: '累计有效投注领迎新礼包' },
   { name: 'first-loss-back', category: 'newbie', titleKey: 'activity.tabFirstLossBack', badge: '首充包赔', desc: '首充当日净负盈利享兜底赔付' },
@@ -1755,23 +1756,30 @@ const ACTIVITY_ENTRIES: ActivityEntryMeta[] = [
   { name: 'turntable', category: 'lottery', titleKey: 'activity.tabTurntable', badge: '幸运转盘', desc: '消耗抽奖次数赢取现金奖' },
   { name: 'pdd-wheel', category: 'lottery', titleKey: 'activity.tabPddWheel', badge: '助力免单', desc: '集齐进度条直接提现领奖' },
   { name: 'super-jackpot', category: 'lottery', titleKey: 'activity.tabSuperJackpot', badge: '爆奖池', desc: '高倍中奖注单额外领大奖' },
-];
+]);
 
 const activeCategory = ref<ActivityCategoryKey>('all');
 
+const enabledActivityEntries = computed(() => {
+  return ACTIVITY_ENTRIES.value.filter((item) => {
+    if (item.name === 'championship' && !features.value.enableChampionship) return false;
+    return true;
+  });
+});
+
 const filteredActivityEntries = computed(() => {
-  if (activeCategory.value === 'all') return ACTIVITY_ENTRIES;
-  return ACTIVITY_ENTRIES.filter((item) => item.category === activeCategory.value);
+  if (activeCategory.value === 'all') return enabledActivityEntries.value;
+  return enabledActivityEntries.value.filter((item) => item.category === activeCategory.value);
 });
 
 function getCategoryCount(key: ActivityCategoryKey): number {
-  if (key === 'all') return ACTIVITY_ENTRIES.length;
-  return ACTIVITY_ENTRIES.filter((item) => item.category === key).length;
+  if (key === 'all') return enabledActivityEntries.value.length;
+  return enabledActivityEntries.value.filter((item) => item.category === key).length;
 }
 
 function selectCategory(key: ActivityCategoryKey): void {
   activeCategory.value = key;
-  const list = key === 'all' ? ACTIVITY_ENTRIES : ACTIVITY_ENTRIES.filter((item) => item.category === key);
+  const list = key === 'all' ? enabledActivityEntries.value : enabledActivityEntries.value.filter((item) => item.category === key);
   if (list.length > 0 && !list.some((item) => item.name === activeTab.value)) {
     activeTab.value = list[0].name;
     loadTabData(list[0].name);
@@ -1809,7 +1817,7 @@ const isCheckInRechargeEnough = computed(() => {
 const checkInButtonText = computed(() => {
   if (checkInInfo.value?.claimedToday) return '今日已领取签到奖励';
   if (!isCheckInRechargeEnough.value) {
-    return `去充值 ¥${formatMoney(checkInMinRecharge.value, 0)} 解锁今日签到`;
+    return `去充值 ${currencySymbol.value}${formatMoney(checkInMinRecharge.value, 0)} 解锁今日签到`;
   }
   return '立即签到领奖';
 });
@@ -1864,7 +1872,7 @@ async function handleClaimCheckIn(): Promise<void> {
   submittingCheckIn.value = true;
   try {
     const res = await activityApi.claimCheckIn();
-    showSuccessToast(`签到成功，获得 ¥ ${formatMoney(res.rewardAmount)}`);
+    showSuccessToast(`签到成功，获得 ${currencySymbol.value} ${formatMoney(res.rewardAmount)}`);
     await fetchCheckIn();
   } catch (error) {
     showToast(error instanceof ApiError ? error.message : '签到领奖失败');
@@ -1892,7 +1900,7 @@ async function handleMakeupCheckIn(): Promise<void> {
     const res = await activityApi.makeupCheckIn();
     void hapticSuccess();
     const rewardText = res.rewardAmount && Number(res.rewardAmount) > 0
-      ? `，获得 ¥ ${formatMoney(res.rewardAmount)}`
+      ? `，获得 ${currencySymbol.value} ${formatMoney(res.rewardAmount)}`
       : '';
     showSuccessToast(`补签成功${rewardText}`);
     await fetchCheckIn();
@@ -1932,7 +1940,7 @@ async function handleClaimAppInstallBonus(): Promise<void> {
     } catch {
       // 忽略存储写入失败
     }
-    showSuccessToast(`领取成功，获得 ¥ ${formatMoney(reward)} 见面礼`);
+    showSuccessToast(`领取成功，获得 ${currencySymbol.value} ${formatMoney(reward)} 见面礼`);
   } catch (error) {
     showToast(error instanceof ApiError ? error.message : '安装见面礼领取失败');
   } finally {
@@ -1986,7 +1994,7 @@ async function handleClaimFirstRecharge(): Promise<void> {
   claimingFirstRecharge.value = true;
   try {
     const res = await activityApi.claimFirstRecharge();
-    showSuccessToast(`领取成功，获得 ¥ ${formatMoney(res.rewardAmount)}`);
+    showSuccessToast(`领取成功，获得 ${currencySymbol.value} ${formatMoney(res.rewardAmount)}`);
     await fetchFirstRecharge();
   } catch (error) {
     showToast(error instanceof ApiError ? error.message : '首充礼包领取失败');
@@ -2051,7 +2059,7 @@ async function handleSpin(): Promise<void> {
     await new Promise((resolve) => window.setTimeout(resolve, 650));
     clearSpinTimer();
     activeSlotNo.value = res.slotNo;
-    showSuccessToast(`恭喜抽中 ${res.label || '幸运奖励'} ¥ ${formatMoney(res.rewardAmount)}`);
+    showSuccessToast(`恭喜抽中 ${res.label || '幸运奖励'} ${currencySymbol.value} ${formatMoney(res.rewardAmount)}`);
     await fetchTurntable();
   } catch (error) {
     clearSpinTimer();
@@ -2129,7 +2137,7 @@ async function handleClaimNewUser(gift: NewUserGiftItem): Promise<void> {
   actingGiftGearNo.value = gift.gearNo;
   try {
     const res = await activityApi.claimNewUserGift({ id: gift.id, gearNo: gift.gearNo });
-    showSuccessToast(`领取成功，已入账 ¥ ${formatMoney(res.rewardAmount)}`);
+    showSuccessToast(`领取成功，已入账 ${currencySymbol.value} ${formatMoney(res.rewardAmount)}`);
     await fetchNewUserGifts();
   } catch (error) {
     showToast(error instanceof ApiError ? error.message : '领取失败');
@@ -2211,7 +2219,7 @@ function getChampGapProgress(
     const percent = myBet > 0 ? Math.min(99, Math.max(6, Math.round(rawPct))) : 0;
     return {
       percent,
-      gapText: `距上一名还差 ¥ ${formatMoney(gap)} 有效投注`,
+      gapText: `距上一名还差 ${currencySymbol.value} ${formatMoney(gap)} 有效投注`,
       isFirst: false,
     };
   }
@@ -2408,7 +2416,7 @@ async function handleClaimFirstLossBack(): Promise<void> {
     const res = await activityApi.claimFirstLossBack();
     void hapticSuccess();
     const reward = res.rewardAmount ?? res.amount ?? firstLossRewardAmount.value;
-    showSuccessToast(`已成功领取首充包赔体验金 ¥ ${formatMoney(reward)}`);
+    showSuccessToast(`已成功领取首充包赔体验金 ${currencySymbol.value} ${formatMoney(reward)}`);
     await fetchFirstLossBack();
   } catch (error) {
     showToast(error instanceof ApiError ? error.message : '领取首充包赔失败');
@@ -2438,7 +2446,7 @@ async function handleRedeemGiftCode(): Promise<void> {
     const reward = res.rewardAmount ?? res.amount ?? '0';
     lastGiftCodeResult.value = { ...res, code: res.code || code };
     giftCodeInput.value = '';
-    showSuccessToast(`兑换成功，获得 ¥ ${formatMoney(reward)}`);
+    showSuccessToast(`兑换成功，获得 ${currencySymbol.value} ${formatMoney(reward)}`);
   } catch (error) {
     showToast(error instanceof ApiError ? error.message : '口令核销失败，请检查口令是否正确');
   } finally {
@@ -2513,7 +2521,7 @@ async function handleSpinPddWheel(): Promise<void> {
     const res = await activityApi.spinPddWheel();
     void hapticSuccess();
     const delta = res.spinAmount ?? res.recentPrize ?? '0';
-    showSuccessToast(`进度 +¥ ${formatMoney(delta)}`);
+    showSuccessToast(`进度 +${currencySymbol.value} ${formatMoney(delta)}`);
     await fetchPddWheel();
   } catch (error) {
     showToast(error instanceof ApiError ? error.message : '裂变转盘抽奖失败');
@@ -2530,7 +2538,7 @@ async function handleClaimPddWheel(): Promise<void> {
     const res = await activityApi.claimPddWheel();
     void hapticSuccess();
     const reward = res.rewardAmount ?? res.amount ?? pddWheelTarget.value;
-    showSuccessToast(`领奖成功，已入账 ¥ ${formatMoney(reward)}`);
+    showSuccessToast(`领奖成功，已入账 ${currencySymbol.value} ${formatMoney(reward)}`);
     await fetchPddWheel();
   } catch (error) {
     showToast(error instanceof ApiError ? error.message : '裂变转盘领奖失败');
@@ -2605,7 +2613,7 @@ async function handleClaimTask(task: ActivityTaskItem): Promise<void> {
     const res = await activityApi.claimActivityTask(task.id);
     void hapticSuccess();
     const reward = res.rewardAmount ?? res.amount ?? task.rewardAmount;
-    showSuccessToast(`任务奖励已入账 ¥ ${formatMoney(reward)}`);
+    showSuccessToast(`任务奖励已入账 ${currencySymbol.value} ${formatMoney(reward)}`);
     await fetchTasks();
   } catch (error) {
     showToast(error instanceof ApiError ? error.message : '领取任务奖励失败');
@@ -2657,7 +2665,7 @@ async function handleClaimRelief(): Promise<void> {
     const res = await activityApi.claimRelief();
     void hapticSuccess();
     const reward = res.rewardAmount ?? res.amount ?? reliefRewardAmount.value;
-    showSuccessToast(`救济金已入账 ¥ ${formatMoney(reward)}`);
+    showSuccessToast(`救济金已入账 ${currencySymbol.value} ${formatMoney(reward)}`);
     await fetchRelief();
   } catch (error) {
     showToast(error instanceof ApiError ? error.message : '领取救济金失败');

@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useSiteBrandStore } from '@/stores/siteBrand'
 import AdminLayout from '@/layout/AdminLayout.vue'
 
 const routes: RouteRecordRaw[] = [
@@ -25,6 +26,12 @@ const routes: RouteRecordRaw[] = [
         name: 'AdminProfile',
         component: () => import('@/views/profile/index.vue'),
         meta: { title: '个人中心' }
+      },
+      {
+        path: 'system/site-config',
+        name: 'SystemSiteConfig',
+        component: () => import('@/views/system/SiteConfigCenterView.vue'),
+        meta: { title: '站点配置中心' }
       },
       {
         path: 'system/users',
@@ -444,7 +451,9 @@ router.beforeEach(async (to) => {
 
 router.afterEach((to) => {
   const title = to.meta.title as string | undefined
-  document.title = title ? `${title} - Game Next 运营管理后台` : 'Game Next 运营管理后台'
+  const siteBrandStore = useSiteBrandStore()
+  const suffix = `${siteBrandStore.siteName || 'Game Next'} 运营管理后台`
+  document.title = title ? `${title} - ${suffix}` : suffix
 })
 
 export default router

@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
+import { showToast } from 'vant';
 import { DEFAULT_PUBLIC_CONFIG, refreshPublicConfig, usePublicConfig } from '@/shared/config/publicConfig';
 import { getAccessToken } from '@/shared/storage/token';
 
@@ -138,7 +139,7 @@ export const router = createRouter({
   routes,
 });
 
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
   const hasToken = Boolean(getAccessToken());
   const requiresAuth = to.meta.requiresAuth !== false;
 
@@ -151,6 +152,24 @@ router.beforeEach((to) => {
 
   if (to.path === '/login' && hasToken) {
     return { path: '/home' };
+  }
+
+  // 白标功能开关直达路由守卫（等待首屏配置拉取完成，避免冷启动竞态放行）
+  const GUARDED_PATHS = ['/safe', '/mall', '/lottery', '/game/play', '/promotion'];
+  if (GUARDED_PATHS.includes(to.path)) {
+    await refreshPublicConfig();
+    const { features } = usePublicConfig();
+    const routeGuardMap: Record<string, boolean> = {
+      '/safe': features.value.enableSafe,
+      '/mall': features.value.enableMall,
+      '/lottery': features.value.enableLottery,
+      '/game/play': features.value.enableThirdGames,
+      '/promotion': features.value.enableAgentApply,
+    };
+    if (routeGuardMap[to.path] === false) {
+      showToast('当前站点未开启该功能模块');
+      return { path: '/home' };
+    }
   }
 
   return true;

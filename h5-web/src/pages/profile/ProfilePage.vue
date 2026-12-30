@@ -92,6 +92,7 @@
       <div class="menu-section-title">{{ isZh ? '资产与记录' : 'Assets & Records' }}</div>
       <van-cell-group inset class="menu-group">
         <van-cell
+          v-if="features.enableSafe"
           :title="t('profile.safeTitle')"
           icon="shield-o"
           is-link
@@ -123,6 +124,7 @@
       <div class="menu-section-title">{{ isZh ? '福利与推广' : 'Rewards & Affiliate' }}</div>
       <van-cell-group inset class="menu-group">
         <van-cell
+          v-if="features.enableAgentApply"
           :title="t('profile.promotionTitle')"
           icon="friends-o"
           is-link
@@ -137,6 +139,7 @@
           @click="goPage('/activity')"
         />
         <van-cell
+          v-if="features.enableMall"
           :title="t('profile.mallTitle')"
           icon="shop-o"
           is-link
@@ -163,6 +166,7 @@
           @click="goPage('/messages')"
         />
         <van-cell
+          v-if="features.enableLiveChat"
           :title="t('profile.serviceTitle')"
           icon="chat-o"
           is-link
@@ -710,7 +714,7 @@ import CustomerServicePopup from '@/components/CustomerServicePopup.vue';
 const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
-const { serviceUrl, apkDownloadUrl, refreshPublicConfig } = usePublicConfig();
+const { serviceUrl, apkDownloadUrl, features, refreshPublicConfig } = usePublicConfig();
 const { isZh, toggleLocale, t } = useI18n();
 const { isNativeApp, isInstalled, triggerPwaInstall } = usePwaInstall();
 

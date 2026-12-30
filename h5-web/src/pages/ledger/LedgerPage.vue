@@ -29,9 +29,9 @@
           </div>
 
           <div class="ledger-card__balance mono-num">
-            <span>变动前：¥ {{ formatMoney(item.balanceBefore) }}</span>
+            <span>变动前：{{ currencySymbol }} {{ formatMoney(item.balanceBefore) }}</span>
             <span>→</span>
-            <span>变动后：¥ {{ formatMoney(item.balanceAfter) }}</span>
+            <span>变动后：{{ currencySymbol }} {{ formatMoney(item.balanceAfter) }}</span>
           </div>
 
           <div class="ledger-card__meta">
@@ -65,6 +65,7 @@
 </template>
 
 <script setup lang="ts">
+import { currencySymbol } from '@/shared/utils/currency';
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { showToast } from 'vant';

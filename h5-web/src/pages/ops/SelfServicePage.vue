@@ -217,7 +217,7 @@
             <div class="record-amount-row">
               <span class="record-label">补单金额</span>
               <span class="record-amount mono-num gold-text">
-                ¥{{ formatMoney(item.amount) }}
+                {{ currencySymbol }}{{ formatMoney(item.amount) }}
               </span>
             </div>
 
@@ -291,7 +291,7 @@
             @click="applyPendingOrder(order)"
           >
             <div class="order-picker-top">
-              <span class="mono-num gold-text">¥ {{ formatMoney(order.amount) }}</span>
+              <span class="mono-num gold-text">{{ currencySymbol }} {{ formatMoney(order.amount) }}</span>
               <span class="order-picker-channel">{{ order.channelName }}</span>
             </div>
             <div class="order-picker-no mono-num">单号：{{ order.orderNo }}</div>
@@ -304,6 +304,7 @@
 </template>
 
 <script setup lang="ts">
+import { currencySymbol } from '@/shared/utils/currency';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { showSuccessToast, showToast } from 'vant';

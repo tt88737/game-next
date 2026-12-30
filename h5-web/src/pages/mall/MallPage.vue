@@ -143,7 +143,7 @@
                   <div>
                     <div class="product-title">{{ item.title }}</div>
                     <div class="raffle-prize">
-                      夺宝奖金：<span class="mono-num highlight-num">¥ {{ formatMoney(item.prizeCash) }}</span>
+                      夺宝奖金：<span class="mono-num highlight-num">{{ currencySymbol }} {{ formatMoney(item.prizeCash) }}</span>
                     </div>
                   </div>
                 </div>
@@ -530,7 +530,7 @@
             <div class="earn-rule-item__badge">01</div>
             <div class="earn-rule-item__body">
               <div class="earn-rule-item__title">有效投注实时累计</div>
-              <div class="earn-rule-item__desc">自研彩票与三方游戏每有效投注 ¥1.00 自动累计 1 积分。</div>
+              <div class="earn-rule-item__desc">自研彩票与三方游戏每有效投注 {{ currencySymbol }}1.00 自动累计 1 积分。</div>
             </div>
           </div>
           <div class="earn-rule-item">
@@ -563,6 +563,7 @@
 </template>
 
 <script setup lang="ts">
+import { currencySymbol } from '@/shared/utils/currency';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { showConfirmDialog, showDialog, showSuccessToast, showToast } from 'vant';
@@ -961,7 +962,7 @@ async function handleBuyRaffle(item: MallProductItem): Promise<void> {
     if (res.drawn) {
       await showDialog({
         title: '满额已开奖！',
-        message: `您的票号：${res.ticketCodes?.join(', ') || '--'}\n中奖幸运号：${res.winCode || '--'}\n奖金池：¥ ${formatMoney(item.prizeCash)}`,
+        message: `您的票号：${res.ticketCodes?.join(', ') || '--'}\n中奖幸运号：${res.winCode || '--'}\n奖金池：${currencySymbol.value} ${formatMoney(item.prizeCash)}`,
         confirmButtonText: '太棒了',
       });
     } else {

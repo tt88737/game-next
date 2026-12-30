@@ -29,7 +29,11 @@ import java.util.UUID;
 public class UploadController {
 
     private static final long MAX_FILE_SIZE = 5L * 1024 * 1024;
-    private static final Set<String> ALLOWED_EXTENSIONS = Set.of("png", "jpg", "jpeg", "webp", "gif");
+    private static final Set<String> ALLOWED_EXTENSIONS = Set.of("png", "jpg", "jpeg", "webp", "gif", "ico");
+    private static final Set<String> ALLOWED_MIME_TYPES = Set.of(
+            "image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif",
+            "image/x-icon", "image/vnd.microsoft.icon"
+    );
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.BASIC_ISO_DATE;
 
     @Value("${game-next.upload.dir:uploads}")
@@ -58,13 +62,23 @@ public class UploadController {
         String originalFilename = file.getOriginalFilename();
         String ext = extractExtension(originalFilename);
         if (!ALLOWED_EXTENSIONS.contains(ext)) {
-            throw new BizException(ErrorCode.PARAM_ERROR, "仅支持 png/jpg/jpeg/webp/gif 格式图片");
+            throw new BizException(ErrorCode.PARAM_ERROR, "仅支持 png/jpg/jpeg/webp/gif/ico 格式图片");
         }
 
         String contentType = file.getContentType();
-        if (StringUtils.hasText(contentType) && !contentType.toLowerCase(Locale.ROOT).startsWith("image/")) {
-            throw new BizException(ErrorCode.PARAM_ERROR, "非法图片类型");
+        if (!StringUtils.hasText(contentType)) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "缺少图片 MIME 类型");
         }
+        String lowerCt = contentType.trim().toLowerCase(Locale.ROOT);
+        int semiIdx = lowerCt.indexOf(';');
+        if (semiIdx > 0) {
+            lowerCt = lowerCt.substring(0, semiIdx).trim();
+        }
+        if (!ALLOWED_MIME_TYPES.contains(lowerCt)) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "不支持的图片 MIME 类型：" + lowerCt);
+        }
+
+        validateMagicBytes(file, ext);
 
         String dateFolder = LocalDate.now(ZoneOffset.UTC).format(DATE_FORMATTER);
         String newFileName = UUID.randomUUID().toString().replace("-", "") + "." + ext;
@@ -83,6 +97,36 @@ public class UploadController {
         }
 
         return "/uploads/" + dateFolder + "/" + newFileName;
+    }
+
+    private void validateMagicBytes(MultipartFile file, String ext) {
+        byte[] header = new byte[12];
+        int read;
+        try (var in = file.getInputStream()) {
+            read = in.read(header);
+        } catch (IOException ex) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "无法读取上传文件内容");
+        }
+        if (read < 4) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "无效的图片文件");
+        }
+        boolean matched = switch (ext) {
+            case "png" -> read >= 8
+                    && (header[0] & 0xFF) == 0x89 && header[1] == 0x50
+                    && header[2] == 0x4E && header[3] == 0x47;
+            case "jpg", "jpeg" -> (header[0] & 0xFF) == 0xFF
+                    && (header[1] & 0xFF) == 0xD8 && (header[2] & 0xFF) == 0xFF;
+            case "gif" -> header[0] == 'G' && header[1] == 'I' && header[2] == 'F' && header[3] == '8';
+            case "webp" -> read >= 12
+                    && header[0] == 'R' && header[1] == 'I' && header[2] == 'F' && header[3] == 'F'
+                    && header[8] == 'W' && header[9] == 'E' && header[10] == 'B' && header[11] == 'P';
+            case "ico" -> header[0] == 0x00 && header[1] == 0x00
+                    && (header[2] == 0x01 || header[2] == 0x02) && header[3] == 0x00;
+            default -> false;
+        };
+        if (!matched) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "文件内容与扩展名不匹配，请上传真实图片");
+        }
     }
 
     private String extractExtension(String filename) {

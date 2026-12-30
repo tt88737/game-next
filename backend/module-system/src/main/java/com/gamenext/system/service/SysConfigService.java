@@ -18,10 +18,22 @@ import org.springframework.util.StringUtils;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
 public class SysConfigService {
+
+    private static final Set<String> MANAGED_SITE_GROUPS = Set.of("brand", "currency", "theme", "feature");
+    private static final Set<String> MANAGED_SITE_KEYS = Set.of(
+            "site_name", "site_brand_tagline", "site_logo_url", "site_favicon_url", "site_copyright",
+            "pwa_app_name", "pwa_short_name", "pwa_theme_color", "pwa_bg_color",
+            "pwa_icon_192_url", "pwa_icon_512_url",
+            "site_currency_code", "site_currency_symbol", "site_currency_decimals", "site_currency_position",
+            "site_quick_recharge_amounts", "site_quick_bet_amounts",
+            "site_theme_preset", "site_theme_tokens_json", "site_feature_flags_json"
+    );
 
     private final SysConfigMapper sysConfigMapper;
 
@@ -47,6 +59,8 @@ public class SysConfigService {
 
     public Long createConfig(SysConfigCreateReq req) {
         String key = req.getConfigKey().trim();
+        String group = StringUtils.hasText(req.getConfigGroup()) ? req.getConfigGroup().trim() : "general";
+        rejectManagedSiteConfig(key, group);
         Long count = sysConfigMapper.selectCount(
                 new LambdaQueryWrapper<SysConfig>().eq(SysConfig::getConfigKey, key)
         );
@@ -57,7 +71,7 @@ public class SysConfigService {
         config.setConfigKey(key);
         config.setConfigName(req.getConfigName().trim());
         config.setConfigValue(req.getConfigValue().trim());
-        config.setConfigGroup(StringUtils.hasText(req.getConfigGroup()) ? req.getConfigGroup().trim() : "general");
+        config.setConfigGroup(group);
         config.setRemark(req.getRemark() == null ? "" : req.getRemark().trim());
         config.setUpdateTime(LocalDateTime.now(ZoneOffset.UTC));
         sysConfigMapper.insert(config);
@@ -69,12 +83,23 @@ public class SysConfigService {
         if (config == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "系统参数不存在");
         }
+        String newGroup = StringUtils.hasText(req.getConfigGroup()) ? req.getConfigGroup().trim() : "general";
+        rejectManagedSiteConfig(config.getConfigKey(), config.getConfigGroup());
+        rejectManagedSiteConfig(config.getConfigKey(), newGroup);
         config.setConfigName(req.getConfigName().trim());
         config.setConfigValue(req.getConfigValue().trim());
-        config.setConfigGroup(StringUtils.hasText(req.getConfigGroup()) ? req.getConfigGroup().trim() : "general");
+        config.setConfigGroup(newGroup);
         config.setRemark(req.getRemark() == null ? "" : req.getRemark().trim());
         config.setUpdateTime(LocalDateTime.now(ZoneOffset.UTC));
         sysConfigMapper.updateById(config);
+    }
+
+    private void rejectManagedSiteConfig(String key, String group) {
+        String normKey = key == null ? "" : key.trim().toLowerCase(Locale.ROOT);
+        String normGroup = group == null ? "" : group.trim().toLowerCase(Locale.ROOT);
+        if (MANAGED_SITE_GROUPS.contains(normGroup) || MANAGED_SITE_KEYS.contains(normKey)) {
+            throw new BizException(ErrorCode.FORBIDDEN, "白标品牌/币种/皮肤/功能开关参数受保护，请前往「站点配置中心」修改");
+        }
     }
 
     private SysConfigVO toVO(SysConfig entity) {

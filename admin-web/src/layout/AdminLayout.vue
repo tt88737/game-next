@@ -17,6 +17,7 @@ import {
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
+import { useSiteBrandStore } from '@/stores/siteBrand'
 import type { AdminMenuItem } from '@/types/api'
 import MenuSearchModal from '@/layout/components/MenuSearchModal.vue'
 import TagsView from '@/layout/components/TagsView.vue'
@@ -31,6 +32,7 @@ const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
 const authStore = useAuthStore()
+const siteBrandStore = useSiteBrandStore()
 
 const searchModalVisible = ref(false)
 const isFullscreen = ref(false)
@@ -99,6 +101,7 @@ function handleUserCommand(command: 'profile' | 'refresh' | 'logout'): void {
 
 onMounted(() => {
   syncFullscreenState()
+  void siteBrandStore.loadPublicBrand()
   document.addEventListener('fullscreenchange', syncFullscreenState)
 })
 
@@ -117,12 +120,18 @@ onUnmounted(() => {
         class="brand-logo flex h-14 cursor-pointer select-none items-center gap-2.5 border-b border-slate-800 px-4"
         @click="router.push('/dashboard')"
       >
-        <span class="brand-badge">GN</span>
+        <img
+          v-if="siteBrandStore.siteLogoUrl"
+          :src="siteBrandStore.siteLogoUrl"
+          alt="logo"
+          class="h-8 w-8 rounded-lg object-cover shrink-0"
+        />
+        <span v-else class="brand-badge">{{ siteBrandStore.badgeText }}</span>
         <span
           v-show="!appStore.sidebarCollapsed"
           class="truncate text-[15px] font-semibold text-slate-50"
         >
-          Game Next 后台
+          {{ siteBrandStore.siteName }} 后台
         </span>
       </div>
 

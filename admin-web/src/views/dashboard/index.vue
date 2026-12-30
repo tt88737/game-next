@@ -20,9 +20,11 @@ import { fetchDashboardReport } from '@/api/report'
 import type { DashboardReport } from '@/types/api'
 import { formatAmount } from '@/utils/format'
 import { useAuthStore } from '@/stores/auth'
+import { useSiteBrandStore } from '@/stores/siteBrand'
 
 const router = useRouter()
 const authStore = useAuthStore()
+const siteBrandStore = useSiteBrandStore()
 const loading = ref(false)
 const report = ref<DashboardReport | null>(null)
 
@@ -166,6 +168,7 @@ async function loadDashboard(): Promise<void> {
 }
 
 onMounted(() => {
+  void siteBrandStore.loadPublicBrand()
   void loadDashboard()
 })
 </script>
@@ -236,6 +239,9 @@ onMounted(() => {
         <el-button type="primary" plain :icon="TrendCharts" @click="router.push('/report/agent')">
           代理业绩报表
         </el-button>
+        <el-button type="success" plain @click="router.push('/system/site-config')">
+          站点白标配置
+        </el-button>
         <el-button type="warning" :icon="Money" @click="router.push('/finance/recharge')">
           充值订单审核
         </el-button>
@@ -256,7 +262,12 @@ onMounted(() => {
 
     <div class="page-card">
       <div class="section-header">
-        <span class="section-title">今日实时运营指标</span>
+        <div class="flex items-center gap-2">
+          <span class="section-title">今日实时运营指标</span>
+          <el-tag type="warning" size="small" effect="plain">
+            币种：{{ siteBrandStore.currencyCode }} ({{ siteBrandStore.currencySymbol }})
+          </el-tag>
+        </div>
         <el-tag type="success" size="small" effect="plain">实时聚合</el-tag>
       </div>
       <el-row :gutter="14">

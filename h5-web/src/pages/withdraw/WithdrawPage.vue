@@ -23,8 +23,8 @@
           >
             {{
               hasTurnoverBlock
-                ? `剩余打码量 ¥${formatMoney(wallet?.requiredTurnover)} · 暂不可提现`
-                : '剩余打码量 ¥0.00 · 已达提现要求'
+                ? `剩余打码量 ${currencySymbol}${formatMoney(wallet?.requiredTurnover)} · 暂不可提现`
+                : `剩余打码量 ${currencySymbol}0.00 · 已达提现要求`
             }}
           </span>
         </div>
@@ -92,7 +92,7 @@
             v-model.trim="amountInput"
             type="number"
             label="提现金额"
-            :placeholder="`最低提现 ¥ ${formatMoney(minWithdrawAmount)}`"
+            :placeholder="`最低提现 ${currencySymbol} ${formatMoney(minWithdrawAmount)}`"
             clearable
           >
             <template #button>
@@ -114,12 +114,12 @@
           <div v-if="hasWithdrawFee" class="fee-preview-row">
             <span>手续费</span>
             <span class="mono-num fee-val">
-              手续费 ¥{{ formatMoney(feePreview.feeAmount) }}（{{ feePreview.feePercentText }}%）
+              手续费 {{ currencySymbol }}{{ formatMoney(feePreview.feeAmount) }}（{{ feePreview.feePercentText }}%）
             </span>
           </div>
           <div class="fee-preview-row fee-preview-row--actual">
             <span>预计实际到账</span>
-            <strong class="mono-num actual-val">¥{{ formatMoney(feePreview.actualAmount) }}</strong>
+            <strong class="mono-num actual-val">{{ currencySymbol }}{{ formatMoney(feePreview.actualAmount) }}</strong>
           </div>
         </div>
 
@@ -130,7 +130,7 @@
           </div>
           <div class="withdraw-meta-item">
             <span class="meta-label">最低提现</span>
-            <span class="meta-val mono-num">¥ {{ formatMoney(minWithdrawAmount) }}</span>
+            <span class="meta-val mono-num">{{ currencySymbol }} {{ formatMoney(minWithdrawAmount) }}</span>
           </div>
           <div class="withdraw-meta-item">
             <span class="meta-label">预计到账</span>
@@ -179,7 +179,7 @@
         <div v-else class="order-list">
           <div v-for="item in orders" :key="item.id" class="order-card gold-card">
             <div class="order-card__top">
-              <span class="order-amount mono-num">-¥ {{ formatMoney(item.amount) }}</span>
+              <span class="order-amount mono-num">-{{ currencySymbol }} {{ formatMoney(item.amount) }}</span>
               <order-status-tag :status="item.status" kind="withdraw" />
             </div>
             <div class="order-card__meta">
@@ -211,6 +211,7 @@
 </template>
 
 <script setup lang="ts">
+import { currencySymbol } from '@/shared/utils/currency';
 import { computed, onMounted, ref } from 'vue';
 import Decimal from 'decimal.js';
 import { useRouter } from 'vue-router';
@@ -374,7 +375,7 @@ async function handleSubmit(): Promise<void> {
     return;
   }
   if (compareMoney(amountInput.value, minWithdrawAmount.value) < 0) {
-    showToast(`最低提现金额为 ¥ ${formatMoney(minWithdrawAmount.value)}`);
+    showToast(`最低提现金额为 ${currencySymbol.value} ${formatMoney(minWithdrawAmount.value)}`);
     return;
   }
   if (wallet.value && compareMoney(amountInput.value, wallet.value.balance) > 0) {
