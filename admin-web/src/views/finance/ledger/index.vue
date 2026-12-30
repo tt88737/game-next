@@ -18,6 +18,32 @@ const query = reactive({
   bizOrderNo: ''
 })
 
+const BIZ_TYPE_LABEL_MAP: Record<string, string> = {
+  RECHARGE: '充值入账',
+  WITHDRAW: '提现扣款',
+  WITHDRAW_FREEZE: '提现冻结',
+  WITHDRAW_REFUND: '提现退回',
+  GAME_BET: '游戏下注',
+  GAME_WIN: '游戏中奖',
+  GAME_CANCEL: '游戏撤单',
+  SAFE_IN: '转入保险箱',
+  SAFE_OUT: '保险箱转出',
+  SAFE_INTEREST: '保险箱收益',
+  MANUAL_ADD: '人工加款',
+  MANUAL_SUB: '人工扣款',
+  REBATE: '代理返佣',
+  WASH: '洗码返水',
+  VIP_REWARD: 'VIP礼金',
+  ACTIVITY_BONUS: '活动彩金',
+  THIRD_TRANSFER_IN: '三方上分',
+  THIRD_TRANSFER_OUT: '三方下分'
+}
+
+function bizTypeLabel(code?: string): string {
+  if (!code) return '-'
+  return BIZ_TYPE_LABEL_MAP[code.toUpperCase()] || code
+}
+
 function formatDelta(delta: string | number): { text: string; isPositive: boolean } {
   try {
     const val = new Decimal(delta)
@@ -102,7 +128,7 @@ onMounted(() => {
       </el-table-column>
       <el-table-column prop="bizType" label="业务类型" width="150">
         <template #default="{ row }">
-          <el-tag size="small" effect="plain">{{ row.bizType }}</el-tag>
+          <el-tag size="small" effect="plain">{{ bizTypeLabel(row.bizType) }}</el-tag>
         </template>
       </el-table-column>
       <el-table-column prop="bizOrderNo" label="关联单号" min-width="180">

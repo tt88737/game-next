@@ -488,7 +488,7 @@ onMounted(() => {
       <el-table-column label="钱包模式" width="120" align="center">
         <template #default="{ row }">
           <el-tag :type="row.walletMode === 'TRANSFER' ? 'warning' : 'primary'" size="small" effect="plain">
-            {{ row.walletMode || 'SEAMLESS' }}
+            {{ row.walletMode === 'TRANSFER' ? '转账钱包' : (row.walletMode === 'SEAMLESS' || !row.walletMode) ? '免转钱包' : row.walletMode }}
           </el-tag>
         </template>
       </el-table-column>

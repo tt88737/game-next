@@ -88,7 +88,7 @@
           <van-field
             v-model.trim="form.rechargeOrderNo"
             label="充值单号"
-            placeholder="选填，可点击上方选择待确认充值订单"
+            placeholder="选填，点击上方选择订单"
             clearable
             class="form-field"
           />
@@ -96,7 +96,7 @@
           <van-field
             v-model.trim="form.utrNo"
             label="转账回单号"
-            placeholder="必填，请输入银行流水号或交易哈希 (TxID)"
+            placeholder="必填，银行流水号或 TxID"
             required
             clearable
             class="form-field"
@@ -106,7 +106,7 @@
           <van-field
             v-model.trim="form.channelCode"
             label="支付渠道"
-            placeholder="选填，如银行卡转账 / USDT-TRC20 / 网银快捷"
+            placeholder="选填，如银行卡 / USDT"
             clearable
             class="form-field"
           />

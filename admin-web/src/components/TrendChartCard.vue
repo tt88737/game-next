@@ -174,6 +174,20 @@ const labelSkipInterval = computed(() => {
   return Math.max(1, Math.ceil(props.categories.length / maxLabels))
 })
 
+function shouldShowXLabel(idx: number): boolean {
+  const n = props.categories.length
+  if (idx === 0 || idx === n - 1) return true
+  if (idx % labelSkipInterval.value !== 0) return false
+  return slotCenterX(n - 1) - slotCenterX(idx) >= 66
+}
+
+function xLabelAnchor(idx: number): 'start' | 'middle' | 'end' {
+  if (props.type !== 'line') return 'middle'
+  if (idx === 0) return 'start'
+  if (idx === props.categories.length - 1) return 'end'
+  return 'middle'
+}
+
 function truncateLabel(label: string, maxLen = 10): string {
   if (!label) return '-'
   return label.length > maxLen ? `${label.slice(0, maxLen - 1)}…` : label
@@ -406,10 +420,10 @@ const tooltipStyle = computed(() => {
             />
             <template v-for="(label, idx) in categories" :key="idx">
               <text
-                v-if="idx % labelSkipInterval === 0 || idx === categories.length - 1"
+                v-if="shouldShowXLabel(idx)"
                 :x="slotCenterX(idx)"
                 :y="padding.top + plotHeight + 18"
-                text-anchor="middle"
+                :text-anchor="xLabelAnchor(idx)"
                 class="axis-text"
               >
                 {{ truncateLabel(label, type === 'bar' ? 9 : 10) }}

@@ -256,7 +256,9 @@ onMounted(() => {
       <el-table-column prop="providerCode" label="游戏厂商" width="120" />
       <el-table-column prop="categoryCode" label="游戏分类" width="120">
         <template #default="{ row }">
-          <el-tag size="small" effect="plain">{{ row.categoryCode }}</el-tag>
+          <el-tag size="small" effect="plain">
+            {{ ({ CRASH: '快开爆破', SLOT: '电子老虎机', SLOTS: '电子老虎机', MINES: '扫雷益智', FISHING: '捕鱼达人', LOTTERY: '自研彩票', LIVE: '真人视讯', SPORTS: '体育竞技', CHESS: '棋牌桌面', TABLE: '棋牌桌面' } as Record<string, string>)[(row.categoryCode || '').toUpperCase()] || row.categoryCode }}
+          </el-tag>
         </template>
       </el-table-column>
       <el-table-column label="支持试玩" width="95" align="center">

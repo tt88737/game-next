@@ -290,6 +290,23 @@ function channelTypeMeta(type: FinanceChannelType) {
   )
 }
 
+function bizSceneLabel(code?: string): string {
+  const c = (code || 'RECHARGE').toUpperCase()
+  if (c === 'RECHARGE') return '仅充值'
+  if (c === 'WITHDRAW') return '仅代付'
+  if (c === 'BOTH') return '充提通用'
+  return code || '-'
+}
+
+function gatewayLabel(code?: string): string {
+  const c = (code || 'MOCK').toUpperCase()
+  if (c === 'OFFLINE') return '线下通道'
+  if (c === 'MOCK') return '模拟网关'
+  if (c === 'HMAC_STANDARD') return '标准HMAC'
+  if (c === 'LEGACY_CONFIG') return '旧版协议引擎'
+  return code || '-'
+}
+
 function statusMeta(status: number): { text: string; type: 'success' | 'info' } {
   return status === 1 ? { text: '启用', type: 'success' } : { text: '停用', type: 'info' }
 }
@@ -706,7 +723,7 @@ onMounted(() => {
             <el-tag :type="channelTypeMeta(row.channelType).tagType" size="small">
               {{ channelTypeMeta(row.channelType).label }}
             </el-tag>
-            <span class="rate-sub">{{ row.bizScene || 'RECHARGE' }} · {{ row.gatewayCode || 'MOCK' }}</span>
+            <span class="rate-sub">{{ bizSceneLabel(row.bizScene) }} · {{ gatewayLabel(row.gatewayCode) }}</span>
           </div>
         </template>
       </el-table-column>

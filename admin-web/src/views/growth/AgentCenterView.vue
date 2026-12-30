@@ -558,6 +558,9 @@ onMounted(() => {
           <el-table-column label="申请时间" width="165">
             <template #default="{ row }">{{ formatDateTime(row.createTime) }}</template>
           </el-table-column>
+          <el-table-column label="审核时间" width="165">
+            <template #default="{ row }">{{ row.auditTime ? formatDateTime(row.auditTime) : '-' }}</template>
+          </el-table-column>
           <el-table-column label="操作" width="150" fixed="right">
             <template #default="{ row }">
               <template v-if="row.status === 'PENDING'">
@@ -580,9 +583,7 @@ onMounted(() => {
                   驳回
                 </el-button>
               </template>
-              <span v-else class="text-xs text-slate-400">
-                {{ formatDateTime(row.auditTime) }}
-              </span>
+              <span v-else class="text-xs text-slate-400">已处理</span>
             </template>
           </el-table-column>
         </el-table>
