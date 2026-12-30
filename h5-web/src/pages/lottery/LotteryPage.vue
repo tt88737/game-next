@@ -526,72 +526,17 @@
       </template>
     </van-pull-refresh>
 
-    <!-- 长龙助手弹窗 -->
-    <van-popup
+    <!-- 长龙助手弹窗（已拆分为独立子组件） -->
+    <lottery-long-dragon-popup
       v-model:show="showLongDragonPopup"
-      position="bottom"
-      round
-      closeable
-      :style="{ maxHeight: '75vh' }"
-    >
-      <div class="ld-popup">
-        <div class="ld-popup__header">
-          <div>
-            <div class="ld-popup__title gold-text">{{ t('lottery.longDragonTitle') }}</div>
-            <div class="ld-popup__sub">{{ t('lottery.longDragonTip') }}</div>
-          </div>
-          <button
-            type="button"
-            class="mini-refresh"
-            :disabled="loadingLongDragon"
-            @click="loadLongDragon"
-          >
-            {{ loadingLongDragon ? t('common.loading') : t('common.refresh') }}
-          </button>
-        </div>
-
-        <div v-if="loadingLongDragon && longDragonList.length === 0" class="ld-loading">
-          <van-loading size="24px" color="#d4af37">{{ t('common.loading') }}</van-loading>
-        </div>
-        <van-empty
-          v-else-if="longDragonList.length === 0"
-          :description="t('lottery.longDragonEmpty')"
-          image-size="60"
-        />
-        <div v-else class="ld-list">
-          <div
-            v-for="(item, index) in longDragonList"
-            :key="`${item.gameCode}-${item.roomCode}-${item.playType}-${item.betOption}-${index}`"
-            class="ld-item"
-          >
-            <div class="ld-item__left">
-              <div class="ld-item__top">
-                <span class="ld-game-name">{{ item.gameName || formatGameKindLabel(item.gameCode) }}</span>
-                <span class="ld-room-name mono-num">{{ item.roomCode }}</span>
-                <van-tag type="danger" round>
-                  {{ t('lottery.longDragonStreak', { count: item.streakCount }) }}
-                </van-tag>
-              </div>
-              <div class="ld-item__bot">
-                <span class="ld-option gold-text">
-                  {{ formatLongDragonOption(item) }}
-                </span>
-                <span v-if="item.odds" class="ld-odds mono-num">{{ formatOddsDisplay(item.odds, '2.00') }}x</span>
-              </div>
-            </div>
-            <van-button
-              size="small"
-              type="primary"
-              round
-              class="ld-follow-btn"
-              @click="handleFollowLongDragon(item)"
-            >
-              {{ t('lottery.longDragonFollowBtn') }}
-            </van-button>
-          </div>
-        </div>
-      </div>
-    </van-popup>
+      :loading="loadingLongDragon"
+      :list="longDragonList"
+      :format-game-kind-label="formatGameKindLabel"
+      :format-long-dragon-option="formatLongDragonOption"
+      :format-odds-display="formatOddsDisplay"
+      @refresh="loadLongDragon"
+      @follow="handleFollowLongDragon"
+    />
 
     <!-- 余额不足引导弹窗 -->
     <van-popup
@@ -666,6 +611,7 @@
 
 <script setup lang="ts">
 import { currencySymbol, quickBetAmounts } from '@/shared/utils/currency';
+import LotteryLongDragonPopup from './components/LotteryLongDragonPopup.vue';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { showSuccessToast, showToast } from 'vant';

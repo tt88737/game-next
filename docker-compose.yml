@@ -1,14 +1,14 @@
 services:
   mysql:
     image: mysql:8.0.40
-    container_name: game-next-mysql
+    container_name: ${SITE_CODE:-game-next}-mysql
     restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?请配置 DB_ROOT_PASSWORD}
       MYSQL_DATABASE: ${DB_NAME:-game_next}
       MYSQL_USER: ${DB_USERNAME:-gamenext}
       MYSQL_PASSWORD: ${DB_PASSWORD:?请配置 DB_PASSWORD}
-      TZ: Asia/Shanghai
+      TZ: ${TZ:-Asia/Shanghai}
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_0900_ai_ci
@@ -23,7 +23,7 @@ services:
 
   redis:
     image: redis:7.4-alpine
-    container_name: game-next-redis
+    container_name: ${SITE_CODE:-game-next}-redis
     restart: unless-stopped
     environment:
       REDISCLI_AUTH: ${REDIS_PASSWORD:?请配置 REDIS_PASSWORD}
@@ -40,7 +40,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: game-next-backend
+    container_name: ${SITE_CODE:-game-next}-backend
     restart: unless-stopped
     depends_on:
       mysql:
@@ -82,13 +82,13 @@ services:
     build:
       context: ./admin-web
       dockerfile: Dockerfile
-    container_name: game-next-admin
+    container_name: ${SITE_CODE:-game-next}-admin
     restart: unless-stopped
     depends_on:
       backend:
         condition: service_healthy
     ports:
-      - "${ADMIN_PORT:-3335}:80"
+      - "127.0.0.1:${ADMIN_PORT:-3335}:80"
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/ >/dev/null 2>&1 || exit 1"]
       interval: 20s
@@ -103,13 +103,13 @@ services:
     build:
       context: ./h5-web
       dockerfile: Dockerfile
-    container_name: game-next-h5
+    container_name: ${SITE_CODE:-game-next}-h5
     restart: unless-stopped
     depends_on:
       backend:
         condition: service_healthy
     ports:
-      - "${H5_PORT:-5175}:80"
+      - "127.0.0.1:${H5_PORT:-5175}:80"
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/ >/dev/null 2>&1 || exit 1"]
       interval: 20s

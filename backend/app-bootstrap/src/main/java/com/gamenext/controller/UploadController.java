@@ -3,8 +3,9 @@ package com.gamenext.controller;
 import com.gamenext.common.exception.BizException;
 import com.gamenext.common.exception.ErrorCode;
 import com.gamenext.common.result.Result;
+import com.gamenext.storage.StorageProviderRouter;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -13,9 +14,6 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -26,6 +24,7 @@ import java.util.UUID;
 
 @Slf4j
 @RestController
+@RequiredArgsConstructor
 public class UploadController {
 
     private static final long MAX_FILE_SIZE = 5L * 1024 * 1024;
@@ -36,8 +35,7 @@ public class UploadController {
     );
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.BASIC_ISO_DATE;
 
-    @Value("${game-next.upload.dir:uploads}")
-    private String uploadDir;
+    private final StorageProviderRouter storageProviderRouter;
 
     @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/api/v1/admin/common/upload")
@@ -82,21 +80,16 @@ public class UploadController {
 
         String dateFolder = LocalDate.now(ZoneOffset.UTC).format(DATE_FORMATTER);
         String newFileName = UUID.randomUUID().toString().replace("-", "") + "." + ext;
+        String objectKey = dateFolder + "/" + newFileName;
 
-        Path targetDir = Paths.get(uploadDir, dateFolder).toAbsolutePath().normalize();
+        byte[] bytes;
         try {
-            Files.createDirectories(targetDir);
-            Path targetFile = targetDir.resolve(newFileName).normalize();
-            if (!targetFile.startsWith(targetDir)) {
-                throw new BizException(ErrorCode.PARAM_ERROR, "非法文件路径");
-            }
-            file.transferTo(targetFile.toFile());
+            bytes = file.getBytes();
         } catch (IOException ex) {
-            log.error("文件保存失败: dir={}, file={}", targetDir, newFileName, ex);
-            throw new BizException(ErrorCode.SYSTEM_ERROR, "文件保存失败，请稍后重试");
+            log.error("读取上传文件失败: file={}", objectKey, ex);
+            throw new BizException(ErrorCode.SYSTEM_ERROR, "读取上传文件失败");
         }
-
-        return "/uploads/" + dateFolder + "/" + newFileName;
+        return storageProviderRouter.store(objectKey, bytes, lowerCt);
     }
 
     private void validateMagicBytes(MultipartFile file, String ext) {

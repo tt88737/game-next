@@ -20,11 +20,16 @@ export default defineConfig({
     }
   },
   build: {
+    chunkSizeWarningLimit: 750,
     rollupOptions: {
       output: {
-        manualChunks: {
-          'vue-vendor': ['vue', 'vue-router', 'pinia'],
-          'element-plus': ['element-plus', '@element-plus/icons-vue']
+        manualChunks(id) {
+          if (id.includes('node_modules')) {
+            if (id.includes('@element-plus/icons-vue')) return 'ep-icons'
+            if (id.includes('element-plus')) return 'ep-core'
+            if (id.includes('vue-router') || id.includes('pinia') || id.includes('/vue/')) return 'vue-vendor'
+            if (id.includes('axios') || id.includes('decimal.js') || id.includes('echarts')) return 'utils-vendor'
+          }
         }
       }
     }

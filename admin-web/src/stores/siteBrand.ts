@@ -10,6 +10,8 @@ export const useSiteBrandStore = defineStore('siteBrand', () => {
   const currencyCode = ref('CNY')
   const currencySymbol = ref('¥')
   const themePreset = ref('black-gold')
+  const h5BaseUrl = ref('')
+  const enabledLangs = ref<string[]>(['zh-CN', 'en-US'])
   const loaded = ref(false)
 
   const badgeText = computed(() => {
@@ -41,6 +43,12 @@ export const useSiteBrandStore = defineStore('siteBrand', () => {
     currencyCode.value = bundle.currency.code || 'CNY'
     currencySymbol.value = bundle.currency.symbol || '¥'
     themePreset.value = bundle.theme.preset || 'black-gold'
+    if (bundle.locale) {
+      h5BaseUrl.value = bundle.locale.h5BaseUrl || ''
+      if (Array.isArray(bundle.locale.enabledLangs) && bundle.locale.enabledLangs.length > 0) {
+        enabledLangs.value = [...bundle.locale.enabledLangs]
+      }
+    }
     loaded.value = true
     applyFavicon(siteFaviconUrl.value)
   }
@@ -61,6 +69,9 @@ export const useSiteBrandStore = defineStore('siteBrand', () => {
       if (data.currency?.code) currencyCode.value = data.currency.code
       if (data.currency?.symbol) currencySymbol.value = data.currency.symbol
       if (data.theme?.preset) themePreset.value = data.theme.preset
+      if (data.locale?.enabledLangs && data.locale.enabledLangs.length > 0) {
+        enabledLangs.value = [...data.locale.enabledLangs]
+      }
       loaded.value = true
     } catch {
       // 网络异常时保留默认品牌名，避免阻塞后台启动
@@ -75,6 +86,8 @@ export const useSiteBrandStore = defineStore('siteBrand', () => {
     currencyCode,
     currencySymbol,
     themePreset,
+    h5BaseUrl,
+    enabledLangs,
     badgeText,
     loaded,
     applyFromBundle,

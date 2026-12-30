@@ -1,30 +1,68 @@
 import { computed, ref } from 'vue';
 import { Locale as VantLocale } from 'vant';
 import vantEnUS from 'vant/es/locale/lang/en-US';
+import vantEsES from 'vant/es/locale/lang/es-ES';
+import vantHiIN from 'vant/es/locale/lang/hi-IN';
+import vantPtBR from 'vant/es/locale/lang/pt-BR';
+import vantThTH from 'vant/es/locale/lang/th-TH';
+import vantViVN from 'vant/es/locale/lang/vi-VN';
 import vantZhCN from 'vant/es/locale/lang/zh-CN';
 import { enUS } from './en-US';
+import { hiIN } from './hi-IN';
+import { ptBR } from './pt-BR';
+import { viVN } from './vi-VN';
 import { zhCN } from './zh-CN';
 import { getCurrencySymbol } from '@/shared/utils/currency';
 
-export type AppLocale = 'zh-CN' | 'en-US';
+export type AppLocale = string;
 
 export interface I18nOverrides {
   zhCn?: Record<string, string>;
   enUs?: Record<string, string>;
 }
 
-export const LOCALE_STORAGE_KEY = 'game_next_locale';
+export interface LocaleMeta {
+  code: string;
+  label: string;
+  shortLabel: string;
+}
 
-const messagesMap: Record<AppLocale, Record<string, unknown>> = {
-  'zh-CN': zhCN,
-  'en-US': enUS,
+export const SUPPORTED_LOCALE_META: LocaleMeta[] = [
+  { code: 'zh-CN', label: '简体中文', shortLabel: '中文' },
+  { code: 'en-US', label: 'English', shortLabel: 'EN' },
+  { code: 'pt-BR', label: 'Português (BR)', shortLabel: 'PT' },
+  { code: 'vi-VN', label: 'Tiếng Việt', shortLabel: 'VI' },
+  { code: 'hi-IN', label: 'हिन्दी (IN)', shortLabel: 'HI' },
+  { code: 'th-TH', label: 'ไทย (TH)', shortLabel: 'TH' },
+  { code: 'es-ES', label: 'Español', shortLabel: 'ES' },
+];
+
+const VANT_LOCALES: Record<string, Record<string, unknown>> = {
+  'zh-CN': vantZhCN,
+  'en-US': vantEnUS,
+  'pt-BR': vantPtBR,
+  'vi-VN': vantViVN,
+  'hi-IN': vantHiIN,
+  'th-TH': vantThTH,
+  'es-ES': vantEsES,
 };
 
-const overrideMap: Record<AppLocale, Record<string, string>> = {
+export const LOCALE_STORAGE_KEY = 'game_next_locale';
+
+const messagesMap: Record<string, Record<string, unknown>> = {
+  'zh-CN': zhCN,
+  'en-US': enUS,
+  'pt-BR': ptBR,
+  'vi-VN': viVN,
+  'hi-IN': hiIN,
+};
+
+const overrideMap: Record<string, Record<string, string>> = {
   'zh-CN': {},
   'en-US': {},
 };
 
+const enabledLangCodes = ref<string[]>(['zh-CN', 'en-US']);
 const overrideVersion = ref(0);
 
 function normalizeOverrideRecord(source?: Record<string, string> | null): Record<string, string> {
@@ -38,9 +76,6 @@ function normalizeOverrideRecord(source?: Record<string, string> | null): Record
   return result;
 }
 
-/**
- * 动态合并后台下发的多语言覆盖词条，并触发依赖 t() 的视图响应式刷新
- */
 export function applyI18nOverrides(overrides?: I18nOverrides | null): void {
   if (!overrides || typeof overrides !== 'object') {
     overrideMap['zh-CN'] = {};
@@ -53,24 +88,55 @@ export function applyI18nOverrides(overrides?: I18nOverrides | null): void {
   overrideVersion.value += 1;
 }
 
-function readStoredLocale(): AppLocale {
-  try {
-    const saved = window.localStorage.getItem(LOCALE_STORAGE_KEY);
-    if (saved === 'en-US' || saved === 'zh-CN') {
-      return saved;
+export function applyLocaleConfig(
+  defaultLang?: string | null,
+  enabledLangs?: string[] | null,
+  bundles?: Record<string, Record<string, string>> | null,
+): void {
+  if (Array.isArray(enabledLangs) && enabledLangs.length > 0) {
+    const clean = enabledLangs.map((s) => String(s).trim()).filter(Boolean);
+    if (clean.length > 0) {
+      enabledLangCodes.value = clean;
     }
+  }
+
+  if (bundles && typeof bundles === 'object') {
+    for (const [lang, rec] of Object.entries(bundles)) {
+      overrideMap[lang] = normalizeOverrideRecord(rec);
+    }
+    overrideVersion.value += 1;
+  }
+
+  const saved = readStoredLocaleRaw();
+  if (!saved && defaultLang && enabledLangCodes.value.includes(defaultLang)) {
+    setLocale(defaultLang, false);
+  } else if (!enabledLangCodes.value.includes(currentLocale.value)) {
+    const next = defaultLang && enabledLangCodes.value.includes(defaultLang)
+      ? defaultLang
+      : enabledLangCodes.value[0];
+    setLocale(next, false);
+  }
+}
+
+function readStoredLocaleRaw(): string | null {
+  try {
+    return window.localStorage.getItem(LOCALE_STORAGE_KEY);
   } catch {
-    // 兼容 Capacitor WebView 或受限隐私模式
+    return null;
+  }
+}
+
+function readStoredLocale(): AppLocale {
+  const saved = readStoredLocaleRaw();
+  if (saved && saved.trim()) {
+    return saved.trim();
   }
   return 'zh-CN';
 }
 
 function applyVantLocale(next: AppLocale): void {
-  if (next === 'en-US') {
-    VantLocale.use('en-US', vantEnUS);
-  } else {
-    VantLocale.use('zh-CN', vantZhCN);
-  }
+  const pack = VANT_LOCALES[next] || (next === 'zh-CN' ? vantZhCN : vantEnUS);
+  VantLocale.use(next in VANT_LOCALES ? next : 'en-US', pack);
   if (typeof document !== 'undefined') {
     document.documentElement.lang = next;
   }
@@ -79,7 +145,8 @@ function applyVantLocale(next: AppLocale): void {
 const currentLocale = ref<AppLocale>(readStoredLocale());
 applyVantLocale(currentLocale.value);
 
-function resolveMessage(source: Record<string, unknown>, key: string): string | undefined {
+function resolveMessage(source: Record<string, unknown> | undefined, key: string): string | undefined {
+  if (!source) return undefined;
   const segments = key.split('.');
   let cursor: unknown = source;
   for (const segment of segments) {
@@ -91,30 +158,44 @@ function resolveMessage(source: Record<string, unknown>, key: string): string | 
   return typeof cursor === 'string' ? cursor : undefined;
 }
 
-export function setLocale(next: AppLocale): void {
-  if (currentLocale.value === next) return;
+export function setLocale(next: AppLocale, persist = true): void {
+  if (!next) return;
   currentLocale.value = next;
   applyVantLocale(next);
-  try {
-    window.localStorage.setItem(LOCALE_STORAGE_KEY, next);
-  } catch {
-    // 忽略存储异常
+  if (persist) {
+    try {
+      window.localStorage.setItem(LOCALE_STORAGE_KEY, next);
+    } catch {
+      // 忽略存储异常
+    }
   }
 }
 
 export function toggleLocale(): AppLocale {
-  const next: AppLocale = currentLocale.value === 'zh-CN' ? 'en-US' : 'zh-CN';
+  const list = enabledLangCodes.value;
+  if (list.length <= 1) return currentLocale.value;
+  const idx = list.indexOf(currentLocale.value);
+  const next = list[(idx + 1) % list.length];
   setLocale(next);
   return next;
+}
+
+export function getLocaleMeta(code: string): LocaleMeta {
+  return SUPPORTED_LOCALE_META.find((m) => m.code === code) || {
+    code,
+    label: code,
+    shortLabel: code.slice(0, 2).toUpperCase(),
+  };
 }
 
 export function t(key: string, params?: Record<string, string | number>): string {
   void overrideVersion.value;
   const activeLocale = currentLocale.value;
-  const activeDict = messagesMap[activeLocale] ?? messagesMap['zh-CN'];
   const template =
     overrideMap[activeLocale]?.[key] ??
-    resolveMessage(activeDict, key) ??
+    resolveMessage(messagesMap[activeLocale], key) ??
+    overrideMap['en-US']?.[key] ??
+    resolveMessage(messagesMap['en-US'], key) ??
     overrideMap['zh-CN']?.[key] ??
     resolveMessage(messagesMap['zh-CN'], key) ??
     key;
@@ -130,9 +211,17 @@ export function t(key: string, params?: Record<string, string | number>): string
   });
 }
 
+export const enabledLocales = computed<LocaleMeta[]>(() =>
+  enabledLangCodes.value.map((code) => getLocaleMeta(code)),
+);
+
+export const currentLocaleShortLabel = computed(() => getLocaleMeta(currentLocale.value).shortLabel);
+
 export function useI18n() {
   return {
     locale: currentLocale,
+    enabledLocales,
+    currentLocaleShortLabel,
     isZh: computed(() => currentLocale.value === 'zh-CN'),
     isEn: computed(() => currentLocale.value === 'en-US'),
     setLocale,

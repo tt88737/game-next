@@ -27,9 +27,18 @@ import type {
 } from '@/types/api'
 import { extractPageList, formatDateTime } from '@/utils/format'
 
+import { useSiteBrandStore } from '@/stores/siteBrand'
+import { useAuthStore } from '@/stores/auth'
+import { getSiteConfig } from '@/api/siteConfig'
+
 type TabKey = 'landing-pages' | 'partners'
 
-const LP_BASE_URL = 'http://localhost:5175/lp'
+const authStore = useAuthStore()
+const siteBrandStore = useSiteBrandStore()
+const lpBaseUrl = computed(() => {
+  const configured = (siteBrandStore.h5BaseUrl || '').trim().replace(/\/+$/, '')
+  return configured ? `${configured}/lp` : 'http://localhost:5175/lp'
+})
 const activeTab = ref<TabKey>('landing-pages')
 
 function unwrapList<T>(res: T[] | PageResult<T>): T[] {
@@ -93,7 +102,7 @@ function formatCtr(row: OpsLandingPageRecord): string {
 }
 
 function buildLandingUrl(pageCode: string): string {
-  return `${LP_BASE_URL}/${encodeURIComponent(pageCode)}`
+  return `${lpBaseUrl.value}/${encodeURIComponent(pageCode)}`
 }
 
 // ==================== Tab 1: 落地页模板管理 ====================
@@ -441,6 +450,11 @@ watch(activeTab, (tab) => {
 })
 
 onMounted(() => {
+  if (authStore.hasPermission('system:site-config:view') && !siteBrandStore.h5BaseUrl) {
+    void getSiteConfig()
+      .then((cfg) => siteBrandStore.applyFromBundle(cfg))
+      .catch(() => {})
+  }
   void loadLandingPages()
 })
 </script>

@@ -12,6 +12,7 @@ target/
 .env
 .env.local
 .env.*.local
+sites/
 *.pem
 *.key
 *.keystore

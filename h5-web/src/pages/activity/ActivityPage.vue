@@ -1450,70 +1450,16 @@
         </div>
       </van-tab>
 
-      <!-- 16. 客户端/桌面安装见面礼 -->
+      <!-- 16. 客户端/桌面安装见面礼（已拆分为独立子组件） -->
       <van-tab name="app-install" :title="t('activity.tabAppInstall')">
-        <div class="tab-body">
-          <section class="hero-card gold-card">
-            <div class="hero-top">
-              <div>
-                <div class="hero-label">客户端 / 桌面安装见面礼</div>
-                <div class="hero-value mono-num gold-text">
-                  {{ currencySymbol }} {{ formatMoney(appInstallReward) }}
-                </div>
-              </div>
-              <van-tag :type="appInstallClaimed ? 'success' : 'warning'" plain round>
-                {{ appInstallClaimed ? '已领取见面礼' : '终身限领 1 次' }}
-              </van-tag>
-            </div>
-
-            <div class="threshold-row">
-              下载安装官方 Android APK 客户端，或将本站添加至手机桌面快捷方式（PWA），即可一键领取 {{ currencySymbol }} 8.00 见面礼金，实时入账主钱包。
-            </div>
-
-            <div class="app-install-actions">
-              <van-button
-                round
-                block
-                type="primary"
-                :loading="claimingAppInstall"
-                :disabled="claimingAppInstall || appInstallClaimed"
-                loading-text="领取见面礼中..."
-                @click="handleClaimAppInstallBonus"
-              >
-                {{ appInstallClaimed ? `已领取 ${currencySymbol}8 安装见面礼` : `一键领取 ${currencySymbol}8 见面礼` }}
-              </van-button>
-            </div>
-          </section>
-
-          <section class="gold-card">
-            <div class="card-head">
-              <span class="card-title">安装与桌面添加指引</span>
-              <span class="card-sub">极速直达 · 稳定防丢</span>
-            </div>
-
-            <div class="install-guide-list">
-              <div class="install-guide-item">
-                <div class="install-guide-info">
-                  <div class="install-guide-title">方式一：下载官方 Android APK</div>
-                  <div class="install-guide-desc">原生壳封装、防劫持域名自动切换，支持指纹/快捷登录。</div>
-                </div>
-                <van-button size="small" round plain type="primary" @click="handleDownloadApkHint">
-                  下载 APK
-                </van-button>
-              </div>
-
-              <div class="install-guide-item">
-                <div class="install-guide-info">
-                  <div class="install-guide-title">方式二：添加至手机桌面快捷方式</div>
-                  <div class="install-guide-desc">iOS Safari 点击底部分享 →「添加到主屏幕」；Chrome 点击菜单 →「安装应用」。</div>
-                </div>
-                <van-button size="small" round plain type="primary" @click="handleAddHomeScreenHint">
-                  桌面指引
-                </van-button>
-              </div>
-            </div>
-          </section>
-        </div>
+        <activity-app-install-panel
+          :reward="appInstallReward"
+          :claimed="appInstallClaimed"
+          :claiming="claimingAppInstall"
+          @claim="handleClaimAppInstallBonus"
+          @download-apk="handleDownloadApkHint"
+          @add-home-screen="handleAddHomeScreenHint"
+        />
       </van-tab>
     </van-tabs>
 
@@ -1598,6 +1544,7 @@
 
 <script setup lang="ts">
 import { currencySymbol } from '@/shared/utils/currency';
+import ActivityAppInstallPanel from './components/ActivityAppInstallPanel.vue';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { showConfirmDialog, showSuccessToast, showToast } from 'vant';

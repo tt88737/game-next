@@ -48,6 +48,13 @@ public class H5PublicConfigController {
                 .toList();
 
         I18nOverridesVO i18nOverrides = sysI18nMessageService.getI18nOverrides();
+        Map<String, Map<String, String>> i18nBundles =
+                sysI18nMessageService.getAllLocaleBundles(bundle.locale().enabledLangs());
+        SiteConfigBundleVO.PublicLocaleConfig publicLocale = new SiteConfigBundleVO.PublicLocaleConfig(
+                bundle.locale().defaultLang(),
+                bundle.locale().enabledLangs(),
+                bundle.locale().timezone()
+        );
 
         return Result.ok(new PublicConfigVO(
                 bundle.brand().siteName(),
@@ -63,7 +70,10 @@ public class H5PublicConfigController {
                 bundle.brand(),
                 bundle.currency(),
                 bundle.theme(),
-                bundle.features()
+                bundle.features(),
+                publicLocale,
+                i18nBundles,
+                bundle.homeLayout()
         ));
     }
 
@@ -135,7 +145,10 @@ public class H5PublicConfigController {
             SiteConfigBundleVO.BrandConfig brand,
             SiteConfigBundleVO.CurrencyConfig currency,
             SiteConfigBundleVO.ThemeConfig theme,
-            SiteConfigBundleVO.FeatureFlagsConfig features
+            SiteConfigBundleVO.FeatureFlagsConfig features,
+            SiteConfigBundleVO.PublicLocaleConfig locale,
+            Map<String, Map<String, String>> i18nBundles,
+            List<SiteConfigBundleVO.HomeSectionConfig> homeLayout
     ) {
     }
 }

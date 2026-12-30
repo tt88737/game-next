@@ -18,7 +18,9 @@ import {
   type CurrencyPosition,
   type RegisterMode,
   type SiteConfigBundle,
+  type SiteHomeSectionConfig,
   type SiteSetupChecklist,
+  type StorageProviderType,
   type ThemePreset,
   type WithdrawTypeCode
 } from '@/api/siteConfig'
@@ -223,6 +225,74 @@ function parseAmountChips(text: string): number[] {
     .slice(0, 10)
 }
 
+const DEFAULT_HOME_LAYOUT: SiteHomeSectionConfig[] = [
+  { key: 'banner', title: '轮播图', visible: true, sortOrder: 1 },
+  { key: 'notice', title: '跑马灯公告', visible: true, sortOrder: 2 },
+  { key: 'jackpot', title: '实时累计奖池', visible: true, sortOrder: 3 },
+  { key: 'wallet', title: '资产余额卡', visible: true, sortOrder: 4 },
+  { key: 'quickGrid', title: '首充特惠与快捷入口', visible: true, sortOrder: 5 },
+  { key: 'lottery', title: '自研极速彩票', visible: true, sortOrder: 6 },
+  { key: 'thirdGames', title: '三方热门游戏', visible: true, sortOrder: 7 },
+  { key: 'partners', title: '合作品牌徽标', visible: true, sortOrder: 8 }
+]
+
+const LANG_OPTIONS = [
+  { code: 'zh-CN', label: '简体中文 (zh-CN)' },
+  { code: 'en-US', label: 'English (en-US)' },
+  { code: 'pt-BR', label: 'Português (pt-BR)' },
+  { code: 'vi-VN', label: 'Tiếng Việt (vi-VN)' },
+  { code: 'th-TH', label: 'ไทย (th-TH)' },
+  { code: 'hi-IN', label: 'हिन्दी (hi-IN)' },
+  { code: 'es-ES', label: 'Español (es-ES)' }
+]
+
+const TIMEZONE_OPTIONS = [
+  { value: 'Asia/Shanghai', label: 'UTC+8 北京/新加坡 (Asia/Shanghai)' },
+  { value: 'Asia/Kolkata', label: 'UTC+5:30 印度新德里 (Asia/Kolkata)' },
+  { value: 'Asia/Ho_Chi_Minh', label: 'UTC+7 越南/泰国 (Asia/Ho_Chi_Minh)' },
+  { value: 'Asia/Manila', label: 'UTC+8 菲律宾马尼拉 (Asia/Manila)' },
+  { value: 'America/Sao_Paulo', label: 'UTC-3 巴西圣保罗 (America/Sao_Paulo)' },
+  { value: 'UTC', label: 'UTC 标准时间' }
+]
+
+const localeForm = reactive({
+  defaultLang: 'zh-CN',
+  enabledLangs: ['zh-CN', 'en-US'] as string[],
+  timezone: 'Asia/Shanghai',
+  h5BaseUrl: ''
+})
+
+const storageForm = reactive({
+  provider: 'LOCAL' as StorageProviderType,
+  s3Endpoint: '',
+  s3Bucket: '',
+  s3Region: 'auto',
+  s3AccessKey: '',
+  s3SecretKey: '',
+  s3SecretKeyMasked: '',
+  hasSecretKey: false,
+  cdnBaseUrl: ''
+})
+
+const homeLayoutList = ref<SiteHomeSectionConfig[]>(DEFAULT_HOME_LAYOUT.map((i) => ({ ...i })))
+
+function moveSection(index: number, delta: number): void {
+  const target = index + delta
+  if (target < 0 || target >= homeLayoutList.value.length) return
+  const arr = [...homeLayoutList.value]
+  const [moved] = arr.splice(index, 1)
+  arr.splice(target, 0, moved)
+  arr.forEach((item, idx) => {
+    item.sortOrder = idx + 1
+  })
+  homeLayoutList.value = arr
+}
+
+function resetHomeLayout(): void {
+  homeLayoutList.value = DEFAULT_HOME_LAYOUT.map((i) => ({ ...i }))
+  ElMessage.info('已恢复默认 8 楼层顺序（记得点击保存）')
+}
+
 function applyBundle(data: SiteConfigBundle): void {
   Object.assign(form.brand, data.brand)
   Object.assign(form.currency, data.currency)
@@ -233,6 +303,32 @@ function applyBundle(data: SiteConfigBundle): void {
     cardRadius: data.theme.tokens?.cardRadius ?? 14
   }
   Object.assign(form.features, data.features)
+  if (data.locale) {
+    localeForm.defaultLang = data.locale.defaultLang || 'zh-CN'
+    localeForm.enabledLangs = Array.isArray(data.locale.enabledLangs) && data.locale.enabledLangs.length > 0
+      ? [...data.locale.enabledLangs]
+      : ['zh-CN', 'en-US']
+    localeForm.timezone = data.locale.timezone || 'Asia/Shanghai'
+    localeForm.h5BaseUrl = data.locale.h5BaseUrl || ''
+  }
+  if (data.storage) {
+    storageForm.provider = (data.storage.provider === 'S3' ? 'S3' : 'LOCAL')
+    storageForm.s3Endpoint = data.storage.s3Endpoint || ''
+    storageForm.s3Bucket = data.storage.s3Bucket || ''
+    storageForm.s3Region = data.storage.s3Region || 'auto'
+    storageForm.s3AccessKey = data.storage.s3AccessKey || ''
+    storageForm.s3SecretKey = ''
+    storageForm.s3SecretKeyMasked = data.storage.s3SecretKeyMasked || ''
+    storageForm.hasSecretKey = Boolean(data.storage.hasSecretKey)
+    storageForm.cdnBaseUrl = data.storage.cdnBaseUrl || ''
+  }
+  if (Array.isArray(data.homeLayout) && data.homeLayout.length > 0) {
+    homeLayoutList.value = data.homeLayout
+      .map((item, idx) => ({ ...item, sortOrder: item.sortOrder ?? idx + 1 }))
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+  } else {
+    homeLayoutList.value = DEFAULT_HOME_LAYOUT.map((i) => ({ ...i }))
+  }
   form.serviceUrl = data.serviceUrl || ''
   form.apkDownloadUrl = data.apkDownloadUrl || ''
   form.minWithdrawAmount = Number(data.minWithdrawAmount ?? 100)
@@ -300,6 +396,15 @@ async function handleSave(): Promise<void> {
     return
   }
 
+  if (!localeForm.enabledLangs.length) {
+    ElMessage.warning('请至少启用 1 种语言')
+    activeTab.value = 'locale-storage'
+    return
+  }
+  if (!localeForm.enabledLangs.includes(localeForm.defaultLang)) {
+    localeForm.defaultLang = localeForm.enabledLangs[0]
+  }
+
   const payload: SiteConfigBundle = {
     brand: { ...form.brand },
     currency: {
@@ -319,6 +424,27 @@ async function handleSave(): Promise<void> {
       ...form.features,
       enabledWithdrawTypes: [...form.features.enabledWithdrawTypes]
     },
+    locale: {
+      defaultLang: localeForm.defaultLang,
+      enabledLangs: [...localeForm.enabledLangs],
+      timezone: localeForm.timezone,
+      h5BaseUrl: localeForm.h5BaseUrl.trim()
+    },
+    storage: {
+      provider: storageForm.provider,
+      s3Endpoint: storageForm.s3Endpoint.trim(),
+      s3Bucket: storageForm.s3Bucket.trim(),
+      s3Region: storageForm.s3Region.trim() || 'auto',
+      s3AccessKey: storageForm.s3AccessKey.trim(),
+      s3SecretKey: storageForm.s3SecretKey.trim() || undefined,
+      cdnBaseUrl: storageForm.cdnBaseUrl.trim()
+    },
+    homeLayout: homeLayoutList.value.map((item, idx) => ({
+      key: item.key,
+      title: item.title,
+      visible: item.visible,
+      sortOrder: idx + 1
+    })),
     serviceUrl: form.serviceUrl,
     apkDownloadUrl: form.apkDownloadUrl,
     minWithdrawAmount: form.minWithdrawAmount,
@@ -444,10 +570,11 @@ onMounted(() => {
                   <el-input v-model="form.brand.siteFaviconUrl" placeholder="/icons/icon-192.png（支持 png/ico）" />
                   <el-upload
                     :show-file-list="false"
+                    :disabled="!canEdit"
                     accept="image/png,image/x-icon,.ico"
                     :http-request="(opt) => handleImageUpload(opt, 'siteFaviconUrl')"
                   >
-                    <el-button :icon="Upload" :loading="uploadingField === 'siteFaviconUrl'">上传</el-button>
+                    <el-button :icon="Upload" :disabled="!canEdit" :loading="uploadingField === 'siteFaviconUrl'">上传</el-button>
                   </el-upload>
                 </div>
               </el-form-item>
@@ -482,10 +609,11 @@ onMounted(() => {
                   <el-input v-model="form.brand.pwaIcon192Url" />
                   <el-upload
                     :show-file-list="false"
+                    :disabled="!canEdit"
                     accept="image/png"
                     :http-request="(opt) => handleImageUpload(opt, 'pwaIcon192Url')"
                   >
-                    <el-button :icon="Upload" :loading="uploadingField === 'pwaIcon192Url'">上传</el-button>
+                    <el-button :icon="Upload" :disabled="!canEdit" :loading="uploadingField === 'pwaIcon192Url'">上传</el-button>
                   </el-upload>
                 </div>
               </el-form-item>
@@ -494,10 +622,11 @@ onMounted(() => {
                   <el-input v-model="form.brand.pwaIcon512Url" />
                   <el-upload
                     :show-file-list="false"
+                    :disabled="!canEdit"
                     accept="image/png"
                     :http-request="(opt) => handleImageUpload(opt, 'pwaIcon512Url')"
                   >
-                    <el-button :icon="Upload" :loading="uploadingField === 'pwaIcon512Url'">上传</el-button>
+                    <el-button :icon="Upload" :disabled="!canEdit" :loading="uploadingField === 'pwaIcon512Url'">上传</el-button>
                   </el-upload>
                 </div>
               </el-form-item>
@@ -750,6 +879,116 @@ onMounted(() => {
               </el-form>
             </div>
           </el-tab-pane>
+
+          <!-- Tab 5: 地区、语言与云存储 -->
+          <el-tab-pane label="地区语言与云存储" name="locale-storage">
+            <div class="pt-2 space-y-4">
+              <el-form label-width="150px" class="max-w-2xl">
+                <el-divider content-position="left">出海多语言与地区时区</el-divider>
+                <el-form-item label="启用语种">
+                  <el-checkbox-group v-model="localeForm.enabledLangs">
+                    <el-checkbox v-for="l in LANG_OPTIONS" :key="l.code" :value="l.code">
+                      {{ l.label }}
+                    </el-checkbox>
+                  </el-checkbox-group>
+                </el-form-item>
+                <el-form-item label="默认语言">
+                  <el-select v-model="localeForm.defaultLang" style="width: 260px">
+                    <el-option
+                      v-for="code in localeForm.enabledLangs"
+                      :key="code"
+                      :label="LANG_OPTIONS.find((l) => l.code === code)?.label || code"
+                      :value="code"
+                    />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="站点展示时区">
+                  <el-select v-model="localeForm.timezone" filterable style="width: 320px">
+                    <el-option v-for="tz in TIMEZONE_OPTIONS" :key="tz.value" :label="tz.label" :value="tz.value" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="H5 预览基准域名">
+                  <el-input
+                    v-model="localeForm.h5BaseUrl"
+                    placeholder="如 https://h5.example.com（留空使用本地开发地址）"
+                  />
+                </el-form-item>
+
+                <el-divider content-position="left">对象存储 SPI（支持本地 / S3 / R2 / OSS）</el-divider>
+                <el-form-item label="存储模式">
+                  <el-radio-group v-model="storageForm.provider">
+                    <el-radio-button value="LOCAL">本地磁盘 (/uploads)</el-radio-button>
+                    <el-radio-button value="S3">S3 兼容云存储 (R2/S3/OSS)</el-radio-button>
+                  </el-radio-group>
+                </el-form-item>
+
+                <template v-if="storageForm.provider === 'S3'">
+                  <el-form-item label="S3 端点 (Endpoint)">
+                    <el-input
+                      v-model="storageForm.s3Endpoint"
+                      placeholder="https://<account>.r2.cloudflarestorage.com"
+                    />
+                  </el-form-item>
+                  <div class="grid grid-cols-1 gap-2 md:grid-cols-2">
+                    <el-form-item label="存储桶 (Bucket)">
+                      <el-input v-model="storageForm.s3Bucket" placeholder="media-prod" />
+                    </el-form-item>
+                    <el-form-item label="区域 (Region)">
+                      <el-input v-model="storageForm.s3Region" placeholder="auto" />
+                    </el-form-item>
+                  </div>
+                  <el-form-item label="Access Key ID">
+                    <el-input v-model="storageForm.s3AccessKey" placeholder="请输入 Access Key" />
+                  </el-form-item>
+                  <el-form-item label="Secret Access Key">
+                    <el-input
+                      v-model="storageForm.s3SecretKey"
+                      type="password"
+                      show-password
+                      :placeholder="storageForm.hasSecretKey ? `已保存（${storageForm.s3SecretKeyMasked}），留空保留原密钥` : '请输入 Secret Key'"
+                    />
+                  </el-form-item>
+                  <el-form-item label="CDN 对外加速域名">
+                    <el-input v-model="storageForm.cdnBaseUrl" placeholder="https://cdn.example.com（选填）" />
+                  </el-form-item>
+                </template>
+              </el-form>
+            </div>
+          </el-tab-pane>
+
+          <!-- Tab 6: 首页积木楼层编排 -->
+          <el-tab-pane label="首页楼层编排" name="layout">
+            <div class="pt-2 space-y-3">
+              <div class="flex items-center justify-between">
+                <div class="text-sm text-slate-600">
+                  自由控制 C 端首页 8 个楼层的显隐与展示顺序（右侧手机预览实时联动）
+                </div>
+                <el-button size="small" @click="resetHomeLayout">恢复默认顺序</el-button>
+              </div>
+              <div class="space-y-2">
+                <div
+                  v-for="(sec, idx) in homeLayoutList"
+                  :key="sec.key"
+                  class="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5"
+                >
+                  <div class="flex items-center gap-3">
+                    <span class="flex h-6 w-6 items-center justify-center rounded-full bg-slate-800 text-xs font-bold text-white">
+                      {{ idx + 1 }}
+                    </span>
+                    <div>
+                      <div class="text-sm font-medium text-slate-800">{{ sec.title }}</div>
+                      <div class="text-[11px] font-mono text-slate-400">{{ sec.key }}</div>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <el-button size="small" :disabled="idx === 0" @click="moveSection(idx, -1)">上移</el-button>
+                    <el-button size="small" :disabled="idx === homeLayoutList.length - 1" @click="moveSection(idx, 1)">下移</el-button>
+                    <el-switch v-model="sec.visible" active-text="显" inactive-text="隐" inline-prompt />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </el-tab-pane>
         </el-tabs>
       </div>
 
@@ -798,6 +1037,17 @@ onMounted(() => {
               :style="{ background: activePresetMeta.card, color: previewAccent, border: `1px solid ${previewPrimary}44` }"
             >
               客服
+            </span>
+          </div>
+
+          <div class="mb-2 flex flex-wrap gap-1">
+            <span
+              v-for="sec in homeLayoutList.filter((s) => s.visible)"
+              :key="sec.key"
+              class="rounded px-1.5 py-0.5 text-[9px]"
+              :style="{ background: activePresetMeta.card, color: activePresetMeta.muted, border: `1px solid ${previewPrimary}22` }"
+            >
+              {{ sec.title }}
             </span>
           </div>
 

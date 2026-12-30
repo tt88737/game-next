@@ -154,5 +154,60 @@ class SiteConfigServiceTest {
         b3.setPwaThemeColor("red");
         badColor.setBrand(b3);
         assertThrows(BizException.class, () -> service.saveSiteConfigBundle(badColor));
+
+        SiteConfigSaveReq badTz = new SiteConfigSaveReq();
+        SiteConfigSaveReq.LocaleReq l1 = new SiteConfigSaveReq.LocaleReq();
+        l1.setTimezone("Mars/Olympus");
+        badTz.setLocale(l1);
+        assertThrows(BizException.class, () -> service.saveSiteConfigBundle(badTz));
+
+        SiteConfigSaveReq badS3 = new SiteConfigSaveReq();
+        SiteConfigSaveReq.StorageReq s1 = new SiteConfigSaveReq.StorageReq();
+        s1.setProvider("S3");
+        s1.setS3Endpoint("https://127.0.0.1:9000");
+        badS3.setStorage(s1);
+        assertThrows(BizException.class, () -> service.saveSiteConfigBundle(badS3));
+
+        SiteConfigSaveReq httpS3 = new SiteConfigSaveReq();
+        SiteConfigSaveReq.StorageReq s2 = new SiteConfigSaveReq.StorageReq();
+        s2.setProvider("S3");
+        s2.setS3Endpoint("http://93.184.216.34");
+        httpS3.setStorage(s2);
+        assertThrows(BizException.class, () -> service.saveSiteConfigBundle(httpS3));
+    }
+
+    @Test
+    void masksStorageSecretAndKeepsOldSecretWhenBlankOrMasked() {
+        SiteConfigSaveReq init = new SiteConfigSaveReq();
+        SiteConfigSaveReq.StorageReq s = new SiteConfigSaveReq.StorageReq();
+        s.setProvider("S3");
+        s.setS3Endpoint("https://93.184.216.34");
+        s.setS3Bucket("media-bucket");
+        s.setS3AccessKey("AKIA123");
+        s.setS3SecretKey("super-secret*9876");
+        init.setStorage(s);
+
+        SiteConfigBundleVO saved = service.saveSiteConfigBundle(init);
+        assertTrue(saved.storage().hasSecretKey());
+        assertEquals("****9876", saved.storage().s3SecretKeyMasked());
+
+        // 原样回传掩码不应覆盖旧密钥（且含 * 的合法密钥已在上面成功写入！）
+        SiteConfigSaveReq keep = new SiteConfigSaveReq();
+        SiteConfigSaveReq.StorageReq s2 = new SiteConfigSaveReq.StorageReq();
+        s2.setS3SecretKey("****9876");
+        keep.setStorage(s2);
+        service.saveSiteConfigBundle(keep);
+        assertEquals("super-secret*9876", store.get("storage_s3_secret_key"));
+
+        // 首页楼层排序规范化
+        SiteConfigSaveReq layoutReq = new SiteConfigSaveReq();
+        SiteConfigSaveReq.HomeSectionReq sec = new SiteConfigSaveReq.HomeSectionReq();
+        sec.setKey("lottery");
+        sec.setVisible(true);
+        sec.setSortOrder(1);
+        layoutReq.setHomeLayout(List.of(sec));
+        SiteConfigBundleVO afterLayout = service.saveSiteConfigBundle(layoutReq);
+        assertEquals("lottery", afterLayout.homeLayout().get(0).key());
+        assertEquals(8, afterLayout.homeLayout().size());
     }
 }

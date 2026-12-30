@@ -4,6 +4,7 @@ export type ThemePreset = 'black-gold' | 'emerald-light' | 'royal-blue' | 'crims
 export type CurrencyPosition = 'PREFIX' | 'SUFFIX'
 export type RegisterMode = 'ALL' | 'PHONE_ONLY' | 'EMAIL_ONLY' | 'USERNAME_ONLY'
 export type WithdrawTypeCode = 'BANK_CARD' | 'UPI' | 'PIX' | 'USDT_TRC20'
+export type StorageProviderType = 'LOCAL' | 'S3'
 
 export interface SiteBrandConfig {
   siteName: string
@@ -53,11 +54,40 @@ export interface SiteFeatureFlagsConfig {
   enabledWithdrawTypes: WithdrawTypeCode[]
 }
 
+export interface SiteLocaleConfig {
+  defaultLang: string
+  enabledLangs: string[]
+  timezone: string
+  h5BaseUrl: string
+}
+
+export interface SiteStorageConfig {
+  provider: StorageProviderType
+  s3Endpoint: string
+  s3Bucket: string
+  s3Region: string
+  s3AccessKey: string
+  s3SecretKey?: string
+  s3SecretKeyMasked?: string
+  hasSecretKey?: boolean
+  cdnBaseUrl: string
+}
+
+export interface SiteHomeSectionConfig {
+  key: string
+  title: string
+  visible: boolean
+  sortOrder: number
+}
+
 export interface SiteConfigBundle {
   brand: SiteBrandConfig
   currency: SiteCurrencyConfig
   theme: SiteThemeConfig
   features: SiteFeatureFlagsConfig
+  locale?: SiteLocaleConfig
+  storage?: SiteStorageConfig
+  homeLayout?: SiteHomeSectionConfig[]
   serviceUrl: string
   apkDownloadUrl: string
   minWithdrawAmount: number
@@ -87,6 +117,7 @@ export interface PublicSiteBrandResp {
   brand?: Partial<SiteBrandConfig>
   currency?: Partial<SiteCurrencyConfig>
   theme?: Partial<SiteThemeConfig>
+  locale?: Partial<SiteLocaleConfig>
 }
 
 export function getSiteConfig(): Promise<SiteConfigBundle> {

@@ -3,6 +3,8 @@ package com.gamenext.system.dto;
 import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
 
+import java.util.Map;
+
 @Data
 public class SysI18nMessageSaveReq {
 
@@ -14,6 +16,8 @@ public class SysI18nMessageSaveReq {
     private String zhCn = "";
 
     private String enUs = "";
+
+    private Map<String, String> translations;
 
     private String moduleName = "common";
 }

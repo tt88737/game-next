@@ -437,3 +437,25 @@ export function deleteI18nMessage(id: string | number): Promise<void> {
     noMutationReplay: true
   })
 }
+
+export function exportI18nMessages(locale: string): Promise<Record<string, string>> {
+  return http.get<Record<string, string>>('/admin/system/i18n/export', {
+    params: { locale }
+  })
+}
+
+export interface ImportI18nParams {
+  locale: string
+  moduleName?: string
+  entries: Record<string, string>
+}
+
+export function importI18nMessages(
+  data: ImportI18nParams
+): Promise<{ locale: string; created: number; updated: number; imported: number }> {
+  return http.post<{ locale: string; created: number; updated: number; imported: number }, ImportI18nParams>(
+    '/admin/system/i18n/import',
+    data,
+    { noMutationReplay: true }
+  )
+}

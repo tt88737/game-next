@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue';
 import { http } from '@/utils/http';
-import { applyI18nOverrides, type I18nOverrides } from '@/shared/i18n';
+import { applyI18nOverrides, applyLocaleConfig, type I18nOverrides } from '@/shared/i18n';
 import {
   DEFAULT_CURRENCY_CONFIG,
   updateSiteCurrency,
@@ -43,6 +43,36 @@ export interface SiteFeatureFlagsConfig {
   enabledWithdrawTypes: string[];
 }
 
+export interface PublicLocaleConfig {
+  defaultLang: string;
+  enabledLangs: string[];
+  timezone: string;
+}
+
+export interface HomeSectionConfig {
+  key: string;
+  title: string;
+  visible: boolean;
+  sortOrder: number;
+}
+
+export const DEFAULT_LOCALE_CONFIG: PublicLocaleConfig = {
+  defaultLang: 'zh-CN',
+  enabledLangs: ['zh-CN', 'en-US'],
+  timezone: 'Asia/Shanghai',
+};
+
+export const DEFAULT_HOME_LAYOUT: HomeSectionConfig[] = [
+  { key: 'banner', title: '轮播图', visible: true, sortOrder: 1 },
+  { key: 'notice', title: '跑马灯公告', visible: true, sortOrder: 2 },
+  { key: 'jackpot', title: '实时累计奖池', visible: true, sortOrder: 3 },
+  { key: 'wallet', title: '资产余额卡', visible: true, sortOrder: 4 },
+  { key: 'quickGrid', title: '首充特惠与快捷入口', visible: true, sortOrder: 5 },
+  { key: 'lottery', title: '自研极速彩票', visible: true, sortOrder: 6 },
+  { key: 'thirdGames', title: '三方热门游戏', visible: true, sortOrder: 7 },
+  { key: 'partners', title: '合作品牌徽标', visible: true, sortOrder: 8 },
+];
+
 export interface PublicConfig {
   siteName: string;
   minWithdrawAmount: string;
@@ -58,6 +88,9 @@ export interface PublicConfig {
   currency: SiteCurrencyConfig;
   theme: SiteThemeConfig;
   features: SiteFeatureFlagsConfig;
+  locale: PublicLocaleConfig;
+  i18nBundles?: Record<string, Record<string, string>>;
+  homeLayout: HomeSectionConfig[];
 }
 
 interface RawAreaCodeItem {
@@ -85,6 +118,9 @@ interface RawPublicConfig {
   currency?: Partial<SiteCurrencyConfig> | null;
   theme?: Partial<SiteThemeConfig> | null;
   features?: Partial<SiteFeatureFlagsConfig> | null;
+  locale?: Partial<PublicLocaleConfig> | null;
+  i18nBundles?: Record<string, Record<string, string>> | null;
+  homeLayout?: Array<Partial<HomeSectionConfig>> | null;
 }
 
 export const DEFAULT_AREA_CODES: AreaCodeItem[] = [
@@ -138,6 +174,8 @@ export const DEFAULT_PUBLIC_CONFIG: PublicConfig = {
   currency: { ...DEFAULT_CURRENCY_CONFIG },
   theme: { ...DEFAULT_THEME_CONFIG },
   features: { ...DEFAULT_FEATURE_FLAGS },
+  locale: { ...DEFAULT_LOCALE_CONFIG },
+  homeLayout: DEFAULT_HOME_LAYOUT.map((s) => ({ ...s })),
 };
 
 const CACHE_TTL_MS = 1_000;
@@ -282,6 +320,28 @@ function normalizeConfig(raw?: RawPublicConfig | null): PublicConfig {
       tokens: raw.theme?.tokens || {},
     },
     features: normalizeFeatures(raw.features),
+    locale: {
+      defaultLang: normalizeString(raw.locale?.defaultLang, DEFAULT_LOCALE_CONFIG.defaultLang),
+      enabledLangs:
+        Array.isArray(raw.locale?.enabledLangs) && raw.locale!.enabledLangs.length > 0
+          ? raw.locale!.enabledLangs.map((s) => String(s).trim()).filter(Boolean)
+          : [...DEFAULT_LOCALE_CONFIG.enabledLangs],
+      timezone: normalizeString(raw.locale?.timezone, DEFAULT_LOCALE_CONFIG.timezone),
+    },
+    i18nBundles:
+      raw.i18nBundles && typeof raw.i18nBundles === 'object' ? raw.i18nBundles : undefined,
+    homeLayout:
+      Array.isArray(raw.homeLayout) && raw.homeLayout.length > 0
+        ? raw.homeLayout
+            .filter((item): item is Partial<HomeSectionConfig> => Boolean(item && item.key))
+            .map((item, idx) => ({
+              key: String(item.key),
+              title: String(item.title || item.key),
+              visible: item.visible !== false,
+              sortOrder: typeof item.sortOrder === 'number' ? item.sortOrder : idx + 1,
+            }))
+            .sort((a, b) => a.sortOrder - b.sortOrder)
+        : DEFAULT_HOME_LAYOUT.map((s) => ({ ...s })),
   };
 }
 
@@ -342,6 +402,11 @@ export async function refreshPublicConfig(force = false): Promise<PublicConfig> 
       if (normalized.i18nOverrides) {
         applyI18nOverrides(normalized.i18nOverrides);
       }
+      applyLocaleConfig(
+        normalized.locale.defaultLang,
+        normalized.locale.enabledLangs,
+        normalized.i18nBundles,
+      );
       loaded.value = true;
       lastFetchedAt = Date.now();
       return normalized;
@@ -364,6 +429,8 @@ export function usePublicConfig() {
     currency: computed(() => publicConfig.value.currency),
     theme: computed(() => publicConfig.value.theme),
     features: computed(() => publicConfig.value.features),
+    locale: computed(() => publicConfig.value.locale),
+    homeLayout: computed(() => publicConfig.value.homeLayout),
     minWithdrawAmount: computed(() => publicConfig.value.minWithdrawAmount),
     withdrawFeeRate: computed(() => publicConfig.value.withdrawFeeRate),
     safeDailyRate: computed(() => publicConfig.value.safeDailyRate),

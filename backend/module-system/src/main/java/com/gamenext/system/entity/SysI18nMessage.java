@@ -16,6 +16,7 @@ public class SysI18nMessage {
     private String msgKey;
     private String zhCn;
     private String enUs;
+    private String translationsJson;
     private String moduleName;
     private LocalDateTime updatedAt;
 }

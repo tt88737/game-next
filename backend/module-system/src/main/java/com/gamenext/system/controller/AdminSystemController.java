@@ -197,6 +197,7 @@ public class AdminSystemController {
 
     // ==================== 系统参数 ====================
 
+    @PreAuthorize("@perm.has('system:config:list')")
     @GetMapping("/configs")
     public Result<PageResult<SysConfigVO>> pageConfigs(@Valid SysConfigPageQuery query) {
         return Result.ok(sysConfigService.pageConfigs(query));
@@ -336,6 +337,19 @@ public class AdminSystemController {
     public Result<Void> deleteI18nMessage(@PathVariable Long id) {
         sysI18nMessageService.delete(id);
         return Result.ok();
+    }
+
+    @PreAuthorize("@perm.has('system:i18n:list')")
+    @GetMapping("/i18n/export")
+    public Result<Map<String, String>> exportI18nMessages(@RequestParam("locale") String locale) {
+        return Result.ok(sysI18nMessageService.exportLocaleJson(locale));
+    }
+
+    @AuditLog(module = "系统管理", action = "批量导入多语言词条")
+    @PreAuthorize("@perm.has('system:i18n:save')")
+    @PostMapping("/i18n/import")
+    public Result<Map<String, Object>> importI18nMessages(@Valid @RequestBody SysI18nImportReq req) {
+        return Result.ok(sysI18nMessageService.importLocaleJson(req));
     }
 
     // ==================== 白标站点配置中心（Spec 48） ====================

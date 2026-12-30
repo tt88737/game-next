@@ -3,7 +3,7 @@
     <div class="home-page">
       <app-skeleton v-if="initialLoading" variant="home" />
       <template v-else>
-        <header class="home-header">
+        <header class="home-header" style="order: -2">
           <div class="brand-left">
             <img
               v-if="brand.siteLogoUrl"
@@ -26,7 +26,7 @@
             </button>
             <button type="button" class="lang-pill tap-press" @click="handleToggleLocale">
               <van-icon name="exchange" />
-              <span>{{ isZh ? 'EN' : '中文' }}</span>
+              <span>{{ currentLocaleShortLabel }}</span>
             </button>
             <button type="button" class="user-pill tap-press" @click="goPage('/profile')">
               <van-icon name="manager-o" />
@@ -35,7 +35,7 @@
           </div>
         </header>
 
-        <section v-if="shouldShowHomeBanner && features.enablePwaBanner" class="pwa-home-banner">
+        <section v-if="shouldShowHomeBanner && features.enablePwaBanner" class="pwa-home-banner" style="order: -1">
           <img :src="brand.pwaIcon192Url || '/icons/icon-192.png'" :alt="siteName" class="pwa-home-banner__icon" />
           <div class="pwa-home-banner__body">
             <div class="pwa-home-banner__title">{{ isZh ? '安装桌面版 · 全屏秒开更流畅' : 'Add to Home Screen' }}</div>
@@ -54,7 +54,7 @@
           </button>
         </section>
 
-    <section class="section-block banner-section">
+    <section v-if="isHomeSectionVisible('banner')" class="section-block banner-section" :style="{ order: getHomeSectionOrder('banner') }">
       <van-swipe class="home-banner-swipe" :autoplay="4500" indicator-color="#d4af37">
         <van-swipe-item
           v-for="item in displayBanners"
@@ -82,7 +82,7 @@
       </van-swipe>
     </section>
 
-    <section class="section-block notice-section">
+    <section v-if="isHomeSectionVisible('notice')" class="section-block notice-section" :style="{ order: getHomeSectionOrder('notice') }">
       <div v-if="marqueeNotices.length > 0" class="notice-bar-wrap">
         <van-notice-bar
           left-icon="volume-o"
@@ -115,7 +115,7 @@
       </div>
     </section>
 
-    <section class="section-block jackpot-section">
+    <section v-if="isHomeSectionVisible('jackpot')" class="section-block jackpot-section" :style="{ order: getHomeSectionOrder('jackpot') }">
       <div class="jackpot-banner gold-card">
         <div class="jackpot-banner__top">
           <div class="jackpot-pool-meta">
@@ -152,11 +152,11 @@
       </div>
     </section>
 
-    <section class="section-block">
+    <section v-if="isHomeSectionVisible('wallet')" class="section-block" :style="{ order: getHomeSectionOrder('wallet') }">
       <wallet-summary-card :wallet="wallet" :loading="loadingWallet" @refresh="refreshWallet" />
     </section>
 
-    <section class="section-block">
+    <section v-if="isHomeSectionVisible('quickGrid')" class="section-block" :style="{ order: getHomeSectionOrder('quickGrid') }">
       <div class="first-deposit-promo tap-press" @click="goPage('/recharge')">
         <div class="first-deposit-promo__left">
           <span class="first-deposit-promo__tag">{{ isZh ? '新手专享' : 'NEWBIE' }}</span>
@@ -208,7 +208,7 @@
       </div>
     </section>
 
-    <section v-if="features.enableLottery" class="section-block">
+    <section v-if="features.enableLottery && isHomeSectionVisible('lottery')" class="section-block" :style="{ order: getHomeSectionOrder('lottery') }">
       <div class="section-head">
         <h2 class="section-title">{{ t('home.lotterySectionTitle') }}</h2>
         <span class="section-tip">{{ t('home.lotterySectionTip') }}</span>
@@ -232,7 +232,7 @@
       </div>
     </section>
 
-    <section v-if="features.enableThirdGames" class="section-block">
+    <section v-if="features.enableThirdGames && isHomeSectionVisible('thirdGames')" class="section-block" :style="{ order: getHomeSectionOrder('thirdGames') }">
       <div class="section-head">
         <h2 class="section-title">{{ t('home.hallSectionTitle') }}</h2>
         <span class="section-tip">{{ t('home.hallSectionTip') }}</span>
@@ -333,6 +333,31 @@
       </div>
     </section>
 
+    <section
+      v-if="isHomeSectionVisible('partners') && sitePartners.length > 0"
+      class="section-block partners-section"
+      :style="{ order: getHomeSectionOrder('partners') }"
+    >
+      <div class="section-head">
+        <h2 class="section-title">{{ isZh ? '官方合作伙伴' : 'Official Partners' }}</h2>
+      </div>
+      <div class="partners-strip">
+        <div
+          v-for="p in sitePartners"
+          :key="String(p.id)"
+          class="partner-chip"
+        >
+          <img
+            v-if="p.logoUrl"
+            :src="p.logoUrl"
+            :alt="p.name"
+            class="partner-chip__img"
+          />
+          <span class="partner-chip__name">{{ p.name }}</span>
+        </div>
+      </div>
+    </section>
+
     <game-sim-dialog
       v-model:show="simVisible"
       :game="selectedGame"
@@ -408,7 +433,8 @@
       :fallback-url="serviceUrl"
     />
       </template>
-    </div>
+      <locale-picker-popup v-model:show="showLocalePicker" />
+  </div>
   </van-pull-refresh>
 </template>
 
@@ -431,6 +457,8 @@ import type {
   WalletInfo,
 } from '@/api/types';
 import { usePublicConfig } from '@/shared/config/publicConfig';
+import { http } from '@/utils/http';
+import LocalePickerPopup from '@/shared/ui/LocalePickerPopup.vue';
 import { useI18n } from '@/shared/i18n';
 import { hapticLight } from '@/shared/native/capacitorBridge';
 import { usePwaInstall } from '@/shared/pwa/usePwaInstall';
@@ -444,15 +472,43 @@ import GameSimDialog from './components/GameSimDialog.vue';
 
 const router = useRouter();
 const authStore = useAuthStore();
-const { siteName, serviceUrl, brand, features } = usePublicConfig();
-const { isZh, toggleLocale, t } = useI18n();
-const { shouldShowHomeBanner, triggerPwaInstall, dismissInstallBanner } = usePwaInstall();
+const { siteName, serviceUrl, brand, features, homeLayout } = usePublicConfig();
+const sitePartners = ref<Array<{ id: string | number; name: string; logoUrl?: string; linkUrl?: string }>>([]);
+
+async function loadSitePartners(): Promise<void> {
+  try {
+    const list = await http.get<Array<{ id: string | number; name: string; logoUrl?: string; linkUrl?: string }>>(
+      '/h5/public/partners',
+      { skipAuth: true },
+    );
+    sitePartners.value = Array.isArray(list) ? list : [];
+  } catch {
+    sitePartners.value = [];
+  }
+}
+const { isZh, enabledLocales, currentLocaleShortLabel, toggleLocale, t } = useI18n();
+const showLocalePicker = ref(false);
+
+function isHomeSectionVisible(key: string): boolean {
+  const found = homeLayout.value.find((s) => s.key === key);
+  return found ? found.visible !== false : true;
+}
+
+function getHomeSectionOrder(key: string): number {
+  const found = homeLayout.value.find((s) => s.key === key);
+  return found ? found.sortOrder : 99;
+}
 
 function handleToggleLocale(): void {
   void hapticLight();
+  if (enabledLocales.value.length > 2) {
+    showLocalePicker.value = true;
+    return;
+  }
   toggleLocale();
   showToast(t('common.switchLangSuccess'));
 }
+const { shouldShowHomeBanner, triggerPwaInstall, dismissInstallBanner } = usePwaInstall();
 
 const wallet = ref<WalletInfo | null>(null);
 const loadingWallet = ref(false);
@@ -1090,6 +1146,7 @@ async function onPullRefresh(): Promise<void> {
 }
 
 onMounted(async () => {
+  void loadSitePartners();
   jackpotTickTimer = setInterval(() => {
     const delta = 12 + Math.random() * 68;
     targetJackpotPool.value += delta;
@@ -1124,7 +1181,43 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.partners-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.partner-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 6px;
+  border-radius: 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.partner-chip__img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+.partner-chip__name {
+  font-size: 10px;
+  color: var(--text-secondary);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
 .home-page {
+  display: flex;
+  flex-direction: column;
   padding: 14px 16px calc(var(--tabbar-height) + 20px);
 }
 

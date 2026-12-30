@@ -15,6 +15,9 @@ public class SiteConfigSaveReq {
     private CurrencyReq currency;
     private ThemeReq theme;
     private FeatureFlagsReq features;
+    private LocaleReq locale;
+    private StorageReq storage;
+    private List<HomeSectionReq> homeLayout;
 
     private String serviceUrl;
     private String apkDownloadUrl;
@@ -75,5 +78,32 @@ public class SiteConfigSaveReq {
         private String registerMode;
         private Boolean requireInviteCode;
         private List<String> enabledWithdrawTypes;
+    }
+
+    @Data
+    public static class LocaleReq {
+        private String defaultLang;
+        private List<String> enabledLangs;
+        private String timezone;
+        private String h5BaseUrl;
+    }
+
+    @Data
+    public static class StorageReq {
+        private String provider;
+        private String s3Endpoint;
+        private String s3Bucket;
+        private String s3Region;
+        private String s3AccessKey;
+        private String s3SecretKey;
+        private String cdnBaseUrl;
+    }
+
+    @Data
+    public static class HomeSectionReq {
+        private String key;
+        private String title;
+        private Boolean visible;
+        private Integer sortOrder;
     }
 }

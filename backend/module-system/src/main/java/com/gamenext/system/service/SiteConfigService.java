@@ -6,10 +6,14 @@ import com.gamenext.common.api.SysConfigMutationApi;
 import com.gamenext.common.api.SysConfigQueryApi;
 import com.gamenext.common.exception.BizException;
 import com.gamenext.common.exception.ErrorCode;
+import com.gamenext.common.security.PublicUrlGuard;
 import com.gamenext.system.dto.SiteConfigBundleVO;
 import com.gamenext.system.dto.SiteConfigBundleVO.BrandConfig;
 import com.gamenext.system.dto.SiteConfigBundleVO.CurrencyConfig;
 import com.gamenext.system.dto.SiteConfigBundleVO.FeatureFlagsConfig;
+import com.gamenext.system.dto.SiteConfigBundleVO.HomeSectionConfig;
+import com.gamenext.system.dto.SiteConfigBundleVO.LocaleConfig;
+import com.gamenext.system.dto.SiteConfigBundleVO.StorageConfig;
 import com.gamenext.system.dto.SiteConfigBundleVO.ThemeConfig;
 import com.gamenext.system.dto.SiteConfigBundleVO.ThemeTokens;
 import com.gamenext.system.dto.SiteConfigSaveReq;
@@ -23,8 +27,12 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.net.InetAddress;
+import java.net.URI;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -49,6 +57,19 @@ public class SiteConfigService {
     public static final Set<String> ALLOWED_WITHDRAW_TYPES = Set.of(
             "BANK_CARD", "UPI", "PIX", "USDT_TRC20"
     );
+    public static final Set<String> ALLOWED_STORAGE_PROVIDERS = Set.of("LOCAL", "S3");
+    private static final List<HomeSectionConfig> DEFAULT_HOME_LAYOUT = List.of(
+            new HomeSectionConfig("banner", "轮播图", true, 1),
+            new HomeSectionConfig("notice", "跑马灯公告", true, 2),
+            new HomeSectionConfig("jackpot", "实时累计奖池", true, 3),
+            new HomeSectionConfig("wallet", "资产余额卡", true, 4),
+            new HomeSectionConfig("quickGrid", "首充特惠与快捷入口", true, 5),
+            new HomeSectionConfig("lottery", "自研极速彩票", true, 6),
+            new HomeSectionConfig("thirdGames", "三方热门游戏", true, 7),
+            new HomeSectionConfig("partners", "合作品牌徽标", true, 8)
+    );
+    private static final Map<String, String> HOME_SECTION_TITLES = DEFAULT_HOME_LAYOUT.stream()
+            .collect(Collectors.toMap(HomeSectionConfig::key, HomeSectionConfig::title));
 
     private static final Pattern HEX_COLOR_PATTERN = Pattern.compile("^#[0-9a-fA-F]{6}$");
     private static final BigDecimal DEFAULT_MIN_WITHDRAW = new BigDecimal("100");
@@ -149,8 +170,13 @@ public class SiteConfigService {
         String serviceUrl = sysConfigQueryApi.getString("service_url", "https://t.me/gamenext_support");
         String apkDownloadUrl = sysConfigQueryApi.getString("apk_download_url", "/download/game-next.apk");
 
+        LocaleConfig locale = readLocaleConfig();
+        StorageConfig storage = readStorageConfigMasked();
+        List<HomeSectionConfig> homeLayout = readHomeLayout();
+
         return new SiteConfigBundleVO(
                 brand, currency, theme, features,
+                locale, storage, homeLayout,
                 serviceUrl, apkDownloadUrl,
                 minWithdrawAmount, withdrawFeeRate, safeDailyRate, checkinMinRecharge, lotteryFeeRate
         );
@@ -173,6 +199,15 @@ public class SiteConfigService {
         }
         if (req.getFeatures() != null) {
             saveFeatureFlags(req.getFeatures());
+        }
+        if (req.getLocale() != null) {
+            saveLocaleConfig(req.getLocale());
+        }
+        if (req.getStorage() != null) {
+            saveStorageConfig(req.getStorage());
+        }
+        if (req.getHomeLayout() != null) {
+            saveHomeLayout(req.getHomeLayout());
         }
 
         if (req.getServiceUrl() != null) {
@@ -688,6 +723,226 @@ public class SiteConfigService {
         if (!StringUtils.hasText(name)) return "GameNext";
         String compact = name.replaceAll("\\s+", "");
         return compact.length() > 12 ? compact.substring(0, 12) : compact;
+    }
+
+    private LocaleConfig readLocaleConfig() {
+        String rawEnabled = sysConfigQueryApi.getString("site_enabled_langs", "zh-CN,en-US");
+        List<String> enabled = Arrays.stream(rawEnabled.split(","))
+                .map(String::trim)
+                .filter(s -> SysI18nMessageService.LOCALE_PATTERN.matcher(s).matches())
+                .distinct()
+                .toList();
+        if (enabled.isEmpty()) {
+            enabled = List.of("zh-CN", "en-US");
+        }
+        String defaultLang = sysConfigQueryApi.getString("site_default_lang", "zh-CN").trim();
+        if (!enabled.contains(defaultLang)) {
+            defaultLang = enabled.get(0);
+        }
+        String timezone = sysConfigQueryApi.getString("site_timezone", "Asia/Shanghai").trim();
+        try {
+            ZoneId.of(timezone);
+        } catch (Exception ex) {
+            timezone = "Asia/Shanghai";
+        }
+        String h5BaseUrl = sysConfigQueryApi.getString("site_h5_base_url", "");
+        return new LocaleConfig(defaultLang, enabled, timezone, h5BaseUrl);
+    }
+
+    private StorageConfig readStorageConfigMasked() {
+        String provider = sysConfigQueryApi.getString("storage_provider", "LOCAL").trim().toUpperCase(Locale.ROOT);
+        if (!ALLOWED_STORAGE_PROVIDERS.contains(provider)) {
+            provider = "LOCAL";
+        }
+        String endpoint = sysConfigQueryApi.getString("storage_s3_endpoint", "");
+        String bucket = sysConfigQueryApi.getString("storage_s3_bucket", "");
+        String region = sysConfigQueryApi.getString("storage_s3_region", "auto");
+        String accessKey = sysConfigQueryApi.getString("storage_s3_access_key", "");
+        String secretKey = sysConfigQueryApi.getString("storage_s3_secret_key", "");
+        String cdnBaseUrl = sysConfigQueryApi.getString("storage_cdn_base_url", "");
+        boolean hasSecret = StringUtils.hasText(secretKey);
+        String masked = !hasSecret ? "" : (secretKey.length() <= 4 ? "****" : "****" + secretKey.substring(secretKey.length() - 4));
+        return new StorageConfig(provider, endpoint, bucket, region, accessKey, masked, hasSecret, cdnBaseUrl);
+    }
+
+    private List<HomeSectionConfig> readHomeLayout() {
+        String json = sysConfigQueryApi.getString("site_home_layout_json", null);
+        if (!StringUtils.hasText(json)) {
+            return DEFAULT_HOME_LAYOUT;
+        }
+        try {
+            List<Map<String, Object>> list = objectMapper.readValue(json, new TypeReference<>() {});
+            Map<String, HomeSectionConfig> byKey = new LinkedHashMap<>();
+            for (Map<String, Object> item : list) {
+                Object rawKey = item.get("key");
+                if (!(rawKey instanceof String key) || !HOME_SECTION_TITLES.containsKey(key)) {
+                    continue;
+                }
+                boolean visible = readBool(item, "visible", true);
+                int sort = item.get("sortOrder") instanceof Number n ? n.intValue() : (byKey.size() + 1);
+                byKey.putIfAbsent(key, new HomeSectionConfig(key, HOME_SECTION_TITLES.get(key), visible, sort));
+            }
+            for (HomeSectionConfig def : DEFAULT_HOME_LAYOUT) {
+                byKey.putIfAbsent(def.key(), new HomeSectionConfig(def.key(), def.title(), def.visible(), def.sortOrder() + 100));
+            }
+            List<HomeSectionConfig> sorted = new ArrayList<>(byKey.values());
+            sorted.sort(Comparator.comparingInt(HomeSectionConfig::sortOrder));
+            List<HomeSectionConfig> normalized = new ArrayList<>();
+            for (int i = 0; i < sorted.size(); i++) {
+                HomeSectionConfig s = sorted.get(i);
+                normalized.add(new HomeSectionConfig(s.key(), s.title(), s.visible(), i + 1));
+            }
+            return normalized;
+        } catch (Exception ex) {
+            log.warn("解析 site_home_layout_json 失败，使用默认 8 楼层: {}", ex.getMessage());
+            return DEFAULT_HOME_LAYOUT;
+        }
+    }
+
+    private void saveLocaleConfig(SiteConfigSaveReq.LocaleReq l) {
+        List<String> enabled = readLocaleConfig().enabledLangs();
+        if (l.getEnabledLangs() != null) {
+            List<String> clean = new ArrayList<>();
+            for (String lang : l.getEnabledLangs()) {
+                if (!StringUtils.hasText(lang)) continue;
+                String t = lang.trim();
+                if (!SysI18nMessageService.LOCALE_PATTERN.matcher(t).matches()) {
+                    throw new BizException(ErrorCode.PARAM_ERROR, "非法语种代码：" + t);
+                }
+                if (!clean.contains(t)) {
+                    clean.add(t);
+                }
+            }
+            if (clean.isEmpty()) {
+                throw new BizException(ErrorCode.PARAM_ERROR, "请至少启用 1 种语言");
+            }
+            enabled = clean;
+            upsert("site_enabled_langs", "站点启用语言列表", String.join(",", enabled), "locale", "英文逗号分隔");
+        }
+        if (l.getDefaultLang() != null) {
+            String def = l.getDefaultLang().trim();
+            if (!enabled.contains(def)) {
+                throw new BizException(ErrorCode.PARAM_ERROR, "默认语言必须在启用语言列表中：" + def);
+            }
+            upsert("site_default_lang", "站点默认语言", def, "locale", "必须在 site_enabled_langs 中");
+        }
+        if (l.getTimezone() != null) {
+            String tz = l.getTimezone().trim();
+            try {
+                ZoneId.of(tz);
+            } catch (Exception ex) {
+                throw new BizException(ErrorCode.PARAM_ERROR, "非法 IANA 时区：" + tz);
+            }
+            upsert("site_timezone", "站点展示时区", tz, "locale", "标准 IANA 时区 ID");
+        }
+        if (l.getH5BaseUrl() != null) {
+            String url = validateSafeUrl(l.getH5BaseUrl(), "H5 预览基准域名", true);
+            upsert("site_h5_base_url", "H5 预览基准域名", url, "locale", "留空回退本地预览地址");
+        }
+    }
+
+    private void saveStorageConfig(SiteConfigSaveReq.StorageReq s) {
+        String existingProvider = sysConfigQueryApi.getString("storage_provider", "LOCAL").trim().toUpperCase(Locale.ROOT);
+        String existingEndpoint = sysConfigQueryApi.getString("storage_s3_endpoint", "");
+        String existingBucket = sysConfigQueryApi.getString("storage_s3_bucket", "");
+        String existingAccessKey = sysConfigQueryApi.getString("storage_s3_access_key", "");
+        String existingSecretKey = sysConfigQueryApi.getString("storage_s3_secret_key", "");
+        String existingMasked = !StringUtils.hasText(existingSecretKey)
+                ? ""
+                : (existingSecretKey.length() <= 4 ? "****" : "****" + existingSecretKey.substring(existingSecretKey.length() - 4));
+
+        String effectiveProvider = existingProvider;
+        if (s.getProvider() != null) {
+            String provider = s.getProvider().trim().toUpperCase(Locale.ROOT);
+            if (!ALLOWED_STORAGE_PROVIDERS.contains(provider)) {
+                throw new BizException(ErrorCode.PARAM_ERROR, "存储模式仅支持 LOCAL 或 S3");
+            }
+            effectiveProvider = provider;
+        }
+        String effectiveEndpoint = s.getS3Endpoint() != null ? s.getS3Endpoint().trim() : existingEndpoint;
+        String effectiveBucket = s.getS3Bucket() != null ? s.getS3Bucket().trim() : existingBucket;
+        String effectiveAccessKey = s.getS3AccessKey() != null ? s.getS3AccessKey().trim() : existingAccessKey;
+        String effectiveSecretKey = existingSecretKey;
+        boolean shouldUpdateSecret = false;
+        if (s.getS3SecretKey() != null) {
+            String incoming = s.getS3SecretKey().trim();
+            if (StringUtils.hasText(incoming) && !incoming.equals(existingMasked)) {
+                effectiveSecretKey = incoming;
+                shouldUpdateSecret = true;
+            }
+        }
+
+        if (StringUtils.hasText(effectiveEndpoint)) {
+            PublicUrlGuard.assertSafePublicHttpsUrl(effectiveEndpoint, "S3 端点");
+        }
+        if (StringUtils.hasText(effectiveBucket) && (!effectiveBucket.matches("^[a-zA-Z0-9._-]{1,100}$") || effectiveBucket.contains(".."))) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "Bucket 名称格式非法");
+        }
+        if ("S3".equals(effectiveProvider)) {
+            if (!StringUtils.hasText(effectiveEndpoint) || !StringUtils.hasText(effectiveBucket)
+                    || !StringUtils.hasText(effectiveAccessKey) || !StringUtils.hasText(effectiveSecretKey)) {
+                throw new BizException(ErrorCode.PARAM_ERROR, "启用 S3 云存储前请填写完整的 Endpoint / Bucket / AccessKey / SecretKey");
+            }
+        }
+        if (s.getCdnBaseUrl() != null && StringUtils.hasText(s.getCdnBaseUrl().trim())) {
+            PublicUrlGuard.assertSafePublicHttpsUrl(s.getCdnBaseUrl().trim(), "CDN 访问域名");
+        }
+
+        if (s.getProvider() != null) {
+            upsert("storage_provider", "文件存储模式", effectiveProvider, "storage", "可选 LOCAL 或 S3");
+        }
+        if (s.getS3Endpoint() != null) {
+            upsert("storage_s3_endpoint", "S3 兼容端点", effectiveEndpoint, "storage", "R2/S3/OSS S3端点");
+        }
+        if (s.getS3Bucket() != null) {
+            upsert("storage_s3_bucket", "S3 存储桶名称", effectiveBucket, "storage", "Bucket 名称");
+        }
+        if (s.getS3Region() != null) {
+            upsert("storage_s3_region", "S3 区域", s.getS3Region().trim(), "storage", "区域代码");
+        }
+        if (s.getS3AccessKey() != null) {
+            upsert("storage_s3_access_key", "S3 Access Key", effectiveAccessKey, "storage", "访问密钥 ID");
+        }
+        if (shouldUpdateSecret) {
+            upsert("storage_s3_secret_key", "S3 Secret Key", effectiveSecretKey, "storage", "访问密钥 Secret");
+        }
+        if (s.getCdnBaseUrl() != null) {
+            upsert("storage_cdn_base_url", "CDN 对外访问域名", s.getCdnBaseUrl().trim(), "storage", "CDN 加速域名");
+        }
+    }
+
+    private void saveHomeLayout(List<SiteConfigSaveReq.HomeSectionReq> sections) {
+        if (sections.isEmpty()) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "首页楼层布局不能为空");
+        }
+        Map<String, HomeSectionConfig> byKey = new LinkedHashMap<>();
+        int idx = 1;
+        for (SiteConfigSaveReq.HomeSectionReq req : sections) {
+            if (req == null || !StringUtils.hasText(req.getKey())) continue;
+            String key = req.getKey().trim();
+            if (!HOME_SECTION_TITLES.containsKey(key)) {
+                throw new BizException(ErrorCode.PARAM_ERROR, "不支持的首页楼层：" + key);
+            }
+            boolean visible = req.getVisible() == null || req.getVisible();
+            int order = req.getSortOrder() != null ? req.getSortOrder() : idx;
+            byKey.putIfAbsent(key, new HomeSectionConfig(key, HOME_SECTION_TITLES.get(key), visible, order));
+            idx++;
+        }
+        for (HomeSectionConfig def : DEFAULT_HOME_LAYOUT) {
+            byKey.putIfAbsent(def.key(), new HomeSectionConfig(def.key(), def.title(), def.visible(), def.sortOrder() + 100));
+        }
+        List<HomeSectionConfig> sorted = new ArrayList<>(byKey.values());
+        sorted.sort(Comparator.comparingInt(HomeSectionConfig::sortOrder));
+        List<HomeSectionConfig> normalized = new ArrayList<>();
+        for (int i = 0; i < sorted.size(); i++) {
+            HomeSectionConfig s = sorted.get(i);
+            normalized.add(new HomeSectionConfig(s.key(), s.title(), s.visible(), i + 1));
+        }
+        upsert("site_home_layout_json", "C端首页楼层布局JSON", toJson(normalized), "layout", "控制首页 8 个楼层的显隐与排序");
+    }
+
+    private void assertSafePublicStorageUrl(String raw, String label) {
+        PublicUrlGuard.assertSafePublicHttpsUrl(raw, label);
     }
 
     private String toJson(Object obj) {
