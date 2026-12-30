@@ -48,8 +48,13 @@
 
 ---
 
-## 四、后续待办（已纳入 PRD `LP-06`～`LP-13`）
+## 四、后续待办与 `LP-12` 静态/实时补核（`2026-12-30`）
 
-- 优先修复 C 端 `/activity` 详情联动与签到状态矛盾、`/lottery` 玩法规则弹窗与余额不足引导、`/mall` 测试 SKU 定价校准、`/home` 顶栏换行/龙虎斗入口/角标叠字。
-- B 端继续治理剩余宽表裁切、顶栏/流水/i18n 原始枚举汉化、2FA 按钮互斥与内置角色/分组禁删保护。
-- 宿主机浏览器会话重启后，补齐剩余 B 端 17 页与 C 端 13 页点测闭环。
+- **`LP-01`～`LP-11` 与 `LP-13` 已全部完成修复**，双端生产构建与 `npx cap sync android` 均通过。
+- **实时服务存活确认**：`http://127.0.0.1:8810/api/v1/health`、`http://localhost:3335/login`、`http://localhost:5175/login` 均返回 **`HTTP 200`**；`e2e-full-closure.ps1` 复跑 **`PASS=25 | FAIL=0`**（玩家最终余额精确守恒 `300.0000`）。
+- **全量静态巡检（覆盖全部 B/C 端 `.vue`/`.ts` 源码）**：
+  - `/assets/` 静态资源引用：**`0` 缺失**（`ALL_ASSETS_OK`）。
+  - `console.log(` / `TODO:` / `FIXME:` 残留：**`0` 处**。
+  - 全站 65 个 B 端页面 `label="操作"` 缺少 `fixed="right"` 检查：扫出最后 **2 处**（`activity/tasks/index.vue:444`、`ops/ReplenishmentView.vue:519`），**已全部补齐修复**。
+- **沙箱脚本清理加固**：`scripts/verify-sandbox-gateways.ps1` 的 `finally` 清理已增加自动停用 `JILI_9901`/`JILI_9902` 演示游戏。
+- **唯一待办**：宿主机内置浏览器 IPC 桥接重启恢复后（当前打开 `about:blank` 仍 30s 超时），执行 B 端剩余 17 页与 C 端剩余 13 页的可视化补点。

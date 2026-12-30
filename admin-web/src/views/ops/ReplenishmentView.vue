@@ -516,7 +516,7 @@ onActivated(() => {
             <el-table-column label="申请时间" width="150">
               <template #default="{ row }">{{ formatDateTime(row.createTime) }}</template>
             </el-table-column>
-            <el-table-column label="操作" width="125" align="center">
+            <el-table-column label="操作" width="125" align="center" fixed="right">
               <template #default="{ row }">
                 <template v-if="isPendingStatus(row.status)">
                   <el-button

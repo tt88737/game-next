@@ -381,6 +381,12 @@ try {
         if ($sbUserId) {
             Invoke-ApiJson -Method "POST" -Path "/api/v1/admin/member/users/$sbUserId/test-flag" -Token $admToken -Body @{ isTest = 1 } | Out-Null
         }
+        # 停用本次沙箱同步的演示游戏（避免 C 端大厅外露 Sandbox* 名称）
+        $catResp = Invoke-ApiJson -Method "GET" -Path "/api/v1/admin/game/third/catalog" -Token $admToken
+        $sbGames = @(Get-Items $catResp.Json.data) | Where-Object { $_.gameCode -in @("JILI_9901", "JILI_9902") }
+        foreach ($g in $sbGames) {
+            Invoke-ApiJson -Method "POST" -Path "/api/v1/admin/game/third/catalog/$($g.id)/status" -Token $admToken -Body @{ status = 0 } | Out-Null
+        }
     }
     if ($mockProc -and -not $mockProc.HasExited) {
         Stop-Process -Id $mockProc.Id -Force -ErrorAction SilentlyContinue
