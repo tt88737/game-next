@@ -198,6 +198,14 @@
           @click="handleToggleLocale"
         />
         <van-cell
+          v-if="!isNativeApp"
+          title="安装桌面版 (PWA)"
+          icon="upgrade"
+          is-link
+          :value="isInstalled ? '已安装' : '免下载秒开'"
+          @click="triggerPwaInstall"
+        />
+        <van-cell
           v-if="hasApkDownloadUrl"
           :title="t('profile.apkTitle')"
           icon="down"
@@ -690,6 +698,7 @@ import type {
 import { usePublicConfig } from '@/shared/config/publicConfig';
 import { useI18n } from '@/shared/i18n';
 import { hapticLight } from '@/shared/native/capacitorBridge';
+import { usePwaInstall } from '@/shared/pwa/usePwaInstall';
 import AppSkeleton from '@/shared/ui/AppSkeleton.vue';
 import WalletSummaryCard from '@/shared/ui/WalletSummaryCard.vue';
 import { formatDateTime } from '@/shared/utils/format';
@@ -703,6 +712,7 @@ const router = useRouter();
 const authStore = useAuthStore();
 const { serviceUrl, apkDownloadUrl, refreshPublicConfig } = usePublicConfig();
 const { isZh, toggleLocale, t } = useI18n();
+const { isNativeApp, isInstalled, triggerPwaInstall } = usePwaInstall();
 
 function handleToggleLocale(): void {
   void hapticLight();

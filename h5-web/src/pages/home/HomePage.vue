@@ -28,6 +28,25 @@
           </div>
         </header>
 
+        <section v-if="shouldShowHomeBanner" class="pwa-home-banner">
+          <img src="/icons/icon-192.png" alt="Game Next" class="pwa-home-banner__icon" />
+          <div class="pwa-home-banner__body">
+            <div class="pwa-home-banner__title">{{ isZh ? '安装桌面版 · 全屏秒开更流畅' : 'Add to Home Screen' }}</div>
+            <div class="pwa-home-banner__sub">{{ isZh ? '免下载安装包 · 桌面图标一键直达' : 'Launch full-screen anytime' }}</div>
+          </div>
+          <button type="button" class="pwa-home-banner__btn tap-press" @click="triggerPwaInstall">
+            {{ isZh ? '安装' : 'Install' }}
+          </button>
+          <button
+            type="button"
+            class="pwa-home-banner__close"
+            :aria-label="isZh ? '关闭安装提示' : 'Dismiss'"
+            @click="dismissInstallBanner"
+          >
+            <van-icon name="cross" />
+          </button>
+        </section>
+
     <section class="section-block banner-section">
       <van-swipe class="home-banner-swipe" :autoplay="4500" indicator-color="#d4af37">
         <van-swipe-item
@@ -406,6 +425,7 @@ import type {
 import { usePublicConfig } from '@/shared/config/publicConfig';
 import { useI18n } from '@/shared/i18n';
 import { hapticLight } from '@/shared/native/capacitorBridge';
+import { usePwaInstall } from '@/shared/pwa/usePwaInstall';
 import AppSkeleton from '@/shared/ui/AppSkeleton.vue';
 import WalletSummaryCard from '@/shared/ui/WalletSummaryCard.vue';
 import { formatDateTime } from '@/shared/utils/format';
@@ -418,6 +438,7 @@ const router = useRouter();
 const authStore = useAuthStore();
 const { siteName, serviceUrl } = usePublicConfig();
 const { isZh, toggleLocale, t } = useI18n();
+const { shouldShowHomeBanner, triggerPwaInstall, dismissInstallBanner } = usePwaInstall();
 
 function handleToggleLocale(): void {
   void hapticLight();
@@ -1986,5 +2007,71 @@ onUnmounted(() => {
   background: rgba(212, 175, 55, 0.08);
   color: #f4dc8f;
   border-color: rgba(212, 175, 55, 0.35);
+}
+
+.pwa-home-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px 9px 12px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  background: linear-gradient(90deg, rgba(36, 30, 16, 0.94) 0%, rgba(20, 23, 32, 0.94) 100%);
+  border: 1px solid rgba(212, 175, 55, 0.35);
+}
+
+.pwa-home-banner__icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.pwa-home-banner__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.pwa-home-banner__title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #f4dc8f;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pwa-home-banner__sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pwa-home-banner__btn {
+  height: 26px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f4dc8f, #d4af37);
+  color: #141720;
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.pwa-home-banner__close {
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
 }
 </style>

@@ -8,6 +8,7 @@
       </router-view>
     </main>
     <app-tabbar v-if="showTabbar" />
+    <pwa-install-guide-popup />
   </van-config-provider>
 </template>
 
@@ -16,7 +17,9 @@ import { computed, onMounted, onUnmounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { showToast } from 'vant';
 import { disposeNativeBridge, initNativeBridge } from '@/shared/native/capacitorBridge';
+import { initPwa } from '@/shared/pwa/usePwaInstall';
 import AppTabbar from '@/shared/ui/AppTabbar.vue';
+import PwaInstallGuidePopup from '@/shared/ui/PwaInstallGuidePopup.vue';
 import { onUnauthorized } from '@/shared/events/auth-events';
 import { useAuthStore } from '@/stores/auth';
 
@@ -31,6 +34,7 @@ let stopListening: (() => void) | null = null;
 
 onMounted(() => {
   void initNativeBridge(router);
+  initPwa();
 
   stopListening = onUnauthorized(() => {
     authStore.logout();

@@ -70,6 +70,16 @@
           <span>{{ clicking ? '正在跳转...' : pageData.ctaText || '免费安装 · 立即注册领礼金' }}</span>
         </button>
 
+        <button
+          v-if="shouldShowInstallEntry"
+          type="button"
+          class="store-pwa-btn tap-press"
+          @click="triggerPwaInstall"
+        >
+          <van-icon name="upgrade" />
+          <span>免下载 · 一键安装桌面版 (PWA)</span>
+        </button>
+
         <!-- 安全认证徽标栏 -->
         <div class="store-trust-strip">
           <div class="trust-pill">
@@ -413,6 +423,9 @@ import { useRoute, useRouter } from 'vue-router';
 import { showImagePreview } from 'vant';
 import { commonApi } from '@/api/common';
 import type { LandingPageConfig, LandingReviewItem } from '@/api/types';
+import { usePwaInstall } from '@/shared/pwa/usePwaInstall';
+
+const { shouldShowInstallEntry, triggerPwaInstall } = usePwaInstall();
 
 const route = useRoute();
 const router = useRouter();
@@ -1624,5 +1637,22 @@ onMounted(() => {
 .vip-tier-perk {
   font-size: 11px;
   color: var(--text-muted);
+}
+
+.store-pwa-btn {
+  margin-top: 10px;
+  width: 100%;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid #01875f;
+  background: rgba(1, 135, 95, 0.08);
+  color: #016b4c;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
 }
 </style>

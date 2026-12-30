@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#08090c" />
+    <title>网络连接已断开 · Game Next</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(circle at top, #1d1a10 0%, #08090c 58%);
+        color: #f4f1e8;
+        font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+        padding: 24px;
+      }
+      .card {
+        width: 100%;
+        max-width: 360px;
+        text-align: center;
+        padding: 32px 24px;
+        border-radius: 18px;
+        background: rgba(21, 24, 33, 0.92);
+        border: 1px solid rgba(212, 175, 55, 0.35);
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+      }
+      .crown {
+        font-size: 40px;
+        color: #e6c665;
+        margin-bottom: 12px;
+      }
+      h1 {
+        font-size: 20px;
+        font-weight: 700;
+        margin-bottom: 10px;
+        color: #f4dc8f;
+      }
+      p {
+        font-size: 13px;
+        line-height: 1.65;
+        color: #a9b1c2;
+        margin-bottom: 24px;
+      }
+      button {
+        width: 100%;
+        height: 44px;
+        border: none;
+        border-radius: 999px;
+        font-size: 15px;
+        font-weight: 700;
+        color: #16130b;
+        background: linear-gradient(135deg, #f4dc8f 0%, #d4af37 100%);
+        cursor: pointer;
+      }
+      button:active {
+        opacity: 0.88;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="crown">♛</div>
+      <h1>网络连接已断开</h1>
+      <p>当前无法连接服务器，请检查您的网络设置后点击下方按钮重新加载。</p>
+      <button type="button" onclick="window.location.reload()">重新加载</button>
+    </main>
+  </body>
+</html>
