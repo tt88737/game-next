@@ -57,4 +57,8 @@
   - `console.log(` / `TODO:` / `FIXME:` 残留：**`0` 处**。
   - 全站 65 个 B 端页面 `label="操作"` 缺少 `fixed="right"` 检查：扫出最后 **2 处**（`activity/tasks/index.vue:444`、`ops/ReplenishmentView.vue:519`），**已全部补齐修复**。
 - **沙箱脚本清理加固**：`scripts/verify-sandbox-gateways.ps1` 的 `finally` 清理已增加自动停用 `JILI_9901`/`JILI_9902` 演示游戏。
-- **唯一待办**：宿主机内置浏览器 IPC 桥接重启恢复后（当前打开 `about:blank` 仍 30s 超时），执行 B 端剩余 17 页与 C 端剩余 13 页的可视化补点。
+- **重启浏览器后 `LP-12` 剩余 30 页真机可视化验收全部完成（累计 `48/48` 页闭环！）**：
+  - **C 端剩余 `13 / 13` 页**（`/wash`、`/vip`、`/promotion`、`/recharge`、`/withdraw`、`/bank-cards`、`/safe`、`/ledger`、`/bet-history`、`/self-service`、`/work-orders`、`/messages`、`/profile`）：**`0` HTTP 4xx/5xx、`0` Console 报错、`0` P0、`0` P1**，仅 1 条轻微 P2（`/self-service` 表单 placeholder 略长）。收尾截图已核验（`/profile` 无 Tabbar 遮挡）。
+  - **B 端剩余 `17 / 17` 页**（`/finance/channels`～`/report/advanced`）：**`0` HTTP 4xx/5xx、`0` Console 报错、`0` P0、`0` 白屏、`0` `undefined`/`NaN`/`null`**，全部 `1280×800` 表格操作列完整可见。
+  - **附带发现并已修复 1 条 P1**：`/game/categories` 的 5 个分类图标原指向不存在的 `/assets/categories/*.png`，已通过本地 MySQL 更新 + 新增幂等迁移 `V42__fix_category_icon_urls.sql` 统一指向现有 SVG 静态资源。
+  - **留档轻微 P2 建议（不阻断上线）**：`/finance/channels`、`/finance/ledger`、`/game/providers`、`/game/catalog` 部分英文枚举标签汉化；`/growth/agent-center` Tab1 已通过行操作列文案；`/report/finance-analytics` X 轴末位日期轻微重叠；`/self-service` placeholder 精简。
