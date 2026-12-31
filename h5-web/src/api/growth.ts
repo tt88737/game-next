@@ -15,6 +15,7 @@ import type {
   PromotionTeamItem,
   RebateRecordItem,
   SharePosterItem,
+  TeamSubordinateFilter,
   TeamSubordinatesResp,
   VipOverview,
   VipRecordItem,
@@ -73,6 +74,7 @@ export const growthApi = {
   getTeamSubordinates(query: {
     level?: number | string;
     onlyUnrecharged?: boolean;
+    filter?: TeamSubordinateFilter;
     page?: number;
     size?: number;
   }): Promise<TeamSubordinatesResp> {
@@ -80,6 +82,7 @@ export const growthApi = {
       params: {
         level: query.level ?? '',
         onlyUnrecharged: query.onlyUnrecharged ? 'true' : undefined,
+        filter: query.filter || undefined,
         page: query.page ?? 1,
         size: query.size ?? 10,
       },

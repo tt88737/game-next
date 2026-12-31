@@ -2,12 +2,16 @@ package com.gamenext.member.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.gamenext.common.api.SysConfigQueryApi;
+import com.gamenext.common.dto.BatchActionResultVO;
 import com.gamenext.common.exception.BizException;
 import com.gamenext.common.exception.ErrorCode;
+import com.gamenext.common.export.CsvExportHelper;
 import com.gamenext.common.result.PageResult;
 import com.gamenext.member.dto.MemberBlacklistCreateReq;
 import com.gamenext.member.dto.MemberBlacklistVO;
 import com.gamenext.member.dto.MemberLoginLogVO;
+import com.gamenext.member.dto.SameDeviceBatchActionReq;
 import com.gamenext.member.dto.SameDeviceSummaryVO;
 import com.gamenext.member.dto.SameIpSummaryVO;
 import com.gamenext.member.entity.MemberBlacklist;
@@ -16,12 +20,18 @@ import com.gamenext.member.entity.MemberUser;
 import com.gamenext.member.mapper.MemberBlacklistMapper;
 import com.gamenext.member.mapper.MemberLoginLogMapper;
 import com.gamenext.member.mapper.MemberUserMapper;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
+import java.io.IOException;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.*;
 
@@ -29,11 +39,16 @@ import java.util.*;
 @RequiredArgsConstructor
 public class MemberRiskService {
 
-    private static final Set<String> ALLOWED_BLOCK_TYPES = Set.of("BETTING", "ACTIVITY");
+    private static final Set<String> ALLOWED_BLOCK_TYPES = Set.of("BETTING", "ACTIVITY", "WITHDRAW");
+    private static final Set<String> ALLOWED_SAME_DEVICE_ACTIONS = Set.of(
+            "BLACKLIST_ACTIVITY", "BLACKLIST_BETTING", "BLACKLIST_BOTH", "FREEZE_WITHDRAW_WATCH"
+    );
 
     private final MemberLoginLogMapper loginLogMapper;
     private final MemberBlacklistMapper blacklistMapper;
     private final MemberUserMapper memberUserMapper;
+    private final SysConfigQueryApi sysConfigQueryApi;
+    private final PlatformTransactionManager transactionManager;
 
     public void recordLoginSuccess(Long userId, String username, String loginIp, String userAgent) {
         recordLoginSuccess(userId, username, loginIp, userAgent, null);
@@ -154,7 +169,7 @@ public class MemberRiskService {
     public Long addBlacklist(MemberBlacklistCreateReq req) {
         String blockType = req.getBlockType().trim().toUpperCase(Locale.ROOT);
         if (!ALLOWED_BLOCK_TYPES.contains(blockType)) {
-            throw new BizException(ErrorCode.PARAM_ERROR, "限制类型仅支持 BETTING 或 ACTIVITY");
+            throw new BizException(ErrorCode.PARAM_ERROR, "限制类型仅支持 BETTING、ACTIVITY 或 WITHDRAW");
         }
         MemberUser user = null;
         if (req.getUserId() != null && req.getUserId() > 0) {
@@ -215,6 +230,86 @@ public class MemberRiskService {
                         .eq(MemberBlacklist::getStatus, 1)
         );
         return count != null && count > 0;
+    }
+
+    public void exportBlacklistCsv(String username, String blockType, HttpServletResponse response) throws IOException {
+        String normType = StringUtils.hasText(blockType) ? blockType.trim().toUpperCase(Locale.ROOT) : null;
+        String safeUsername = StringUtils.hasText(username) ? username.trim() : null;
+        ZoneId siteZone = CsvExportHelper.resolveZoneId(sysConfigQueryApi.getString("site_timezone", "UTC"));
+        List<String> headers = List.of("ID", "会员ID", "会员账号", "限制类型", "原因", "状态", "创建时间");
+        CsvExportHelper.writeBatchedCsv(
+                response,
+                "risk_blacklist.csv",
+                headers,
+                pageNo -> {
+                    long offset = (pageNo - 1) * CsvExportHelper.DEFAULT_BATCH_SIZE;
+                    return blacklistMapper.selectList(
+                            new LambdaQueryWrapper<MemberBlacklist>()
+                                    .eq(MemberBlacklist::getStatus, 1)
+                                    .like(safeUsername != null, MemberBlacklist::getUsername, safeUsername)
+                                    .eq(normType != null, MemberBlacklist::getBlockType, normType)
+                                    .orderByDesc(MemberBlacklist::getId)
+                                    .last("LIMIT " + CsvExportHelper.DEFAULT_BATCH_SIZE + " OFFSET " + offset)
+                    );
+                },
+                r -> List.of(
+                        r.getId(),
+                        r.getUserId(),
+                        r.getUsername(),
+                        r.getBlockType(),
+                        r.getReason(),
+                        Integer.valueOf(1).equals(r.getStatus()) ? "生效中" : "已解除",
+                        CsvExportHelper.formatTime(r.getCreatedAt(), siteZone)
+                )
+        );
+    }
+
+    public BatchActionResultVO batchSameDeviceAction(SameDeviceBatchActionReq req) {
+        if (req.getUserIds() == null || req.getUserIds().isEmpty()) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "请选择要处置的会员");
+        }
+        if (req.getUserIds().size() > 100) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "单次批量操作最多支持 100 条");
+        }
+        String action = req.getAction().trim().toUpperCase(Locale.ROOT);
+        if (!ALLOWED_SAME_DEVICE_ACTIONS.contains(action)) {
+            throw new BizException(ErrorCode.PARAM_ERROR,
+                    "处置动作仅支持 BLACKLIST_ACTIVITY / BLACKLIST_BETTING / BLACKLIST_BOTH / FREEZE_WITHDRAW_WATCH");
+        }
+        String reason = StringUtils.hasText(req.getReason()) ? req.getReason().trim() : "同设备风控批量处置";
+
+        TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
+        txTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        List<BatchActionResultVO.ItemResult> results = new ArrayList<>();
+        for (Long userId : req.getUserIds()) {
+            try {
+                txTemplate.executeWithoutResult(status -> {
+                    switch (action) {
+                        case "BLACKLIST_ACTIVITY" -> addBlacklistForUser(userId, "ACTIVITY", reason);
+                        case "BLACKLIST_BETTING" -> addBlacklistForUser(userId, "BETTING", reason);
+                        case "BLACKLIST_BOTH" -> {
+                            addBlacklistForUser(userId, "ACTIVITY", reason);
+                            addBlacklistForUser(userId, "BETTING", reason);
+                        }
+                        case "FREEZE_WITHDRAW_WATCH" -> addBlacklistForUser(userId, "WITHDRAW", reason);
+                        default -> throw new BizException(ErrorCode.PARAM_ERROR, "不支持的处置动作: " + action);
+                    }
+                });
+                results.add(BatchActionResultVO.ItemResult.ok(userId, "处置成功"));
+            } catch (Exception ex) {
+                results.add(BatchActionResultVO.ItemResult.fail(userId, ex.getMessage()));
+            }
+        }
+        return BatchActionResultVO.of(results);
+    }
+
+    private void addBlacklistForUser(Long userId, String blockType, String reason) {
+        MemberBlacklistCreateReq single = new MemberBlacklistCreateReq();
+        single.setUserId(userId);
+        single.setBlockType(blockType);
+        single.setReason(reason);
+        addBlacklist(single);
     }
 
     private MemberLoginLogVO toLoginLogVO(MemberLoginLog e) {

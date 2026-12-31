@@ -1,5 +1,7 @@
 package com.gamenext.report.service;
 
+import com.gamenext.common.api.PermissionQueryApi;
+import com.gamenext.common.api.SysConfigQueryApi;
 import com.gamenext.common.exception.BizException;
 import com.gamenext.common.exception.ErrorCode;
 import com.gamenext.common.result.PageQuery;
@@ -13,6 +15,7 @@ import com.gamenext.report.dto.FirstWithdrawReportItemVO;
 import com.gamenext.report.dto.GameReportVO;
 import com.gamenext.report.dto.LoginActiveReportVO;
 import com.gamenext.report.dto.LtvLifecycleReportItemVO;
+import com.gamenext.report.dto.PendingCountsVO;
 import com.gamenext.report.dto.RewardOverviewReportItemVO;
 import com.gamenext.report.dto.SafeDailyReportItemVO;
 import com.gamenext.report.dto.TrialRoiReportItemVO;
@@ -26,6 +29,7 @@ import org.springframework.util.StringUtils;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -45,6 +49,8 @@ public class ReportService {
     private static final int MAX_DAILY_RANGE_DAYS = 90;
 
     private final ReportMapper reportMapper;
+    private final PermissionQueryApi permissionQueryApi;
+    private final SysConfigQueryApi sysConfigQueryApi;
 
     public DashboardReportVO getDashboard() {
         return getDashboard(true);
@@ -82,12 +88,45 @@ public class ReportService {
         vo.setTotalNetProfit(totalValidBet.subtract(totalWinAmount));
 
         // 实时待办统计
+        LocalDateTime nowUtc = LocalDateTime.now(ZoneOffset.UTC);
         vo.setPendingRechargeCount(reportMapper.countPendingRecharge());
         vo.setPendingWithdrawCount(reportMapper.countPendingWithdraw());
         vo.setPendingReplenishCount(reportMapper.countPendingReplenish());
         vo.setPendingWorkOrderCount(reportMapper.countPendingWorkOrder());
+        vo.setCircuitOpenChannelCount(reportMapper.countCircuitOpenChannels(nowUtc));
 
         return vo;
+    }
+
+    /**
+     * 轻量实时待办角标计数：逐项按按钮级权限收敛，无权限项返回 0。
+     */
+    public PendingCountsVO getPendingCounts() {
+        LocalDateTime nowUtc = LocalDateTime.now(ZoneOffset.UTC);
+        long recharge = permissionQueryApi.hasPermission("finance:recharge:list")
+                ? reportMapper.countPendingRecharge() : 0L;
+        long withdraw = permissionQueryApi.hasPermission("finance:withdraw:list")
+                ? reportMapper.countPendingWithdraw() : 0L;
+        long replenish = permissionQueryApi.hasPermission("ops:replenish:list")
+                ? reportMapper.countPendingReplenish() : 0L;
+        long workOrder = permissionQueryApi.hasPermission("ops:workorder:list")
+                ? reportMapper.countPendingWorkOrder() : 0L;
+        long circuitOpen = permissionQueryApi.hasPermission("finance:channel:list")
+                ? reportMapper.countCircuitOpenChannels(nowUtc) : 0L;
+
+        int rawPoll = sysConfigQueryApi.getDecimal("admin_todo_poll_interval_seconds", new BigDecimal("30")).intValue();
+        int pollSeconds = Math.max(10, Math.min(rawPoll, 300));
+
+        return PendingCountsVO.builder()
+                .pendingRechargeCount(recharge)
+                .pendingWithdrawCount(withdraw)
+                .pendingReplenishCount(replenish)
+                .pendingWorkOrderCount(workOrder)
+                .circuitOpenChannelCount(circuitOpen)
+                .totalPendingCount(recharge + withdraw + replenish + workOrder + circuitOpen)
+                .pollIntervalSeconds(pollSeconds)
+                .serverTime(Instant.now().toString())
+                .build();
     }
 
     public List<DailyReportVO> getDailyReport(LocalDate startDate, LocalDate endDate) {

@@ -80,6 +80,25 @@
                 <span>{{ t('activity.minThresholdPrefix') }} <span class="mono-num">{{ currencySymbol }} {{ formatMoney(checkInMinRecharge) }}</span></span>
               </div>
 
+              <div class="makeup-card-strip">
+                <div class="makeup-card-strip__head">
+                  <span class="makeup-card-badge">
+                    <van-icon name="coupon-o" />
+                    {{ t('activity.makeupCardBadge', { count: makeupCards }) }}
+                  </span>
+                </div>
+                <div class="makeup-card-strip__rule">
+                  {{
+                    t('activity.makeupCardRule', {
+                      symbol: currencySymbol,
+                      amount: formatMoney(makeupCardMinRecharge, 0),
+                      limit: makeupCardDailyLimit,
+                      granted: makeupCardGrantedToday,
+                    })
+                  }}
+                </div>
+              </div>
+
               <div class="checkin-actions">
                 <van-button
                   round
@@ -103,7 +122,7 @@
                   :loading-text="t('activity.makeupSubmitting')"
                   @click="handleMakeupCheckIn"
                 >
-                  {{ t('activity.makeupBtn', { cost: makeupCheckInCost }) }}
+                  {{ makeupButtonText }}
                 </van-button>
               </div>
             </section>
@@ -1748,9 +1767,37 @@ const loadingCheckIn = ref(false);
 const submittingCheckIn = ref(false);
 const makingUpCheckIn = ref(false);
 
+const makeupCards = computed(() => {
+  const count = Number(checkInInfo.value?.makeupCards ?? 0);
+  return Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
+});
+
 const makeupCheckInCost = computed(() => {
-  const cost = Number(checkInInfo.value?.makeupCost);
+  const raw = checkInInfo.value?.makeupScoreCost ?? checkInInfo.value?.makeupCost;
+  const cost = Number(raw);
   return Number.isFinite(cost) && cost > 0 ? cost : 50;
+});
+
+const makeupCardMinRecharge = computed(() => {
+  const raw = checkInInfo.value?.makeupCardMinRecharge;
+  return raw !== undefined && raw !== null && String(raw).trim() !== '' ? raw : '200';
+});
+
+const makeupCardDailyLimit = computed(() => {
+  const limit = Number(checkInInfo.value?.makeupCardDailyLimit ?? 1);
+  return Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 1;
+});
+
+const makeupCardGrantedToday = computed(() => {
+  const granted = Number(checkInInfo.value?.makeupCardGrantedToday ?? 0);
+  return Number.isFinite(granted) && granted > 0 ? Math.floor(granted) : 0;
+});
+
+const makeupButtonText = computed(() => {
+  if (makeupCards.value > 0) {
+    return t('activity.makeupCardBtn', { count: makeupCards.value });
+  }
+  return t('activity.makeupBtn', { cost: makeupCheckInCost.value });
 });
 
 const checkInMinRecharge = computed(
@@ -1831,12 +1878,15 @@ async function handleClaimCheckIn(): Promise<void> {
 async function handleMakeupCheckIn(): Promise<void> {
   if (makingUpCheckIn.value || submittingCheckIn.value) return;
   void hapticLight();
+  const usingCard = makeupCards.value > 0;
   try {
     await showConfirmDialog({
-      title: '连续签到积分补签',
-      message: `确认消耗 ${makeupCheckInCost.value} 积分进行补签并延续连续签到天数吗？`,
-      confirmButtonText: '确认补签',
-      cancelButtonText: '取消',
+      title: t('activity.makeupConfirmTitle'),
+      message: usingCard
+        ? t('activity.makeupConfirmCardMsg', { count: makeupCards.value })
+        : t('activity.makeupConfirmScoreMsg', { cost: makeupCheckInCost.value }),
+      confirmButtonText: t('common.confirm'),
+      cancelButtonText: t('common.cancel'),
     });
   } catch {
     return;
@@ -1846,13 +1896,35 @@ async function handleMakeupCheckIn(): Promise<void> {
   try {
     const res = await activityApi.makeupCheckIn();
     void hapticSuccess();
-    const rewardText = res.rewardAmount && Number(res.rewardAmount) > 0
-      ? `，获得 ${currencySymbol.value} ${formatMoney(res.rewardAmount)}`
-      : '';
-    showSuccessToast(`补签成功${rewardText}`);
+    const rewardSuffix =
+      res.rewardAmount && Number(res.rewardAmount) > 0
+        ? t('activity.makeupRewardSuffix', {
+            symbol: currencySymbol.value,
+            amount: formatMoney(res.rewardAmount),
+          })
+        : '';
+    const usedCard =
+      typeof res.usedMakeupCard === 'boolean' ? res.usedMakeupCard : usingCard;
+    const remainingCards =
+      res.remainingMakeupCards !== undefined &&
+      res.remainingMakeupCards !== null &&
+      Number.isFinite(Number(res.remainingMakeupCards))
+        ? Math.max(0, Math.floor(Number(res.remainingMakeupCards)))
+        : Math.max(0, makeupCards.value - 1);
+    const rawScoreCost = res.scoreCost ?? res.costScore;
+    const deductedScore =
+      rawScoreCost !== undefined &&
+      rawScoreCost !== null &&
+      Number.isFinite(Number(rawScoreCost))
+        ? Math.max(0, Math.floor(Number(rawScoreCost)))
+        : makeupCheckInCost.value;
+    const baseMsg = usedCard
+      ? t('activity.makeupSuccessCard', { remaining: remainingCards })
+      : t('activity.makeupSuccessScore', { cost: deductedScore });
+    showSuccessToast(`${baseMsg}${rewardSuffix}`);
     await fetchCheckIn();
   } catch (error) {
-    showToast(error instanceof ApiError ? error.message : '积分补签失败');
+    showToast(error instanceof ApiError ? error.message : t('common.operationFailed'));
   } finally {
     makingUpCheckIn.value = false;
   }
@@ -3320,6 +3392,42 @@ onUnmounted(() => {
 
 .divider-dot {
   margin: 0 6px;
+}
+
+.makeup-card-strip {
+  margin-bottom: 12px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--surface-accent-soft);
+  border: 1px solid var(--border-gold);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.makeup-card-strip__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.makeup-card-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--gold-gradient);
+  color: var(--text-on-primary);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.makeup-card-strip__rule {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-secondary);
 }
 
 .card-head {

@@ -15,4 +15,6 @@ public class SubordinateItemVO {
     private BigDecimal totalDeposit;
     private BigDecimal totalBet;
     private LocalDateTime createdAt;
+    private LocalDateTime lastLoginTime;
+    private Boolean firstRecharged;
 }

@@ -1,17 +1,21 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { Edit, Refresh, Search } from '@element-plus/icons-vue'
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import { Edit, Refresh, Search, VideoPlay } from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import {
   fetchActivityTiers,
+  fetchFirstLossBackConfig,
   fetchTurntableSlots,
+  runFirstLossBackAutoPayout,
   updateActivityTier,
+  updateFirstLossBackConfig,
   updateTurntableSlot
 } from '@/api/activity'
 import type {
   ActCodeType,
   ActTierConfigRecord,
   ActTurntableSlotRecord,
+  FirstLossBackRunResult,
   PageResult
 } from '@/types/api'
 import { extractPageList, formatAmount, formatDateTime } from '@/utils/format'
@@ -22,7 +26,7 @@ const ACT_CODE_OPTIONS: Array<{ label: string; value: ActCodeType; tagType: '' |
   { label: '新人礼包（NEW_USER）', value: 'NEW_USER', tagType: 'warning' }
 ]
 
-const activeTab = ref<'tiers' | 'turntable'>('tiers')
+const activeTab = ref<'tiers' | 'turntable' | 'first-loss-back'>('tiers')
 
 // 活动档位配置
 const tierLoading = ref(false)
@@ -253,8 +257,81 @@ async function submitSlotEdit(): Promise<void> {
   }
 }
 
+// 首充负盈利兜底配置（Batch 2 商业闭环收口）
+const flbLoading = ref(false)
+const flbSaving = ref(false)
+const flbRunning = ref(false)
+const flbLastResult = ref<FirstLossBackRunResult | null>(null)
+const flbForm = reactive({
+  enabled: true,
+  rate: 0.1,
+  maxAmount: 188,
+  minRecharge: 100,
+  minLoss: 50,
+  turnoverMultiplier: 1,
+  autoPayoutEnabled: true
+})
+
+async function loadFirstLossBackConfig(): Promise<void> {
+  flbLoading.value = true
+  try {
+    const res = await fetchFirstLossBackConfig()
+    if (res) {
+      flbForm.enabled = Boolean(res.enabled)
+      flbForm.rate = Number(res.rate ?? 0.1)
+      flbForm.maxAmount = Number(res.maxAmount ?? 188)
+      flbForm.minRecharge = Number(res.minRecharge ?? 100)
+      flbForm.minLoss = Number(res.minLoss ?? 50)
+      flbForm.turnoverMultiplier = Number(res.turnoverMultiplier ?? 1)
+      flbForm.autoPayoutEnabled = Boolean(res.autoPayoutEnabled)
+    }
+  } finally {
+    flbLoading.value = false
+  }
+}
+
+async function saveFirstLossBackConfig(): Promise<void> {
+  flbSaving.value = true
+  try {
+    await updateFirstLossBackConfig({
+      enabled: flbForm.enabled,
+      rate: Number(flbForm.rate),
+      maxAmount: Number(flbForm.maxAmount),
+      minRecharge: Number(flbForm.minRecharge),
+      minLoss: Number(flbForm.minLoss),
+      turnoverMultiplier: Number(flbForm.turnoverMultiplier),
+      autoPayoutEnabled: flbForm.autoPayoutEnabled
+    })
+    ElMessage.success('首充负盈利兜底配置已保存')
+    await loadFirstLossBackConfig()
+  } finally {
+    flbSaving.value = false
+  }
+}
+
+async function handleRunFirstLossBackNow(): Promise<void> {
+  try {
+    await ElMessageBox.confirm(
+      '确认立即扫描符合条件的首充负盈利用户并执行幂等自动派发吗？',
+      '立即执行自动派发',
+      { confirmButtonText: '立即执行', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  flbRunning.value = true
+  try {
+    const res = await runFirstLossBackAutoPayout()
+    flbLastResult.value = res ?? null
+    const paid = res?.paidCount !== undefined ? `，成功派发 ${res.paidCount} 笔` : ''
+    ElMessage.success(`自动派发任务执行完成${paid}`)
+  } finally {
+    flbRunning.value = false
+  }
+}
+
 onMounted(() => {
-  void Promise.all([loadTiers(), loadSlots()])
+  void Promise.all([loadTiers(), loadSlots(), loadFirstLossBackConfig()])
 })
 </script>
 
@@ -389,6 +466,130 @@ onMounted(() => {
             </template>
           </el-table-column>
         </el-table>
+      </el-tab-pane>
+
+      <el-tab-pane label="首充负盈利兜底" name="first-loss-back">
+        <div v-loading="flbLoading" class="max-w-2xl space-y-4 py-2">
+          <el-alert
+            type="info"
+            :closable="false"
+            show-icon
+            title="首充无忧 / 亏损包赔规则：当新玩家首充金额达标且首日/周期净亏损达到门槛时，系统按兜底比例（不超过封顶金额）自动派发彩金，并按指定倍数累加打码流水。"
+          />
+
+          <el-form label-width="175px" class="rounded-lg border border-slate-200 p-5 dark:border-slate-700">
+            <el-form-item label="启用首充负盈利兜底">
+              <el-switch v-model="flbForm.enabled" active-text="已开启" inactive-text="已关闭" />
+            </el-form-item>
+            <el-form-item label="开启定时自动派发">
+              <div class="flex flex-col gap-1">
+                <el-switch
+                  v-model="flbForm.autoPayoutEnabled"
+                  active-text="自动派发"
+                  inactive-text="仅手动触发"
+                />
+                <span class="text-xs text-slate-500">开启后每小时整点 15 分自动幂等扫描派发</span>
+              </div>
+            </el-form-item>
+            <el-form-item label="包赔返还比例（0.01~0.50）">
+              <div class="flex items-center gap-3">
+                <el-input-number
+                  v-model="flbForm.rate"
+                  :min="0.01"
+                  :max="0.5"
+                  :precision="4"
+                  :step="0.01"
+                  style="width: 190px"
+                />
+                <el-tag size="small" type="warning" effect="plain">
+                  当前：{{ (Number(flbForm.rate || 0) * 100).toFixed(2) }}%
+                </el-tag>
+              </div>
+            </el-form-item>
+            <el-form-item label="单人最高兜底金额">
+              <el-input-number
+                v-model="flbForm.maxAmount"
+                :min="1"
+                :precision="2"
+                :step="10"
+                style="width: 190px"
+              />
+            </el-form-item>
+            <el-form-item label="首充最低门槛金额">
+              <el-input-number
+                v-model="flbForm.minRecharge"
+                :min="0"
+                :precision="2"
+                :step="50"
+                style="width: 190px"
+              />
+            </el-form-item>
+            <el-form-item label="负盈利最低门槛">
+              <el-input-number
+                v-model="flbForm.minLoss"
+                :min="0"
+                :precision="2"
+                :step="10"
+                style="width: 190px"
+              />
+            </el-form-item>
+            <el-form-item label="彩金打码倍数">
+              <div class="flex items-center gap-3">
+                <el-input-number
+                  v-model="flbForm.turnoverMultiplier"
+                  :min="0"
+                  :max="50"
+                  :precision="2"
+                  :step="0.5"
+                  style="width: 190px"
+                />
+                <span class="text-xs text-slate-500">倍流水（0~50，0 表示无额外打码要求）</span>
+              </div>
+            </el-form-item>
+
+            <el-form-item>
+              <div class="flex flex-wrap items-center gap-3">
+                <el-button
+                  v-perm="'activity:rule:save'"
+                  type="primary"
+                  :loading="flbSaving"
+                  @click="saveFirstLossBackConfig"
+                >
+                  保存配置
+                </el-button>
+                <el-button :icon="Refresh" :loading="flbLoading" @click="loadFirstLossBackConfig">
+                  重新加载
+                </el-button>
+                <el-button
+                  v-perm="'activity:rule:save'"
+                  type="warning"
+                  :icon="VideoPlay"
+                  :loading="flbRunning"
+                  @click="handleRunFirstLossBackNow"
+                >
+                  立即执行自动派发
+                </el-button>
+              </div>
+            </el-form-item>
+          </el-form>
+
+          <el-card v-if="flbLastResult" shadow="never" class="border-emerald-200 bg-emerald-50/60 dark:border-emerald-800/60 dark:bg-emerald-950/20">
+            <div class="text-sm font-medium text-emerald-800 dark:text-emerald-300">
+              最近一次手动执行结果
+            </div>
+            <div class="mt-2 flex flex-wrap gap-4 text-xs text-slate-700 dark:text-slate-300">
+              <span v-if="flbLastResult.scanned !== undefined">扫描人数：{{ flbLastResult.scanned }}</span>
+              <span v-if="flbLastResult.paidCount !== undefined">成功派发：{{ flbLastResult.paidCount }}</span>
+              <span v-if="flbLastResult.paidAmount !== undefined">
+                派发总额：{{ formatAmount(flbLastResult.paidAmount, 2) }}
+              </span>
+              <span v-if="flbLastResult.skipped !== undefined">
+                是否跳过：{{ flbLastResult.skipped ? '是' : '否' }}
+              </span>
+              <span v-if="flbLastResult.reason">说明：{{ flbLastResult.reason }}</span>
+            </div>
+          </el-card>
+        </div>
       </el-tab-pane>
     </el-tabs>
 

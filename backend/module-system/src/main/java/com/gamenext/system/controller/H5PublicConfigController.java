@@ -2,12 +2,14 @@ package com.gamenext.system.controller;
 
 import com.gamenext.common.api.SysConfigQueryApi;
 import com.gamenext.common.result.Result;
+import com.gamenext.system.dto.AgentMentorConfigDTO;
 import com.gamenext.system.dto.I18nOverridesVO;
 import com.gamenext.system.dto.OpsLandingPageVO;
 import com.gamenext.system.dto.SiteConfigBundleVO;
 import com.gamenext.system.entity.OpsAppDownload;
 import com.gamenext.system.entity.OpsDomainPool;
 import com.gamenext.system.entity.OpsSitePartner;
+import com.gamenext.system.service.AgentMentorConfigService;
 import com.gamenext.system.service.OpsLandingPageService;
 import com.gamenext.system.service.OpsPromotionHubService;
 import com.gamenext.system.service.SiteConfigService;
@@ -38,6 +40,8 @@ public class H5PublicConfigController {
     private final OpsPromotionHubService opsPromotionHubService;
     private final OpsLandingPageService opsLandingPageService;
     private final SiteConfigService siteConfigService;
+    private final SysConfigQueryApi sysConfigQueryApi;
+    private final AgentMentorConfigService agentMentorConfigService;
 
     @GetMapping("/config")
     public Result<PublicConfigVO> getPublicConfig() {
@@ -56,6 +60,18 @@ public class H5PublicConfigController {
                 bundle.locale().timezone()
         );
 
+        String flbEnabledStr = sysConfigQueryApi.getString("first_recharge_loss_back_enabled", "1");
+        boolean flbEnabled = "1".equals(flbEnabledStr) || "true".equalsIgnoreCase(flbEnabledStr);
+        FirstLossBackPublicConfig firstLossBack = new FirstLossBackPublicConfig(
+                flbEnabled,
+                sysConfigQueryApi.getDecimal("first_recharge_loss_back_rate", new BigDecimal("0.10")),
+                sysConfigQueryApi.getDecimal("first_recharge_loss_back_max", new BigDecimal("188.00")),
+                sysConfigQueryApi.getDecimal("first_recharge_loss_back_min_recharge", new BigDecimal("100.00")),
+                sysConfigQueryApi.getDecimal("first_recharge_loss_back_min_loss", new BigDecimal("50.00")),
+                sysConfigQueryApi.getDecimal("first_recharge_loss_back_turnover_multiplier", BigDecimal.ONE)
+        );
+        AgentMentorConfigDTO agentMentor = agentMentorConfigService.getConfig();
+
         return Result.ok(new PublicConfigVO(
                 bundle.brand().siteName(),
                 bundle.minWithdrawAmount(),
@@ -73,7 +89,9 @@ public class H5PublicConfigController {
                 bundle.features(),
                 publicLocale,
                 i18nBundles,
-                bundle.homeLayout()
+                bundle.homeLayout(),
+                firstLossBack,
+                agentMentor
         ));
     }
 
@@ -131,6 +149,16 @@ public class H5PublicConfigController {
     ) {
     }
 
+    public record FirstLossBackPublicConfig(
+            Boolean enabled,
+            BigDecimal rate,
+            BigDecimal maxAmount,
+            BigDecimal minRecharge,
+            BigDecimal minLoss,
+            BigDecimal turnoverMultiplier
+    ) {
+    }
+
     public record PublicConfigVO(
             String siteName,
             BigDecimal minWithdrawAmount,
@@ -148,7 +176,9 @@ public class H5PublicConfigController {
             SiteConfigBundleVO.FeatureFlagsConfig features,
             SiteConfigBundleVO.PublicLocaleConfig locale,
             Map<String, Map<String, String>> i18nBundles,
-            List<SiteConfigBundleVO.HomeSectionConfig> homeLayout
+            List<SiteConfigBundleVO.HomeSectionConfig> homeLayout,
+            FirstLossBackPublicConfig firstLossBack,
+            AgentMentorConfigDTO agentMentor
     ) {
     }
 }

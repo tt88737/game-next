@@ -57,6 +57,21 @@ export interface HomeSectionConfig {
   sortOrder: number;
 }
 
+export interface FirstLossBackPublicConfig {
+  enabled: boolean;
+  minRecharge: string;
+  minLoss: string;
+  rate: string;
+  maxAmount: string;
+  turnoverMultiplier: string;
+}
+
+export interface AgentMentorPublicConfig {
+  enabled: boolean;
+  label: string;
+  url: string;
+}
+
 export const DEFAULT_LOCALE_CONFIG: PublicLocaleConfig = {
   defaultLang: 'zh-CN',
   enabledLangs: ['zh-CN', 'en-US'],
@@ -92,6 +107,8 @@ export interface PublicConfig {
   locale: PublicLocaleConfig;
   i18nBundles?: Record<string, Record<string, string>>;
   homeLayout: HomeSectionConfig[];
+  firstLossBack: FirstLossBackPublicConfig;
+  agentMentor: AgentMentorPublicConfig;
 }
 
 interface RawAreaCodeItem {
@@ -122,6 +139,19 @@ interface RawPublicConfig {
   locale?: Partial<PublicLocaleConfig> | null;
   i18nBundles?: Record<string, Record<string, string>> | null;
   homeLayout?: Array<Partial<HomeSectionConfig>> | null;
+  firstLossBack?: Partial<{
+    enabled?: boolean | number | string | null;
+    minRecharge?: string | number | null;
+    minLoss?: string | number | null;
+    rate?: string | number | null;
+    maxAmount?: string | number | null;
+    turnoverMultiplier?: string | number | null;
+  }> | null;
+  agentMentor?: Partial<{
+    enabled?: boolean | number | string | null;
+    label?: string | null;
+    url?: string | null;
+  }> | null;
 }
 
 export const DEFAULT_AREA_CODES: AreaCodeItem[] = [
@@ -161,6 +191,21 @@ export const DEFAULT_THEME_CONFIG: SiteThemeConfig = {
   tokens: {},
 };
 
+export const DEFAULT_FIRST_LOSS_BACK_CONFIG: FirstLossBackPublicConfig = {
+  enabled: false,
+  minRecharge: '100.00',
+  minLoss: '50.00',
+  rate: '0.10',
+  maxAmount: '188.00',
+  turnoverMultiplier: '1',
+};
+
+export const DEFAULT_AGENT_MENTOR_CONFIG: AgentMentorPublicConfig = {
+  enabled: false,
+  label: '',
+  url: '',
+};
+
 export const DEFAULT_PUBLIC_CONFIG: PublicConfig = {
   siteName: '皇冠黑金',
   minWithdrawAmount: '100.00',
@@ -177,6 +222,8 @@ export const DEFAULT_PUBLIC_CONFIG: PublicConfig = {
   features: { ...DEFAULT_FEATURE_FLAGS },
   locale: { ...DEFAULT_LOCALE_CONFIG },
   homeLayout: DEFAULT_HOME_LAYOUT.map((s) => ({ ...s })),
+  firstLossBack: { ...DEFAULT_FIRST_LOSS_BACK_CONFIG },
+  agentMentor: { ...DEFAULT_AGENT_MENTOR_CONFIG },
 };
 
 const CACHE_TTL_MS = 1_000;
@@ -275,6 +322,56 @@ function normalizeFeatures(raw: RawPublicConfig['features']): SiteFeatureFlagsCo
   };
 }
 
+function normalizeBooleanFlag(value: unknown, fallback = false): boolean {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return value !== 0;
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === '1' || normalized === 'true' || normalized === 'yes') return true;
+    if (normalized === '0' || normalized === 'false' || normalized === 'no' || normalized === '') {
+      return false;
+    }
+  }
+  return fallback;
+}
+
+function normalizeSafeExternalUrl(raw?: string | null): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  return /^(https?:\/\/|tg:\/\/)/i.test(trimmed) ? trimmed : '';
+}
+
+function normalizeFirstLossBack(
+  raw?: RawPublicConfig['firstLossBack'],
+): FirstLossBackPublicConfig {
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_FIRST_LOSS_BACK_CONFIG };
+  }
+  return {
+    enabled: normalizeBooleanFlag(raw.enabled, DEFAULT_FIRST_LOSS_BACK_CONFIG.enabled),
+    minRecharge: normalizeDecimalText(raw.minRecharge, DEFAULT_FIRST_LOSS_BACK_CONFIG.minRecharge),
+    minLoss: normalizeDecimalText(raw.minLoss, DEFAULT_FIRST_LOSS_BACK_CONFIG.minLoss),
+    rate: normalizeDecimalText(raw.rate, DEFAULT_FIRST_LOSS_BACK_CONFIG.rate),
+    maxAmount: normalizeDecimalText(raw.maxAmount, DEFAULT_FIRST_LOSS_BACK_CONFIG.maxAmount),
+    turnoverMultiplier: normalizeDecimalText(
+      raw.turnoverMultiplier,
+      DEFAULT_FIRST_LOSS_BACK_CONFIG.turnoverMultiplier,
+    ),
+  };
+}
+
+function normalizeAgentMentor(raw?: RawPublicConfig['agentMentor']): AgentMentorPublicConfig {
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_AGENT_MENTOR_CONFIG };
+  }
+  return {
+    enabled: normalizeBooleanFlag(raw.enabled, DEFAULT_AGENT_MENTOR_CONFIG.enabled),
+    label: normalizeOptionalString(raw.label, DEFAULT_AGENT_MENTOR_CONFIG.label),
+    url: normalizeSafeExternalUrl(raw.url),
+  };
+}
+
 function normalizeConfig(raw?: RawPublicConfig | null): PublicConfig {
   if (!raw) return { ...DEFAULT_PUBLIC_CONFIG, areaCodes: [...DEFAULT_AREA_CODES] };
   const siteName = normalizeString(raw.siteName, DEFAULT_PUBLIC_CONFIG.siteName);
@@ -351,6 +448,8 @@ function normalizeConfig(raw?: RawPublicConfig | null): PublicConfig {
             }))
             .sort((a, b) => a.sortOrder - b.sortOrder)
         : DEFAULT_HOME_LAYOUT.map((s) => ({ ...s })),
+    firstLossBack: normalizeFirstLossBack(raw.firstLossBack),
+    agentMentor: normalizeAgentMentor(raw.agentMentor),
   };
 }
 
@@ -449,6 +548,8 @@ export function usePublicConfig() {
     serviceUrl: computed(() => publicConfig.value.serviceUrl),
     apkDownloadUrl: computed(() => publicConfig.value.apkDownloadUrl),
     areaCodes: computed(() => publicConfig.value.areaCodes),
+    firstLossBack: computed(() => publicConfig.value.firstLossBack),
+    agentMentor: computed(() => publicConfig.value.agentMentor),
     refreshPublicConfig,
   };
 }

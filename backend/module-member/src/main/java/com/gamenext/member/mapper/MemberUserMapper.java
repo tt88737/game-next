@@ -9,6 +9,7 @@ import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -71,4 +72,26 @@ public interface MemberUserMapper extends BaseMapper<MemberUser> {
                           @Param("title") String title,
                           @Param("content") String content,
                           @Param("createTime") LocalDateTime createTime);
+
+    @Update("""
+            UPDATE member_user
+            SET makeup_cards = makeup_cards + #{delta},
+                update_time = #{updateTime}
+            WHERE id = #{userId}
+            """)
+    int incrementMakeupCards(@Param("userId") Long userId,
+                             @Param("delta") int delta,
+                             @Param("updateTime") LocalDateTime updateTime);
+
+    @Update("""
+            UPDATE member_user
+            SET makeup_cards = makeup_cards - 1,
+                update_time = #{updateTime}
+            WHERE id = #{userId} AND makeup_cards > 0
+            """)
+    int deductMakeupCardIfSufficient(@Param("userId") Long userId,
+                                     @Param("updateTime") LocalDateTime updateTime);
+
+    @Select("SELECT COALESCE(makeup_cards, 0) FROM member_user WHERE id = #{userId}")
+    Integer selectMakeupCards(@Param("userId") Long userId);
 }

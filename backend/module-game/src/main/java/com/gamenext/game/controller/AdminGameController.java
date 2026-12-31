@@ -1,6 +1,7 @@
 package com.gamenext.game.controller;
 
 import com.gamenext.common.audit.AuditLog;
+import com.gamenext.common.dto.BatchActionResultVO;
 import com.gamenext.common.result.PageResult;
 import com.gamenext.common.result.Result;
 import com.gamenext.game.dto.*;
@@ -10,11 +11,13 @@ import com.gamenext.game.service.AdminGameConfigService;
 import com.gamenext.game.service.AdminThirdLegacyService;
 import com.gamenext.game.service.LotteryEngineService;
 import com.gamenext.game.service.ThirdGameService;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 
@@ -58,6 +61,13 @@ public class AdminGameController {
         return Result.ok(lotteryEngineService.pageAdminBets(query));
     }
 
+    @AuditLog(module = "游戏管理", action = "导出彩票注单CSV")
+    @PreAuthorize("@perm.has('game:bet:list')")
+    @GetMapping("/lottery/bets/export")
+    public void exportLotteryBets(AdminBetPageQuery query, HttpServletResponse response) throws IOException {
+        lotteryEngineService.exportAdminBetsCsv(query, response);
+    }
+
     @PreAuthorize("@perm.has('game:catalog:list')")
     @GetMapping("/third/catalog")
     public Result<List<ThirdCatalogVO>> catalog(
@@ -89,6 +99,13 @@ public class AdminGameController {
                                             @Valid @RequestBody AdminCatalogStatusReq req) {
         thirdGameService.updateCatalogStatus(id, req);
         return Result.ok();
+    }
+
+    @AuditLog(module = "游戏管理", action = "批量修改三方游戏状态")
+    @PreAuthorize("@perm.has('game:catalog:status')")
+    @PostMapping("/third/catalog/batch-status")
+    public Result<BatchActionResultVO> batchUpdateCatalogStatus(@Valid @RequestBody AdminCatalogBatchStatusReq req) {
+        return Result.ok(thirdGameService.batchUpdateCatalogStatus(req));
     }
 
     @PreAuthorize("@perm.has('game:category:list')")
@@ -210,6 +227,13 @@ public class AdminGameController {
     @PreAuthorize("@perm.has('game:thirdbet:list')")
     public Result<PageResult<ThirdBetVO>> thirdBets(@Valid ThirdBetPageQuery query) {
         return Result.ok(adminThirdLegacyService.pageThirdBets(query));
+    }
+
+    @AuditLog(module = "游戏管理", action = "导出三方注单CSV")
+    @PreAuthorize("@perm.has('game:thirdbet:list')")
+    @GetMapping("/third/bets/export")
+    public void exportThirdBets(ThirdBetPageQuery query, HttpServletResponse response) throws IOException {
+        adminThirdLegacyService.exportThirdBetsCsv(query, response);
     }
 
     @GetMapping("/third/txs")

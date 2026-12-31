@@ -29,6 +29,7 @@ public class MemberUser {
     private String phone;
     private String totpSecret;
     private Integer totpEnabled;
+    private Integer makeupCards;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
 }

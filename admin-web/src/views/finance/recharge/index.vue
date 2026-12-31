@@ -1,20 +1,34 @@
 <script setup lang="ts">
 import { onActivated, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { Check, Close, CopyDocument, Refresh, Search } from '@element-plus/icons-vue'
+import { Check, Close, CopyDocument, Download, Refresh, Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { approveRechargeOrder, fetchRechargePage, rejectRechargeOrder } from '@/api/finance'
+import {
+  approveRechargeOrder,
+  batchRechargeAction,
+  fetchRechargePage,
+  rejectRechargeOrder
+} from '@/api/finance'
+import BatchResultDialog from '@/components/BatchResultDialog.vue'
 import MemberQuickDrawer from '@/components/MemberQuickDrawer.vue'
-import type { RechargeOrder } from '@/types/api'
+import { usePendingTodosStore } from '@/stores/pendingTodos'
+import type { BatchActionResultVO, RechargeOrder } from '@/types/api'
+import { downloadCsvWithAuth } from '@/utils/download'
 import { extractPageList, formatAmount, formatDateTime } from '@/utils/format'
 
 defineOptions({ name: 'FinanceRecharge' })
 
 const route = useRoute()
+const pendingTodosStore = usePendingTodosStore()
 const loading = ref(false)
+const exporting = ref(false)
+const batchLoading = ref(false)
 const actionId = ref<string | number | null>(null)
 const tableData = ref<RechargeOrder[]>([])
 const total = ref(0)
+const selectedRows = ref<RechargeOrder[]>([])
+const batchResultVisible = ref(false)
+const batchResult = ref<BatchActionResultVO | null>(null)
 
 // 会员全景抽屉
 const memberDrawerVisible = ref(false)
@@ -100,8 +114,80 @@ async function handleApprove(row: RechargeOrder): Promise<void> {
     await approveRechargeOrder(row.id, { remark: '后台审核确认入账' })
     ElMessage.success('充值订单已审核通过并入账')
     await loadOrders()
+    void pendingTodosStore.refreshOnce()
   } finally {
     actionId.value = null
+  }
+}
+
+async function handleExportCsv(): Promise<void> {
+  exporting.value = true
+  try {
+    const keyword = query.memberKeyword.trim()
+    const isNumeric = /^\d+$/.test(keyword)
+    await downloadCsvWithAuth(
+      '/admin/finance/recharge/export',
+      {
+        orderNo: query.orderNo.trim() || undefined,
+        userId: keyword && isNumeric ? keyword : undefined,
+        account: keyword && !isNumeric ? keyword : undefined,
+        status: query.status === '' ? undefined : query.status
+      },
+      'recharge-orders.csv'
+    )
+  } finally {
+    exporting.value = false
+  }
+}
+
+function handleSelectionChange(rows: RechargeOrder[]): void {
+  selectedRows.value = rows
+}
+
+async function handleBatchAction(action: 'APPROVE' | 'REJECT'): Promise<void> {
+  const ids = selectedRows.value.map((r) => r.id)
+  if (ids.length === 0) {
+    ElMessage.warning('请先勾选要操作的充值订单')
+    return
+  }
+  let remark = '后台批量审核确认入账'
+  if (action === 'APPROVE') {
+    try {
+      await ElMessageBox.confirm(
+        `确认批量审核通过所选 ${ids.length} 笔充值订单并入账吗？（非待确认状态订单将自动跳过）`,
+        '批量确认入账',
+        { confirmButtonText: '确认通过', cancelButtonText: '取消', type: 'warning' }
+      )
+    } catch {
+      return
+    }
+  } else {
+    try {
+      const { value } = await ElMessageBox.prompt(
+        `请输入批量驳回所选 ${ids.length} 笔充值订单的原因（必填）：`,
+        '批量驳回充值',
+        {
+          confirmButtonText: '确认驳回',
+          cancelButtonText: '取消',
+          inputPlaceholder: '例如：未收到实际转账',
+          inputValidator: (val) => (val && val.trim().length > 0 ? true : '驳回原因不能为空')
+        }
+      )
+      remark = value.trim()
+    } catch {
+      return
+    }
+  }
+
+  batchLoading.value = true
+  try {
+    batchResult.value = await batchRechargeAction({ ids, action, remark })
+    batchResultVisible.value = true
+    selectedRows.value = []
+    await loadOrders()
+    void pendingTodosStore.refreshOnce()
+  } finally {
+    batchLoading.value = false
   }
 }
 
@@ -121,6 +207,7 @@ async function handleReject(row: RechargeOrder): Promise<void> {
     await rejectRechargeOrder(row.id, { remark: value.trim() })
     ElMessage.success('充值订单已驳回')
     await loadOrders()
+    void pendingTodosStore.refreshOnce()
   } catch {
     // 取消或校验未通过
   } finally {
@@ -185,9 +272,51 @@ onActivated(() => {
       </el-select>
       <el-button type="primary" :icon="Search" @click="handleSearch">查询</el-button>
       <el-button :icon="Refresh" @click="handleReset">重置</el-button>
+      <el-button
+        v-perm="'finance:recharge:list'"
+        :icon="Download"
+        :loading="exporting"
+        @click="handleExportCsv"
+      >
+        导出 CSV
+      </el-button>
     </div>
 
-    <el-table v-loading="loading" :data="tableData" border stripe>
+    <div
+      v-if="selectedRows.length > 0"
+      class="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm dark:border-amber-800/60 dark:bg-amber-950/30"
+    >
+      <span class="text-slate-700 dark:text-slate-200">
+        已选 <strong>{{ selectedRows.length }}</strong> 笔订单
+      </span>
+      <el-button
+        v-perm="'finance:recharge:audit'"
+        type="success"
+        size="small"
+        :loading="batchLoading"
+        @click="handleBatchAction('APPROVE')"
+      >
+        批量确认入账
+      </el-button>
+      <el-button
+        v-perm="'finance:recharge:audit'"
+        type="danger"
+        size="small"
+        :loading="batchLoading"
+        @click="handleBatchAction('REJECT')"
+      >
+        批量驳回
+      </el-button>
+    </div>
+
+    <el-table
+      v-loading="loading"
+      :data="tableData"
+      border
+      stripe
+      @selection-change="handleSelectionChange"
+    >
+      <el-table-column type="selection" width="46" align="center" />
       <el-table-column label="充值单号" min-width="150">
         <template #default="{ row }">
           <div class="flex items-center gap-1">
@@ -274,6 +403,12 @@ onActivated(() => {
       v-model="memberDrawerVisible"
       :user-id="drawerUserId"
       :account="drawerAccount"
+    />
+
+    <BatchResultDialog
+      v-model="batchResultVisible"
+      title="充值订单批量操作结果"
+      :result="batchResult"
     />
   </div>
 </template>

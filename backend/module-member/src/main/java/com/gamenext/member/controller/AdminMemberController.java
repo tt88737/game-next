@@ -1,10 +1,12 @@
 package com.gamenext.member.controller;
 
 import com.gamenext.common.audit.AuditLog;
+import com.gamenext.common.dto.BatchActionResultVO;
 import com.gamenext.common.result.PageResult;
 import com.gamenext.common.result.Result;
 import com.gamenext.member.dto.AdminBankCardVO;
 import com.gamenext.member.dto.AdminSubordinateVO;
+import com.gamenext.member.dto.MemberBatchActionReq;
 import com.gamenext.member.dto.MemberGroupAssignReq;
 import com.gamenext.member.dto.MemberGroupSaveReq;
 import com.gamenext.member.dto.MemberPageQuery;
@@ -21,11 +23,13 @@ import com.gamenext.member.entity.MemberReturnVisit;
 import com.gamenext.member.service.MemberGroupVisitService;
 import com.gamenext.member.service.MemberService;
 import com.gamenext.member.service.MemberWakeupService;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -42,6 +46,20 @@ public class AdminMemberController {
     @GetMapping("/page")
     public Result<PageResult<MemberProfileVO>> page(@Valid MemberPageQuery query) {
         return Result.ok(memberService.pageMembers(query));
+    }
+
+    @AuditLog(module = "会员管理", action = "导出会员列表CSV")
+    @PreAuthorize("@perm.has('member:user:list')")
+    @GetMapping("/export")
+    public void exportMembers(MemberPageQuery query, HttpServletResponse response) throws IOException {
+        memberService.exportMembersCsv(query, response);
+    }
+
+    @AuditLog(module = "会员管理", action = "批量操作会员")
+    @PreAuthorize("@perm.has('member:user:edit')")
+    @PostMapping("/batch-action")
+    public Result<BatchActionResultVO> batchAction(@Valid @RequestBody MemberBatchActionReq req) {
+        return Result.ok(memberService.batchMemberAction(req));
     }
 
     @AuditLog(module = "会员管理", action = "切换测试账号标记")

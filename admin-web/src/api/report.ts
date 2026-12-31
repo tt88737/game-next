@@ -15,6 +15,7 @@ import type {
   LtvLifecycleRecord,
   PageQuery,
   PageResult,
+  PendingCountsVO,
   RewardOverviewReportRecord,
   SafeDailyReportRecord,
   TrialRoiRecord,
@@ -48,6 +49,15 @@ export interface GameReportQuery {
  */
 export function fetchDashboardReport(): Promise<DashboardReport> {
   return http.get<DashboardReport>('/admin/report/dashboard')
+}
+
+/**
+ * 轻量实时待办角标计数（轮询使用，静默降级不弹窗）
+ */
+export function fetchPendingCounts(): Promise<PendingCountsVO> {
+  return http.get<PendingCountsVO>('/admin/dashboard/pending-counts', {
+    silentError: true
+  })
 }
 
 /**

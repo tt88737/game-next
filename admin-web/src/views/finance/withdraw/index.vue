@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { onActivated, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { Check, Close, CopyDocument, Lock, Refresh, Search, Setting, Unlock, View } from '@element-plus/icons-vue'
+import { Check, Close, CopyDocument, Download, Lock, Refresh, Search, Setting, Unlock, View } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   approveWithdrawOrder,
+  batchWithdrawAction,
   fetchAutoWithdrawConfig,
   fetchWithdrawPage,
   lockWithdrawOrder,
@@ -12,11 +13,14 @@ import {
   unlockWithdrawOrder,
   updateAutoWithdrawConfig
 } from '@/api/finance'
+import BatchResultDialog from '@/components/BatchResultDialog.vue'
 import MemberQuickDrawer from '@/components/MemberQuickDrawer.vue'
 import { useAuthStore } from '@/stores/auth'
+import { usePendingTodosStore } from '@/stores/pendingTodos'
 import { useSiteBrandStore } from '@/stores/siteBrand'
-import type { AutoWithdrawConfig, WithdrawOrder } from '@/types/api'
+import type { AutoWithdrawConfig, BatchActionResultVO, WithdrawOrder } from '@/types/api'
 import { getTimezoneBadge } from '@/utils/datetime'
+import { downloadCsvWithAuth } from '@/utils/download'
 import {
   extractPageList,
   formatAmount,
@@ -29,11 +33,17 @@ defineOptions({ name: 'FinanceWithdraw' })
 
 const route = useRoute()
 const authStore = useAuthStore()
+const pendingTodosStore = usePendingTodosStore()
 const siteBrandStore = useSiteBrandStore()
 const loading = ref(false)
+const exporting = ref(false)
+const batchLoading = ref(false)
 const actionId = ref<string | number | null>(null)
 const tableData = ref<WithdrawOrder[]>([])
 const total = ref(0)
+const selectedRows = ref<WithdrawOrder[]>([])
+const batchResultVisible = ref(false)
+const batchResult = ref<BatchActionResultVO | null>(null)
 
 // 会员全景抽屉
 const memberDrawerVisible = ref(false)
@@ -389,8 +399,107 @@ async function handleApprove(row: WithdrawOrder): Promise<void> {
     await approveWithdrawOrder(row.id, { remark: '后台审核出款通过' })
     ElMessage.success('提现订单已审核通过')
     await loadOrders()
+    void pendingTodosStore.refreshOnce()
   } finally {
     actionId.value = null
+  }
+}
+
+function isRiskWatch(row: WithdrawOrder): boolean {
+  return String(row.riskStatus || '').trim().toUpperCase() === 'WATCH'
+}
+
+async function handleExportCsv(): Promise<void> {
+  exporting.value = true
+  try {
+    const keyword = query.memberKeyword.trim()
+    const isNumeric = /^\d+$/.test(keyword)
+    await downloadCsvWithAuth(
+      '/admin/finance/withdraw/export',
+      {
+        orderNo: query.orderNo.trim() || undefined,
+        userId: keyword && isNumeric ? keyword : undefined,
+        account: keyword && !isNumeric ? keyword : undefined,
+        status: query.status === '' ? undefined : query.status
+      },
+      'withdraw-orders.csv'
+    )
+  } finally {
+    exporting.value = false
+  }
+}
+
+function handleSelectionChange(rows: WithdrawOrder[]): void {
+  selectedRows.value = rows
+}
+
+/**
+ * 安全红线：提现仅允许批量标记观察 / 取消观察 / 驳回，严禁批量通过或批量打款
+ */
+async function handleBatchAction(action: 'WATCH' | 'UNWATCH' | 'REJECT'): Promise<void> {
+  const ids = selectedRows.value.map((r) => r.id)
+  if (ids.length === 0) {
+    ElMessage.warning('请先勾选要操作的提现订单')
+    return
+  }
+
+  let remark = ''
+  if (action === 'WATCH') {
+    try {
+      const { value } = await ElMessageBox.prompt(
+        `请输入批量标记观察的原因（${ids.length} 笔提现单，可选）：`,
+        '批量标记风险观察',
+        {
+          confirmButtonText: '确认标记',
+          cancelButtonText: '取消',
+          inputPlaceholder: '例如：同设备多账号，待人工复核'
+        }
+      )
+      remark = (value || '').trim()
+    } catch {
+      return
+    }
+  } else if (action === 'UNWATCH') {
+    try {
+      await ElMessageBox.confirm(
+        `确认取消所选 ${ids.length} 笔提现订单的风险观察标记吗？`,
+        '批量取消观察',
+        { confirmButtonText: '确认取消', cancelButtonText: '取消', type: 'info' }
+      )
+    } catch {
+      return
+    }
+  } else {
+    try {
+      const { value } = await ElMessageBox.prompt(
+        `请输入批量驳回所选 ${ids.length} 笔提现订单的原因（必填，驳回后冻结资金将退回）：`,
+        '批量驳回提现',
+        {
+          confirmButtonText: '确认驳回',
+          cancelButtonText: '取消',
+          inputPlaceholder: '例如：风控异常 / 收款账户核验不通过',
+          inputValidator: (val) => (val && val.trim().length > 0 ? true : '驳回原因不能为空')
+        }
+      )
+      remark = value.trim()
+    } catch {
+      return
+    }
+  }
+
+  batchLoading.value = true
+  try {
+    batchResult.value = await batchWithdrawAction({
+      ids,
+      action,
+      remark: remark || undefined
+    })
+    batchResultVisible.value = true
+    selectedRows.value = []
+    await loadOrders()
+    void pendingTodosStore.refreshOnce()
+  } finally {
+    batchLoading.value = false
   }
 }
 
@@ -415,6 +524,7 @@ async function handleReject(row: WithdrawOrder): Promise<void> {
     await rejectWithdrawOrder(row.id, { remark: value.trim() })
     ElMessage.success('提现订单已驳回并退回冻结金额')
     await loadOrders()
+    void pendingTodosStore.refreshOnce()
   } catch {
     // 用户取消
   } finally {
@@ -509,9 +619,60 @@ onActivated(() => {
       </el-select>
       <el-button type="primary" :icon="Search" @click="handleSearch">查询</el-button>
       <el-button :icon="Refresh" @click="handleReset">重置</el-button>
+      <el-button
+        v-perm="'finance:withdraw:list'"
+        :icon="Download"
+        :loading="exporting"
+        @click="handleExportCsv"
+      >
+        导出 CSV
+      </el-button>
     </div>
 
-    <el-table v-loading="loading" :data="tableData" border stripe>
+    <div
+      v-if="selectedRows.length > 0"
+      class="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm dark:border-rose-800/60 dark:bg-rose-950/30"
+    >
+      <span class="text-slate-700 dark:text-slate-200">
+        已选 <strong>{{ selectedRows.length }}</strong> 笔提现单（安全红线：仅支持风险标记与批量驳回，严禁批量打款）
+      </span>
+      <el-button
+        v-perm="'finance:withdraw:audit'"
+        type="warning"
+        size="small"
+        :loading="batchLoading"
+        @click="handleBatchAction('WATCH')"
+      >
+        批量标记观察
+      </el-button>
+      <el-button
+        v-perm="'finance:withdraw:audit'"
+        type="info"
+        size="small"
+        :loading="batchLoading"
+        @click="handleBatchAction('UNWATCH')"
+      >
+        批量取消观察
+      </el-button>
+      <el-button
+        v-perm="'finance:withdraw:audit'"
+        type="danger"
+        size="small"
+        :loading="batchLoading"
+        @click="handleBatchAction('REJECT')"
+      >
+        批量驳回
+      </el-button>
+    </div>
+
+    <el-table
+      v-loading="loading"
+      :data="tableData"
+      border
+      stripe
+      @selection-change="handleSelectionChange"
+    >
+      <el-table-column type="selection" width="46" align="center" />
       <el-table-column label="提现单号" min-width="145">
         <template #default="{ row }">
           <div class="flex items-center gap-1">
@@ -569,6 +730,18 @@ onActivated(() => {
           <el-tag :type="statusLabel(row.status).type" size="small">
             {{ statusLabel(row.status).text }}
           </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="风控标记" width="95" align="center">
+        <template #default="{ row }">
+          <el-tooltip
+            v-if="isRiskWatch(row)"
+            :content="row.riskRemark || '已标记风险观察，请审慎核验'"
+            placement="top"
+          >
+            <el-tag type="danger" size="small" effect="dark">观察中</el-tag>
+          </el-tooltip>
+          <el-tag v-else type="success" size="small" effect="plain">正常</el-tag>
         </template>
       </el-table-column>
       <el-table-column label="锁单人" width="95" show-overflow-tooltip>
@@ -791,6 +964,12 @@ onActivated(() => {
       v-model="memberDrawerVisible"
       :user-id="drawerUserId"
       :account="drawerAccount"
+    />
+
+    <BatchResultDialog
+      v-model="batchResultVisible"
+      title="提现订单批量操作结果"
+      :result="batchResult"
     />
   </div>
 </template>

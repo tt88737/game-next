@@ -6,16 +6,21 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.gamenext.common.api.BankCardSnapshotDTO;
 import com.gamenext.common.api.MemberBriefDTO;
 import com.gamenext.common.api.MemberQueryApi;
+import com.gamenext.common.api.SysConfigQueryApi;
 import com.gamenext.common.api.WalletQueryApi;
 import com.gamenext.common.api.WalletSnapshotDTO;
+import com.gamenext.common.dto.BatchActionResultVO;
 import com.gamenext.common.exception.BizException;
 import com.gamenext.common.exception.ErrorCode;
+import com.gamenext.common.export.CsvExportHelper;
 import com.gamenext.common.result.PageResult;
 import com.gamenext.common.security.SecurityUtils;
 import com.gamenext.member.dto.AdminBankCardVO;
 import com.gamenext.member.dto.AdminSubordinateVO;
 import com.gamenext.member.dto.BindContactReq;
 import com.gamenext.member.dto.ChangePasswordReq;
+import com.gamenext.member.dto.MemberBatchActionReq;
+import com.gamenext.member.dto.MemberBlacklistCreateReq;
 import com.gamenext.member.dto.MemberPageQuery;
 import com.gamenext.member.dto.MemberProfileVO;
 import com.gamenext.member.dto.TotpCodeReq;
@@ -29,17 +34,25 @@ import com.gamenext.member.mapper.MemberAgentRelationMapper;
 import com.gamenext.member.mapper.MemberBankCardMapper;
 import com.gamenext.member.mapper.MemberGroupMapper;
 import com.gamenext.member.mapper.MemberUserMapper;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
+import java.io.IOException;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -53,6 +66,8 @@ public class MemberService implements MemberQueryApi {
     private final MemberGroupMapper memberGroupMapper;
     private final MemberRiskService memberRiskService;
     private final WalletQueryApi walletQueryApi;
+    private final SysConfigQueryApi sysConfigQueryApi;
+    private final PlatformTransactionManager transactionManager;
     private final PasswordEncoder passwordEncoder;
     private final OtpService otpService;
 
@@ -254,6 +269,96 @@ public class MemberService implements MemberQueryApi {
         user.setStatus(status);
         user.setUpdateTime(LocalDateTime.now(ZoneOffset.UTC));
         memberUserMapper.updateById(user);
+    }
+
+    public BatchActionResultVO batchMemberAction(MemberBatchActionReq req) {
+        if (req.getIds() == null || req.getIds().isEmpty()) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "请选择要操作的会员");
+        }
+        if (req.getIds().size() > 100) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "单次批量操作最多支持 100 条");
+        }
+        String action = req.getAction().trim().toUpperCase(Locale.ROOT);
+        if (!"FREEZE".equals(action) && !"UNFREEZE".equals(action) && !"BLACKLIST".equals(action)) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "操作类型仅支持 FREEZE / UNFREEZE / BLACKLIST");
+        }
+        String remark = StringUtils.hasText(req.getRemark()) ? req.getRemark().trim() : "后台批量操作";
+
+        TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
+        txTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        List<BatchActionResultVO.ItemResult> results = new ArrayList<>();
+        for (Long id : req.getIds()) {
+            try {
+                txTemplate.executeWithoutResult(status -> {
+                    switch (action) {
+                        case "FREEZE" -> updateMemberStatus(id, 0);
+                        case "UNFREEZE" -> updateMemberStatus(id, 1);
+                        case "BLACKLIST" -> {
+                            MemberBlacklistCreateReq bl = new MemberBlacklistCreateReq();
+                            bl.setUserId(id);
+                            bl.setBlockType("BETTING");
+                            bl.setReason(remark);
+                            memberRiskService.addBlacklist(bl);
+                            MemberBlacklistCreateReq actBl = new MemberBlacklistCreateReq();
+                            actBl.setUserId(id);
+                            actBl.setBlockType("ACTIVITY");
+                            actBl.setReason(remark);
+                            memberRiskService.addBlacklist(actBl);
+                        }
+                        default -> throw new BizException(ErrorCode.PARAM_ERROR, "不支持的操作: " + action);
+                    }
+                });
+                results.add(BatchActionResultVO.ItemResult.ok(id, "处理成功"));
+            } catch (Exception ex) {
+                results.add(BatchActionResultVO.ItemResult.fail(id, ex.getMessage()));
+            }
+        }
+        return BatchActionResultVO.of(results);
+    }
+
+    public void exportMembersCsv(MemberPageQuery query, HttpServletResponse response) throws IOException {
+        ZoneId siteZone = CsvExportHelper.resolveZoneId(sysConfigQueryApi.getString("site_timezone", "UTC"));
+        List<String> headers = List.of("会员ID", "账号", "昵称", "状态", "测试号", "分组ID", "VIP等级", "手机号(脱敏)", "邮箱(脱敏)", "注册时间");
+        CsvExportHelper.writeBatchedCsv(
+                response,
+                "members.csv",
+                headers,
+                pageNo -> {
+                    long offset = (pageNo - 1) * CsvExportHelper.DEFAULT_BATCH_SIZE;
+                    LambdaQueryWrapper<MemberUser> wrapper = new LambdaQueryWrapper<MemberUser>()
+                            .eq(query.getUserId() != null, MemberUser::getId, query.getUserId())
+                            .like(StringUtils.hasText(query.getAccount()), MemberUser::getAccount,
+                                    query.getAccount() == null ? null : query.getAccount().trim())
+                            .eq(query.getStatus() != null, MemberUser::getStatus, query.getStatus())
+                            .eq(query.getIsTest() != null, MemberUser::getIsTest, query.getIsTest())
+                            .eq(query.getGroupId() != null, MemberUser::getGroupId, query.getGroupId())
+                            .orderByDesc(MemberUser::getId);
+                    if (StringUtils.hasText(query.getKeyword())) {
+                        String kw = query.getKeyword().trim();
+                        Long kwUserId = parsePositiveLong(kw);
+                        if (kwUserId != null) {
+                            wrapper.and(w -> w.eq(MemberUser::getId, kwUserId).or().like(MemberUser::getAccount, kw));
+                        } else {
+                            wrapper.like(MemberUser::getAccount, kw);
+                        }
+                    }
+                    wrapper.last("LIMIT " + CsvExportHelper.DEFAULT_BATCH_SIZE + " OFFSET " + offset);
+                    return memberUserMapper.selectList(wrapper);
+                },
+                u -> List.of(
+                        u.getId(),
+                        u.getAccount(),
+                        u.getNickname(),
+                        Integer.valueOf(1).equals(u.getStatus()) ? "正常" : "冻结",
+                        Integer.valueOf(1).equals(u.getIsTest()) ? "是" : "否",
+                        u.getGroupId() == null ? 1L : u.getGroupId(),
+                        u.getVipLevel() == null ? 0 : u.getVipLevel(),
+                        CsvExportHelper.maskPhone(u.getPhone()),
+                        CsvExportHelper.maskEmail(u.getEmail()),
+                        CsvExportHelper.formatTime(u.getCreateTime(), siteZone)
+                )
+        );
     }
 
     @Transactional(rollbackFor = Exception.class)

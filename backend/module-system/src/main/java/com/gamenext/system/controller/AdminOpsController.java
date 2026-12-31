@@ -1,6 +1,7 @@
 package com.gamenext.system.controller;
 
 import com.gamenext.common.audit.AuditLog;
+import com.gamenext.common.dto.BatchActionResultVO;
 import com.gamenext.common.result.PageQuery;
 import com.gamenext.common.result.PageResult;
 import com.gamenext.common.result.Result;
@@ -12,6 +13,7 @@ import com.gamenext.system.entity.OpsReplenishmentRecord;
 import com.gamenext.system.entity.OpsSitePartner;
 import com.gamenext.system.entity.OpsWorkOrderConfig;
 import com.gamenext.system.entity.SysNotice;
+import com.gamenext.system.service.AgentMentorConfigService;
 import com.gamenext.system.service.OpsBannerService;
 import com.gamenext.system.service.OpsChannelService;
 import com.gamenext.system.service.OpsCustomerServiceService;
@@ -21,11 +23,13 @@ import com.gamenext.system.service.OpsPromotionHubService;
 import com.gamenext.system.service.OpsReplenishmentService;
 import com.gamenext.system.service.OpsService;
 import com.gamenext.system.service.OpsSharePosterService;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.io.IOException;
 import java.util.List;
 
 @RestController
@@ -43,6 +47,7 @@ public class AdminOpsController {
     private final OpsReplenishmentService opsReplenishmentService;
     private final OpsPromotionHubService opsPromotionHubService;
     private final OpsLandingPageService opsLandingPageService;
+    private final AgentMentorConfigService agentMentorConfigService;
 
     @PreAuthorize("@perm.has('ops:notice:list')")
     @GetMapping("/notices")
@@ -279,6 +284,35 @@ public class AdminOpsController {
                                            @Valid @RequestBody ReplenishmentAuditReq req) {
         opsReplenishmentService.auditReplenishment(id, req);
         return Result.ok();
+    }
+
+    @AuditLog(module = "运营管理", action = "导出UTR补单CSV")
+    @PreAuthorize("@perm.has('ops:replenish:list')")
+    @GetMapping("/replenishments/export")
+    public void exportReplenishments(ReplenishmentPageQuery query, HttpServletResponse response) throws IOException {
+        opsReplenishmentService.exportReplenishmentsCsv(query, response);
+    }
+
+    @AuditLog(module = "运营管理", action = "批量审核UTR补单")
+    @PreAuthorize("@perm.has('ops:replenish:audit')")
+    @PostMapping("/replenishments/batch-audit")
+    public Result<BatchActionResultVO> batchAuditReplenishments(@Valid @RequestBody ReplenishmentBatchAuditReq req) {
+        return Result.ok(opsReplenishmentService.batchAuditReplenishments(req));
+    }
+
+    // ==================== Spec 52：代理专属导师入口配置 ====================
+
+    @PreAuthorize("@perm.has('ops:channel:list') or @perm.has('ops:cs:list') or hasRole('ADMIN')")
+    @GetMapping("/agent-mentor-config")
+    public Result<AgentMentorConfigDTO> getAgentMentorConfig() {
+        return Result.ok(agentMentorConfigService.getConfig());
+    }
+
+    @AuditLog(module = "运营管理", action = "更新代理专属导师配置")
+    @PreAuthorize("@perm.has('ops:channel:save') or @perm.has('ops:cs:save') or hasRole('SUPER_ADMIN')")
+    @PutMapping("/agent-mentor-config")
+    public Result<AgentMentorConfigDTO> updateAgentMentorConfig(@Valid @RequestBody AgentMentorConfigDTO req) {
+        return Result.ok(agentMentorConfigService.updateConfig(req));
     }
 
     @PreAuthorize("@perm.has('ops:replenish:list') or @perm.has('ops:workordercfg:save')")

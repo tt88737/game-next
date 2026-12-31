@@ -3,12 +3,14 @@ import type {
   AdjustMemberTurnoverParams,
   AuditActionParams,
   AutoWithdrawConfig,
+  BatchActionResultVO,
   BatchGrantDiscountParams,
   DiscountGiftRecord,
   FinanceGatewayNotifyLogRecord,
   FinancePayChannelRecord,
   PageQuery,
   PageResult,
+  PayChannelCircuitConfig,
   PaymentProfileRecord,
   RechargeOrder,
   SaveFinancePayChannelParams,
@@ -252,4 +254,63 @@ export function batchGrantDiscounts(data: BatchGrantDiscountParams): Promise<voi
   return http.post<void, BatchGrantDiscountParams>('/admin/finance/discounts/batch-grant', data, {
     noMutationReplay: true
   })
+}
+
+export interface BatchRechargeActionParams {
+  ids: Array<string | number>
+  action: 'APPROVE' | 'REJECT'
+  remark?: string
+}
+
+/**
+ * 充值订单批量审核（确认入账 / 驳回）
+ */
+export function batchRechargeAction(
+  data: BatchRechargeActionParams
+): Promise<BatchActionResultVO> {
+  return http.post<BatchActionResultVO, BatchRechargeActionParams>(
+    '/admin/finance/recharge/batch-action',
+    data,
+    { noMutationReplay: true }
+  )
+}
+
+export interface BatchWithdrawActionParams {
+  ids: Array<string | number>
+  /** 安全红线：严禁批量通过/批量打款 */
+  action: 'WATCH' | 'UNWATCH' | 'REJECT'
+  remark?: string
+}
+
+/**
+ * 提现订单批量操作（仅支持标记观察 / 取消观察 / 驳回，严禁批量通过或打款）
+ */
+export function batchWithdrawAction(
+  data: BatchWithdrawActionParams
+): Promise<BatchActionResultVO> {
+  return http.post<BatchActionResultVO, BatchWithdrawActionParams>(
+    '/admin/finance/withdraw/batch-action',
+    data,
+    { noMutationReplay: true }
+  )
+}
+
+/**
+ * 获取支付通道 1h 自动熔断与 TG 告警配置
+ */
+export function fetchPayChannelCircuitConfig(): Promise<PayChannelCircuitConfig> {
+  return http.get<PayChannelCircuitConfig>('/admin/finance/channels/circuit-config')
+}
+
+/**
+ * 更新支付通道 1h 自动熔断与 TG 告警配置
+ */
+export function updatePayChannelCircuitConfig(
+  data: PayChannelCircuitConfig
+): Promise<PayChannelCircuitConfig | void> {
+  return http.put<PayChannelCircuitConfig | void, PayChannelCircuitConfig>(
+    '/admin/finance/channels/circuit-config',
+    data,
+    { noMutationReplay: true }
+  )
 }

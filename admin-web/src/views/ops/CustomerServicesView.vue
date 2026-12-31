@@ -2,8 +2,15 @@
 import { onMounted, reactive, ref } from 'vue'
 import { Delete, Edit, Plus, Refresh, Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
-import { deleteCustomerService, fetchCustomerServices, saveCustomerService } from '@/api/ops'
+import {
+  deleteCustomerService,
+  fetchAgentMentorConfig,
+  fetchCustomerServices,
+  saveCustomerService,
+  updateAgentMentorConfig
+} from '@/api/ops'
 import type {
+  AgentMentorConfig,
   CustomerServiceChannelType,
   OpsCustomerServiceRecord,
   PageResult
@@ -12,6 +19,75 @@ import { extractPageList, formatDateTime } from '@/utils/format'
 
 const loading = ref(false)
 const tableData = ref<OpsCustomerServiceRecord[]>([])
+
+// 代理专属导师/客服入口配置（Batch 2 商业闭环收口）
+const mentorLoading = ref(false)
+const mentorSaving = ref(false)
+const mentorFormRef = ref<FormInstance>()
+const mentorForm = reactive<AgentMentorConfig>({
+  enabled: false,
+  label: '专属导师一对一扶持',
+  url: ''
+})
+
+const mentorRules: FormRules = {
+  label: [{ required: true, message: '请输入入口按钮文案', trigger: 'blur' }],
+  url: [
+    {
+      validator: (_rule, value: string, callback) => {
+        const trimmed = (value || '').trim()
+        if (!mentorForm.enabled && !trimmed) {
+          callback()
+          return
+        }
+        if (mentorForm.enabled && !trimmed) {
+          callback(new Error('启用时请填写专属导师联系链接'))
+          return
+        }
+        if (!/^(https?:|tg:)\/\/.+/i.test(trimmed)) {
+          callback(new Error('链接必须以 https://、http:// 或 tg:// 开头'))
+          return
+        }
+        callback()
+      },
+      trigger: 'blur'
+    }
+  ]
+}
+
+async function loadMentorConfig(): Promise<void> {
+  mentorLoading.value = true
+  try {
+    const res = await fetchAgentMentorConfig()
+    if (res) {
+      mentorForm.enabled = Boolean(res.enabled)
+      mentorForm.label = res.label || '专属导师一对一扶持'
+      mentorForm.url = res.url || ''
+    }
+  } catch {
+    // 忽略初始拉取失败
+  } finally {
+    mentorLoading.value = false
+  }
+}
+
+async function handleSaveMentorConfig(): Promise<void> {
+  if (!mentorFormRef.value) return
+  const valid = await mentorFormRef.value.validate().catch(() => false)
+  if (!valid) return
+  mentorSaving.value = true
+  try {
+    await updateAgentMentorConfig({
+      enabled: mentorForm.enabled,
+      label: mentorForm.label.trim(),
+      url: (mentorForm.url || '').trim()
+    })
+    ElMessage.success('代理专属导师入口配置已保存')
+    await loadMentorConfig()
+  } finally {
+    mentorSaving.value = false
+  }
+}
 
 const query = reactive({
   groupName: '',
@@ -164,11 +240,66 @@ async function handleDelete(row: OpsCustomerServiceRecord): Promise<void> {
 
 onMounted(() => {
   void loadList()
+  void loadMentorConfig()
 })
 </script>
 
 <template>
-  <div class="page-card">
+  <div class="space-y-4">
+    <div v-loading="mentorLoading" class="page-card">
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            代理专属导师 / 客服入口配置
+          </div>
+          <div class="text-xs text-slate-500 dark:text-slate-400">
+            开启后将在 H5 推广中心展示专属导师扶持入口按钮，帮助代理快速对接运营团队。
+          </div>
+        </div>
+        <el-tag :type="mentorForm.enabled ? 'success' : 'info'" size="small">
+          {{ mentorForm.enabled ? 'H5 已展示' : '已隐藏' }}
+        </el-tag>
+      </div>
+      <el-form
+        ref="mentorFormRef"
+        :model="mentorForm"
+        :rules="mentorRules"
+        inline
+        class="flex flex-wrap items-end gap-y-2"
+      >
+        <el-form-item label="启用入口">
+          <el-switch v-model="mentorForm.enabled" active-text="开启" inactive-text="关闭" />
+        </el-form-item>
+        <el-form-item label="展示文案" prop="label">
+          <el-input
+            v-model="mentorForm.label"
+            placeholder="专属导师一对一扶持"
+            maxlength="40"
+            style="width: 220px"
+          />
+        </el-form-item>
+        <el-form-item label="跳转链接" prop="url">
+          <el-input
+            v-model="mentorForm.url"
+            placeholder="https://t.me/your_mentor"
+            maxlength="500"
+            style="width: 300px"
+          />
+        </el-form-item>
+        <el-form-item>
+          <el-button
+            v-perm="'ops:cs:save'"
+            type="primary"
+            :loading="mentorSaving"
+            @click="handleSaveMentorConfig"
+          >
+            保存导师入口
+          </el-button>
+        </el-form-item>
+      </el-form>
+    </div>
+
+    <div class="page-card">
     <div class="search-bar" style="justify-content: space-between">
       <div class="search-bar" style="margin-bottom: 0">
         <el-input
@@ -319,5 +450,6 @@ onMounted(() => {
         <el-button type="primary" :loading="submitting" @click="submitForm">保存</el-button>
       </template>
     </el-dialog>
+    </div>
   </div>
 </template>

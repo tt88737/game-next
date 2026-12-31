@@ -13,6 +13,8 @@ import type {
   CheckInRecord,
   CreateChampionshipParams,
   CreateGiftCodeParams,
+  FirstLossBackConfig,
+  FirstLossBackRunResult,
   NewUserGiftRecord,
   PageQuery,
   PageResult,
@@ -420,5 +422,36 @@ export function fetchSuperJackpotRecords(
   return http.get<PageResult<SuperJackpotRecord> | SuperJackpotRecord[]>(
     '/admin/activity/super-jackpot/records',
     { params }
+  )
+}
+
+/**
+ * 查询首充负盈利兜底配置
+ */
+export function fetchFirstLossBackConfig(): Promise<FirstLossBackConfig> {
+  return http.get<FirstLossBackConfig>('/admin/activity/first-loss-back/config')
+}
+
+/**
+ * 更新首充负盈利兜底配置
+ */
+export function updateFirstLossBackConfig(
+  data: FirstLossBackConfig
+): Promise<FirstLossBackConfig | void> {
+  return http.put<FirstLossBackConfig | void, FirstLossBackConfig>(
+    '/admin/activity/first-loss-back/config',
+    data,
+    { noMutationReplay: true }
+  )
+}
+
+/**
+ * 立即执行首充负盈利兜底自动派发
+ */
+export function runFirstLossBackAutoPayout(): Promise<FirstLossBackRunResult | void> {
+  return http.post<FirstLossBackRunResult | void, Record<string, never>>(
+    '/admin/activity/first-loss-back/run-auto-payout',
+    {},
+    { noMutationReplay: true }
   )
 }

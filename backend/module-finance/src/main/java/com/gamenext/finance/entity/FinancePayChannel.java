@@ -1,6 +1,7 @@
 package com.gamenext.finance.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
@@ -38,6 +39,10 @@ public class FinancePayChannel {
     private Integer failThreshold;
     private Integer consecutiveFails;
     private LocalDateTime circuitOpenUntil;
+    @TableField("success_rate_1h")
+    private BigDecimal successRate1h;
+    private Integer degradedFromWeight;
+    private LocalDateTime lastAlertAt;
     private String bonusTiersJson;
     private Integer sortOrder;
     private Integer status;

@@ -9,13 +9,16 @@ import com.gamenext.common.api.MemberBriefDTO;
 import com.gamenext.common.api.MemberQueryApi;
 import com.gamenext.common.api.SysConfigMutationApi;
 import com.gamenext.common.api.SysConfigQueryApi;
+import com.gamenext.common.dto.BatchActionResultVO;
 import com.gamenext.common.exception.BizException;
 import com.gamenext.common.exception.ErrorCode;
+import com.gamenext.common.export.CsvExportHelper;
 import com.gamenext.common.result.PageResult;
 import com.gamenext.common.security.SecurityUtils;
 import com.gamenext.finance.dto.AuditActionReq;
 import com.gamenext.finance.dto.AutoWithdrawConfigReq;
 import com.gamenext.finance.dto.AutoWithdrawConfigVO;
+import com.gamenext.finance.dto.WithdrawBatchActionReq;
 import com.gamenext.finance.dto.WithdrawCreateReq;
 import com.gamenext.finance.dto.WithdrawOrderVO;
 import com.gamenext.finance.dto.WithdrawPageQuery;
@@ -30,20 +33,30 @@ import com.gamenext.finance.gateway.model.GatewayPayoutRequest;
 import com.gamenext.finance.gateway.model.GatewayPayoutResult;
 import com.gamenext.finance.mapper.FinanceWalletMapper;
 import com.gamenext.finance.mapper.FinanceWithdrawOrderMapper;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -62,12 +75,14 @@ public class FinanceWithdrawService {
     private final MemberQueryApi memberQueryApi;
     private final SysConfigQueryApi sysConfigQueryApi;
     private final SysConfigMutationApi sysConfigMutationApi;
+    private final PlatformTransactionManager transactionManager;
     private final ObjectMapper objectMapper;
 
     @Transactional(rollbackFor = Exception.class)
     public WithdrawOrderVO createOrder(WithdrawCreateReq req) {
         Long userId = SecurityUtils.getCurrentUserId();
         memberQueryApi.getRequiredActiveMember(userId);
+        memberQueryApi.checkNotBlacklisted(userId, "WITHDRAW", "您的账户提现功能已被风控限制，请联系客服");
         BankCardSnapshotDTO bankCard = memberQueryApi.getOwnedBankCard(userId, req.getBankCardId());
         assertWithdrawAccountTypeEnabled(bankCard == null ? null : bankCard.getAccountType());
 
@@ -375,6 +390,143 @@ public class FinanceWithdrawService {
                 order.getUserId(), BIZ_WITHDRAW_REJECT_REFUND, order.getOrderNo(), order.getAmount(), remark, now);
     }
 
+    /**
+     * 批量操作提现订单：安全红线 — 严禁 APPROVE / PAYOUT，仅允许 WATCH / UNWATCH / REJECT。
+     */
+    public BatchActionResultVO batchAction(WithdrawBatchActionReq req) {
+        if (req.getIds() == null || req.getIds().isEmpty()) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "请选择要操作的提现订单");
+        }
+        if (req.getIds().size() > 100) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "单次批量操作最多支持 100 条");
+        }
+        String action = req.getAction().trim().toUpperCase(Locale.ROOT);
+        if (!"WATCH".equals(action) && !"UNWATCH".equals(action) && !"REJECT".equals(action)) {
+            throw new BizException(ErrorCode.PARAM_ERROR,
+                    "出于资金安全红线，提现批量操作仅支持 WATCH / UNWATCH / REJECT，严禁批量通过或批量打款");
+        }
+        if ("REJECT".equals(action) && !StringUtils.hasText(req.getRemark())) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "批量驳回提现订单必须填写驳回备注");
+        }
+
+        TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
+        txTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        String remark = StringUtils.hasText(req.getRemark()) ? req.getRemark().trim() : "";
+
+        List<BatchActionResultVO.ItemResult> results = new ArrayList<>();
+        for (Long id : req.getIds()) {
+            try {
+                txTemplate.executeWithoutResult(status -> {
+                    switch (action) {
+                        case "WATCH" -> updateRiskStatus(id, "WATCH", StringUtils.hasText(remark) ? remark : "人工标红重点关注");
+                        case "UNWATCH" -> updateRiskStatus(id, "NORMAL", "");
+                        case "REJECT" -> {
+                            AuditActionReq single = new AuditActionReq();
+                            single.setRemark(remark);
+                            reject(id, single);
+                        }
+                        default -> throw new BizException(ErrorCode.PARAM_ERROR, "不支持的提现批量动作: " + action);
+                    }
+                });
+                results.add(BatchActionResultVO.ItemResult.ok(id, "处理成功"));
+            } catch (Exception ex) {
+                results.add(BatchActionResultVO.ItemResult.fail(id, ex.getMessage()));
+            }
+        }
+        return BatchActionResultVO.of(results);
+    }
+
+    private void updateRiskStatus(Long id, String riskStatus, String riskRemark) {
+        FinanceWithdrawOrder order = withdrawOrderMapper.selectById(id);
+        if (order == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "提现订单不存在");
+        }
+        order.setRiskStatus(riskStatus);
+        order.setRiskRemark(riskRemark == null ? "" : riskRemark);
+        withdrawOrderMapper.updateById(order);
+    }
+
+    public void exportWithdrawCsv(WithdrawPageQuery query, HttpServletResponse response) throws IOException {
+        List<Long> accountUserIds = StringUtils.hasText(query.getAccount())
+                ? memberQueryApi.findUserIdsByAccountLike(query.getAccount().trim()) : null;
+        List<Long> keywordUserIds = null;
+        if (StringUtils.hasText(query.getKeyword())) {
+            String kw = query.getKeyword().trim();
+            keywordUserIds = new ArrayList<>(memberQueryApi.findUserIdsByAccountLike(kw));
+            if (kw.matches("^\\d+$")) {
+                try {
+                    long kwId = Long.parseLong(kw);
+                    if (kwId > 0 && !keywordUserIds.contains(kwId)) {
+                        keywordUserIds.add(kwId);
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        List<Long> finalKeywordIds = keywordUserIds;
+        ZoneId siteZone = CsvExportHelper.resolveZoneId(sysConfigQueryApi.getString("site_timezone", "UTC"));
+        Map<Long, String> accountCache = new HashMap<>();
+        List<String> headers = List.of("订单号", "会员ID", "会员账号", "提现金额", "手续费", "实付金额", "代付通道", "代付状态", "风险标记", "风险说明", "订单状态", "审核人", "备注", "申请时间", "审核时间");
+
+        CsvExportHelper.writeBatchedCsv(
+                response,
+                "withdraw_orders.csv",
+                headers,
+                pageNo -> {
+                    if ((accountUserIds != null && accountUserIds.isEmpty())
+                            || (finalKeywordIds != null && finalKeywordIds.isEmpty())) {
+                        return Collections.emptyList();
+                    }
+                    long offset = (pageNo - 1) * CsvExportHelper.DEFAULT_BATCH_SIZE;
+                    List<FinanceWithdrawOrder> batch = withdrawOrderMapper.selectList(
+                            new LambdaQueryWrapper<FinanceWithdrawOrder>()
+                                    .eq(query.getUserId() != null, FinanceWithdrawOrder::getUserId, query.getUserId())
+                                    .in(accountUserIds != null, FinanceWithdrawOrder::getUserId, accountUserIds)
+                                    .in(finalKeywordIds != null, FinanceWithdrawOrder::getUserId, finalKeywordIds)
+                                    .eq(StringUtils.hasText(query.getOrderNo()), FinanceWithdrawOrder::getOrderNo, query.getOrderNo())
+                                    .eq(query.getStatus() != null, FinanceWithdrawOrder::getStatus, query.getStatus())
+                                    .orderByDesc(FinanceWithdrawOrder::getId)
+                                    .last("LIMIT " + CsvExportHelper.DEFAULT_BATCH_SIZE + " OFFSET " + offset)
+                    );
+                    if (!batch.isEmpty()) {
+                        Set<Long> missing = batch.stream().map(FinanceWithdrawOrder::getUserId)
+                                .filter(uid -> uid != null && !accountCache.containsKey(uid))
+                                .collect(Collectors.toSet());
+                        if (!missing.isEmpty()) {
+                            memberQueryApi.batchGetMembers(missing)
+                                    .forEach((uid, m) -> accountCache.put(uid, m.getAccount()));
+                        }
+                    }
+                    return batch;
+                },
+                o -> List.of(
+                        o.getOrderNo(),
+                        o.getUserId(),
+                        accountCache.getOrDefault(o.getUserId(), ""),
+                        o.getAmount() == null ? "0" : o.getAmount().toPlainString(),
+                        o.getFeeAmount() == null ? "0" : o.getFeeAmount().toPlainString(),
+                        o.getActualAmount() == null ? "0" : o.getActualAmount().toPlainString(),
+                        o.getChannelCode(),
+                        o.getPayoutStatus(),
+                        o.getRiskStatus() == null ? "NORMAL" : o.getRiskStatus(),
+                        o.getRiskRemark(),
+                        switch (o.getStatus() == null ? -1 : o.getStatus()) {
+                            case 0 -> "待审核";
+                            case 1 -> "已通过";
+                            case 2 -> "已驳回";
+                            case 3 -> "代付中";
+                            case 4 -> "已代付";
+                            case 5 -> "代付失败";
+                            default -> String.valueOf(o.getStatus());
+                        },
+                        o.getAuditBy(),
+                        o.getRemark(),
+                        CsvExportHelper.formatTime(o.getCreateTime(), siteZone),
+                        CsvExportHelper.formatTime(o.getAuditTime(), siteZone)
+                )
+        );
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public FinanceRechargeService.NotifyHandleOutcome handleGatewayPayoutNotify(FinancePayChannel channel,
                                                                               GatewayPayoutNotifyResult notify) {
@@ -560,6 +712,8 @@ public class FinanceWithdrawService {
         vo.setLockAdminId(o.getLockAdminId());
         vo.setLockAdminName(o.getLockAdminName());
         vo.setLockedAt(o.getLockedAt());
+        vo.setRiskStatus(o.getRiskStatus() == null ? "NORMAL" : o.getRiskStatus());
+        vo.setRiskRemark(o.getRiskRemark() == null ? "" : o.getRiskRemark());
         vo.setRemark(o.getRemark());
         vo.setCreateTime(o.getCreateTime());
         return vo;

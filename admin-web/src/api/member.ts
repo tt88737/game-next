@@ -1,5 +1,6 @@
 import { http } from '@/utils/http'
 import type {
+  BatchActionResultVO,
   BrushMonitorRecord,
   CreateMemberBlacklistParams,
   CreateMemberVisitParams,
@@ -357,6 +358,50 @@ export function submitWakeupBatch(
 ): Promise<WakeupBatchResult | void> {
   return http.post<WakeupBatchResult | void, WakeupBatchParams>(
     '/admin/member/wakeup-batch',
+    data,
+    { noMutationReplay: true }
+  )
+}
+
+export interface BatchMemberActionParams {
+  ids: Array<string | number>
+  action: 'FREEZE' | 'UNFREEZE' | 'BLACKLIST'
+  remark?: string
+}
+
+/**
+ * 会员批量操作（冻结 / 解冻 / 拉黑）
+ */
+export function batchMemberAction(
+  data: BatchMemberActionParams
+): Promise<BatchActionResultVO> {
+  return http.post<BatchActionResultVO, BatchMemberActionParams>(
+    '/admin/member/batch-action',
+    data,
+    { noMutationReplay: true }
+  )
+}
+
+export type SameDeviceBatchActionType =
+  | 'BLACKLIST_ACTIVITY'
+  | 'BLACKLIST_BETTING'
+  | 'BLACKLIST_BOTH'
+  | 'FREEZE_WITHDRAW_WATCH'
+
+export interface BatchSameDeviceActionParams {
+  userIds: number[]
+  action: SameDeviceBatchActionType
+  reason?: string
+}
+
+/**
+ * 同设备指纹关联账号批量处置
+ */
+export function batchSameDeviceAction(
+  data: BatchSameDeviceActionParams
+): Promise<BatchActionResultVO> {
+  return http.post<BatchActionResultVO, BatchSameDeviceActionParams>(
+    '/admin/member/risk/same-device/batch-action',
     data,
     { noMutationReplay: true }
   )

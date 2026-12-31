@@ -101,6 +101,22 @@
         </div>
       </section>
 
+      <!-- 专属导师/客服入口（受 agentMentor 配置控制） -->
+      <section v-if="showAgentMentorEntry" class="mentor-banner gold-card">
+        <div class="mentor-banner__info">
+          <span class="mentor-badge">{{ t('promotion.agentMentorBadge') }}</span>
+          <span class="mentor-title">{{ agentMentorLabel }}</span>
+        </div>
+        <van-button
+          size="small"
+          round
+          type="primary"
+          @click="handleOpenAgentMentor"
+        >
+          {{ t('promotion.agentMentorAction') }}
+        </van-button>
+      </section>
+
       <!-- Spec 45：团队合伙人阶梯进度 -->
       <section class="partner-card gold-card">
         <div class="partner-head">
@@ -400,6 +416,22 @@
           >
             {{ t('promotion.filterUnrecharged') }}
           </button>
+          <button
+            type="button"
+            class="filter-pill tap-press"
+            :class="{ 'is-active': filterMode === 'first_recharged' }"
+            @click="switchTeamFilter('first_recharged')"
+          >
+            {{ t('promotion.filterFirstRecharged') }}
+          </button>
+          <button
+            type="button"
+            class="filter-pill tap-press"
+            :class="{ 'is-active': filterMode === 'inactive_7d' }"
+            @click="switchTeamFilter('inactive_7d')"
+          >
+            {{ t('promotion.filterInactive7d') }}
+          </button>
         </div>
 
         <div v-if="loadingTeam && teamRecords.length === 0" class="loading-box">
@@ -422,6 +454,9 @@
               <div class="team-member">
                 <span class="member-name mono-num">{{ member.usernameMasked }}</span>
                 <van-tag type="primary" plain round>VIP{{ member.vipLevel ?? 0 }}</van-tag>
+                <van-tag v-if="member.firstRecharged" type="success" plain round>
+                  {{ t('promotion.firstRechargedTag') }}
+                </van-tag>
               </div>
               <van-tag :type="member.level === 1 ? 'warning' : 'default'" plain round>
                 L{{ member.level }} {{ member.level === 1 ? t('promotion.directTag') : t('promotion.teamTag') }}
@@ -440,7 +475,10 @@
             </div>
 
             <div class="team-item__time">
-              {{ t('promotion.joinTimeLabel') }}{{ formatDateTime(member.createdAt) }}
+              <span>{{ t('promotion.joinTimeLabel') }}{{ formatDateTime(member.createdAt) }}</span>
+              <span v-if="member.lastLoginTime" class="team-item__last-login">
+                {{ t('promotion.lastLoginLabel') }}{{ formatDateTime(member.lastLoginTime) }}
+              </span>
             </div>
           </div>
 
@@ -642,6 +680,7 @@ import type {
   PromotionOverview,
   RebateRecordItem,
   SharePosterItem,
+  TeamSubordinateFilter,
   TeamSubordinateItem,
 } from '@/api/types';
 import { usePublicConfig } from '@/shared/config/publicConfig';
@@ -650,13 +689,31 @@ import { hapticLight } from '@/shared/native/capacitorBridge';
 import { formatMoney, toDecimal } from '@/shared/utils/decimal';
 import { formatDateTime } from '@/shared/utils/format';
 import { useAuthStore } from '@/stores/auth';
+import { openExternalUrl } from '@/utils/externalUrl';
 import { ApiError } from '@/utils/http';
 import { generateQrMatrix } from '@/utils/qrcode';
 
 const router = useRouter();
 const authStore = useAuthStore();
-const { siteName } = usePublicConfig();
+const { siteName, agentMentor, refreshPublicConfig } = usePublicConfig();
 const { t } = useI18n();
+
+const showAgentMentorEntry = computed(
+  () => Boolean(agentMentor.value.enabled && agentMentor.value.url),
+);
+const agentMentorLabel = computed(
+  () => agentMentor.value.label || t('promotion.agentMentorDefaultLabel'),
+);
+
+async function handleOpenAgentMentor(): Promise<void> {
+  const url = agentMentor.value.url;
+  if (!url) return;
+  void hapticLight();
+  const opened = await openExternalUrl(url);
+  if (!opened) {
+    showToast(t('promotion.agentMentorOpenFail'));
+  }
+}
 
 const overview = ref<PromotionOverview | null>(null);
 const loadingOverview = ref(false);
@@ -668,7 +725,15 @@ const teamRecords = ref<TeamSubordinateItem[]>([]);
 const teamPage = ref(1);
 const teamPageSize = 10;
 const teamTotal = ref(0);
-type TeamFilterMode = 'all' | 'direct' | 'unrecharged';
+type TeamFilterMode = 'all' | 'direct' | 'unrecharged' | 'first_recharged' | 'inactive_7d';
+
+const TEAM_FILTER_MAP: Record<TeamFilterMode, TeamSubordinateFilter> = {
+  all: 'ALL',
+  direct: 'DIRECT',
+  unrecharged: 'PENDING_FIRST_RECHARGE',
+  first_recharged: 'FIRST_RECHARGED',
+  inactive_7d: 'INACTIVE_7D',
+};
 
 const filterMode = ref<TeamFilterMode>('all');
 const loadingTeam = ref(false);
@@ -850,9 +915,11 @@ async function fetchSubordinates(targetPage: number, append: boolean): Promise<v
   try {
     const levelParam = filterMode.value === 'direct' ? 1 : '';
     const onlyUnrecharged = filterMode.value === 'unrecharged';
+    const filterParam = TEAM_FILTER_MAP[filterMode.value];
     const res = await growthApi.getTeamSubordinates({
       level: levelParam,
       onlyUnrecharged,
+      filter: filterParam,
       page: targetPage,
       size: teamPageSize,
     });
@@ -866,12 +933,19 @@ async function fetchSubordinates(targetPage: number, append: boolean): Promise<v
       : Array.isArray(res.list)
         ? res.list
         : [];
-    const list = onlyUnrecharged
-      ? rawList.filter((m) => Number(m.totalDeposit ?? 0) <= 0)
-      : rawList;
+    let list = rawList;
+    if (onlyUnrecharged) {
+      list = rawList.filter((m) =>
+        m.firstRecharged !== undefined ? !m.firstRecharged : Number(m.totalDeposit ?? 0) <= 0,
+      );
+    } else if (filterMode.value === 'first_recharged') {
+      list = rawList.filter((m) =>
+        m.firstRecharged !== undefined ? Boolean(m.firstRecharged) : Number(m.totalDeposit ?? 0) > 0,
+      );
+    }
     teamPage.value = res.page ?? targetPage;
     teamTotal.value =
-      onlyUnrecharged && list.length !== rawList.length
+      list.length !== rawList.length
         ? list.length
         : typeof res.total === 'number'
           ? res.total
@@ -1187,6 +1261,7 @@ async function handleSubmitAgentApply(): Promise<void> {
 
 async function refreshAll(): Promise<void> {
   await Promise.all([
+    refreshPublicConfig(),
     fetchOverview(),
     fetchPartnerProgress(),
     fetchPosters(),
@@ -1526,6 +1601,7 @@ onMounted(() => {
 .filter-pills {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 12px;
 }
@@ -1614,6 +1690,51 @@ onMounted(() => {
   margin-top: 8px;
   font-size: 11px;
   color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.team-item__last-login {
+  color: var(--text-secondary);
+}
+
+.mentor-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--gold-card-gradient);
+  border-color: var(--border-gold);
+}
+
+.mentor-banner__info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.mentor-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--gold-gradient);
+  color: var(--text-on-primary);
+  flex-shrink: 0;
+}
+
+.mentor-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.35;
 }
 
 .load-more-wrap {

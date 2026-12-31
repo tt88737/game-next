@@ -409,6 +409,9 @@ public interface ReportMapper {
     @Select("SELECT COUNT(*) FROM sys_work_order WHERE status = 0")
     long countPendingWorkOrder();
 
+    @Select("SELECT COUNT(*) FROM finance_pay_channel WHERE circuit_open_until IS NOT NULL AND circuit_open_until > #{now}")
+    long countCircuitOpenChannels(@Param("now") LocalDateTime now);
+
     @Select("""
             <script>
             SELECT b.game_kind AS game_code,

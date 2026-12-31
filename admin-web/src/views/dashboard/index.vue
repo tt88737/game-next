@@ -14,16 +14,19 @@ import {
   Tickets,
   TrendCharts,
   User,
-  Wallet
+  Wallet,
+  WarningFilled
 } from '@element-plus/icons-vue'
 import { fetchDashboardReport } from '@/api/report'
 import type { DashboardReport } from '@/types/api'
 import { formatAmount } from '@/utils/format'
 import { useAuthStore } from '@/stores/auth'
+import { usePendingTodosStore } from '@/stores/pendingTodos'
 import { useSiteBrandStore } from '@/stores/siteBrand'
 
 const router = useRouter()
 const authStore = useAuthStore()
+const pendingTodosStore = usePendingTodosStore()
 const siteBrandStore = useSiteBrandStore()
 const loading = ref(false)
 const report = ref<DashboardReport | null>(null)
@@ -140,6 +143,12 @@ const todoItems = computed<TodoItem[]>(() => [
   }
 ])
 
+const circuitOpenChannelCount = computed(() => {
+  const fromReport = Number(report.value?.circuitOpenChannelCount ?? 0)
+  const fromPoll = Number(pendingTodosStore.counts.circuitOpenChannelCount ?? 0)
+  return Math.max(fromReport, fromPoll)
+})
+
 const totalPendingCount = computed(() =>
   todoItems.value.reduce((sum, item) => sum + item.count, 0)
 )
@@ -187,6 +196,29 @@ onMounted(() => {
       </el-button>
     </div>
 
+    <div
+      v-if="circuitOpenChannelCount > 0"
+      class="circuit-alert-banner"
+      role="alert"
+      @click="router.push('/finance/channels')"
+    >
+      <div class="flex items-center gap-3">
+        <el-icon :size="22" class="text-red-600 dark:text-red-400"><WarningFilled /></el-icon>
+        <div>
+          <div class="font-semibold text-red-700 dark:text-red-300">
+            支付通道熔断告警：当前有 {{ circuitOpenChannelCount }} 条通道处于熔断降权状态
+          </div>
+          <div class="text-xs text-red-600/90 dark:text-red-300/80">
+            近 1 小时成功率低于阈值或连续失败超限，已自动触发熔断与降权保护。点击前往通道管理核查并恢复。
+          </div>
+        </div>
+      </div>
+      <el-button type="danger" size="small">
+        立即处理
+        <el-icon class="ml-1"><ArrowRight /></el-icon>
+      </el-button>
+    </div>
+
     <div class="page-card todo-radar-card">
       <div class="section-header">
         <div class="flex items-center gap-2">
@@ -195,7 +227,7 @@ onMounted(() => {
             {{ totalPendingCount > 0 ? `共 ${totalPendingCount} 项待处理` : '全部已清零' }}
           </el-tag>
         </div>
-        <span class="text-xs text-slate-400">点击卡片直达对应待审核列表</span>
+        <span class="text-xs text-slate-500 dark:text-slate-400">点击卡片直达对应待审核列表</span>
       </div>
       <el-row :gutter="14">
         <el-col
@@ -212,13 +244,7 @@ onMounted(() => {
           >
             <div class="todo-card-top">
               <span class="todo-label">{{ item.label }}</span>
-              <el-badge
-                :value="item.count"
-                :hidden="item.count <= 0"
-                :type="item.count > 0 ? 'danger' : 'info'"
-              >
-                <el-icon class="todo-arrow"><ArrowRight /></el-icon>
-              </el-badge>
+              <el-icon class="todo-arrow"><ArrowRight /></el-icon>
             </div>
             <div class="todo-count-row">
               <span class="todo-count">{{ item.count }}</span>
@@ -400,6 +426,74 @@ onMounted(() => {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+}
+
+.quick-actions :deep(.el-button:not(.el-button--primary):not(.el-button--warning):not(.el-button--danger):not(.el-button--success)) {
+  color: #1e293b;
+  border-color: #cbd5e1;
+  font-weight: 500;
+}
+
+.quick-actions :deep(.el-button:not(.el-button--primary):not(.el-button--warning):not(.el-button--danger):not(.el-button--success):hover) {
+  color: #0f172a;
+  border-color: #94a3b8;
+  background-color: #f8fafc;
+}
+
+.quick-actions :deep(.el-button.is-plain.el-button--primary) {
+  color: #1d4ed8;
+  border-color: #93c5fd;
+  background-color: #eff6ff;
+  font-weight: 500;
+}
+
+.quick-actions :deep(.el-button.is-plain.el-button--success) {
+  color: #15803d;
+  border-color: #86efac;
+  background-color: #f0fdf4;
+  font-weight: 500;
+}
+
+html.dark .quick-actions :deep(.el-button:not(.el-button--primary):not(.el-button--warning):not(.el-button--danger):not(.el-button--success)) {
+  color: #e2e8f0;
+  border-color: #475569;
+  background-color: #1e293b;
+}
+
+html.dark .quick-actions :deep(.el-button.is-plain.el-button--primary) {
+  color: #93c5fd;
+  border-color: #2563eb;
+  background-color: rgba(37, 99, 235, 0.16);
+}
+
+html.dark .quick-actions :deep(.el-button.is-plain.el-button--success) {
+  color: #86efac;
+  border-color: #16a34a;
+  background-color: rgba(22, 163, 74, 0.16);
+}
+
+.circuit-alert-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  border: 1px solid #f87171;
+  background: linear-gradient(90deg, #fef2f2 0%, #fee2e2 100%);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.circuit-alert-banner:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(220, 38, 38, 0.14);
+}
+
+html.dark .circuit-alert-banner {
+  border-color: #991b1b;
+  background: linear-gradient(90deg, rgba(127, 29, 29, 0.38) 0%, rgba(153, 27, 27, 0.25) 100%);
 }
 
 .todo-radar-card {

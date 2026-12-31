@@ -3,10 +3,12 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowDown,
+  Bell,
   Expand,
   Fold,
   FullScreen,
   Moon,
+  MuteNotification,
   RefreshRight,
   Search,
   Sunny,
@@ -17,6 +19,7 @@ import {
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
+import { usePendingTodosStore } from '@/stores/pendingTodos'
 import { useSiteBrandStore } from '@/stores/siteBrand'
 import type { AdminMenuItem } from '@/types/api'
 import MenuSearchModal from '@/layout/components/MenuSearchModal.vue'
@@ -32,6 +35,7 @@ const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
 const authStore = useAuthStore()
+const pendingTodosStore = usePendingTodosStore()
 const siteBrandStore = useSiteBrandStore()
 
 const searchModalVisible = ref(false)
@@ -82,6 +86,7 @@ async function handleLogout(): Promise<void> {
       cancelButtonText: '取消',
       type: 'warning'
     })
+    pendingTodosStore.stopPolling(true)
     authStore.logout()
     await router.replace('/login')
   } catch {
@@ -102,10 +107,12 @@ function handleUserCommand(command: 'profile' | 'refresh' | 'logout'): void {
 onMounted(() => {
   syncFullscreenState()
   void siteBrandStore.loadPublicBrand()
+  pendingTodosStore.startPolling()
   document.addEventListener('fullscreenchange', syncFullscreenState)
 })
 
 onUnmounted(() => {
+  pendingTodosStore.stopPolling(false)
   document.removeEventListener('fullscreenchange', syncFullscreenState)
 })
 </script>
@@ -153,7 +160,23 @@ onUnmounted(() => {
             >
               <template #title>
                 <el-icon><component :is="resolveMenuIcon(item.icon, item.path)" /></el-icon>
-                <span>{{ getMenuLabel(item) }}</span>
+                <span class="menu-title-with-badge">
+                  <span class="truncate">{{ getMenuLabel(item) }}</span>
+                  <span
+                    v-if="!appStore.sidebarCollapsed && pendingTodosStore.getSubMenuBadgeCount(item.children) > 0"
+                    class="menu-badge-pill"
+                  >
+                    {{
+                      pendingTodosStore.getSubMenuBadgeCount(item.children) > 99
+                        ? '99+'
+                        : pendingTodosStore.getSubMenuBadgeCount(item.children)
+                    }}
+                  </span>
+                </span>
+                <span
+                  v-if="appStore.sidebarCollapsed && pendingTodosStore.getSubMenuBadgeCount(item.children) > 0"
+                  class="menu-collapsed-dot"
+                />
               </template>
               <el-menu-item
                 v-for="child in item.children"
@@ -161,13 +184,43 @@ onUnmounted(() => {
                 :index="child.path"
               >
                 <el-icon><component :is="resolveMenuIcon(child.icon, child.path)" /></el-icon>
-                <template #title>{{ getMenuLabel(child) }}</template>
+                <template #title>
+                  <span class="menu-title-with-badge">
+                    <span class="truncate">{{ getMenuLabel(child) }}</span>
+                    <span
+                      v-if="pendingTodosStore.getBadgeCountForPath(child.path) > 0"
+                      class="menu-badge-pill"
+                      :class="{ 'is-alert': pendingTodosStore.isAlertPath(child.path) }"
+                    >
+                      {{
+                        pendingTodosStore.getBadgeCountForPath(child.path) > 99
+                          ? '99+'
+                          : pendingTodosStore.getBadgeCountForPath(child.path)
+                      }}
+                    </span>
+                  </span>
+                </template>
               </el-menu-item>
             </el-sub-menu>
 
             <el-menu-item v-else :index="item.path">
               <el-icon><component :is="resolveMenuIcon(item.icon, item.path)" /></el-icon>
-              <template #title>{{ getMenuLabel(item) }}</template>
+              <template #title>
+                <span class="menu-title-with-badge">
+                  <span class="truncate">{{ getMenuLabel(item) }}</span>
+                  <span
+                    v-if="pendingTodosStore.getBadgeCountForPath(item.path) > 0"
+                    class="menu-badge-pill"
+                    :class="{ 'is-alert': pendingTodosStore.isAlertPath(item.path) }"
+                  >
+                    {{
+                      pendingTodosStore.getBadgeCountForPath(item.path) > 99
+                        ? '99+'
+                        : pendingTodosStore.getBadgeCountForPath(item.path)
+                    }}
+                  </span>
+                </span>
+              </template>
             </el-menu-item>
           </template>
         </el-menu>
@@ -220,6 +273,32 @@ onUnmounted(() => {
               Ctrl+K
             </kbd>
           </button>
+
+          <el-tooltip
+            :content="
+              pendingTodosStore.soundEnabled
+                ? '新待办/告警提示音已开启（点击静音）'
+                : '新待办/告警提示音已静音（点击开启）'
+            "
+            placement="bottom"
+          >
+            <el-button
+              circle
+              text
+              :class="
+                pendingTodosStore.soundEnabled
+                  ? '!text-amber-500 hover:!bg-amber-50 dark:!text-amber-300 dark:hover:!bg-slate-800'
+                  : '!text-slate-500 hover:!bg-slate-100 dark:!text-slate-400 dark:hover:!bg-slate-800'
+              "
+              :aria-label="pendingTodosStore.soundEnabled ? '静音待办提示音' : '开启待办提示音'"
+              @click="pendingTodosStore.toggleSound()"
+            >
+              <el-icon :size="17">
+                <Bell v-if="pendingTodosStore.soundEnabled" />
+                <MuteNotification v-else />
+              </el-icon>
+            </el-button>
+          </el-tooltip>
 
           <el-tooltip :content="isFullscreen ? '退出全屏' : '全屏显示'" placement="bottom">
             <el-button
@@ -316,5 +395,45 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+}
+
+.menu-title-with-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding-right: 4px;
+}
+
+.menu-badge-pill {
+  flex-shrink: 0;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  background-color: #ef4444;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.menu-badge-pill.is-alert {
+  background-color: #dc2626;
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.28);
+}
+
+.menu-collapsed-dot {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background-color: #ef4444;
 }
 </style>

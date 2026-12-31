@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import Decimal from 'decimal.js'
-import { Refresh, Search } from '@element-plus/icons-vue'
+import { Download, Refresh, Search } from '@element-plus/icons-vue'
 import { GAME_KIND_OPTIONS, fetchLotteryBets, formatGameKindLabel } from '@/api/game'
 import type { LotteryBetRecord } from '@/types/api'
+import { downloadCsvWithAuth } from '@/utils/download'
 import { extractPageList, formatAmount, formatDateTime } from '@/utils/format'
 
 const loading = ref(false)
+const exporting = ref(false)
 const tableData = ref<LotteryBetRecord[]>([])
 const total = ref(0)
 
@@ -62,6 +64,23 @@ function handleReset(): void {
   void loadBets()
 }
 
+async function handleExportCsv(): Promise<void> {
+  exporting.value = true
+  try {
+    await downloadCsvWithAuth(
+      '/admin/game/lottery/bets/export',
+      {
+        gameKind: query.gameKind || undefined,
+        memberAccount: query.memberAccount.trim() || undefined,
+        issueNo: query.issueNo.trim() || undefined
+      },
+      'lottery-bets.csv'
+    )
+  } finally {
+    exporting.value = false
+  }
+}
+
 onMounted(() => {
   void loadBets()
 })
@@ -94,6 +113,14 @@ onMounted(() => {
       />
       <el-button type="primary" :icon="Search" @click="handleSearch">查询</el-button>
       <el-button :icon="Refresh" @click="handleReset">重置</el-button>
+      <el-button
+        v-perm="'game:bet:list'"
+        :icon="Download"
+        :loading="exporting"
+        @click="handleExportCsv"
+      >
+        导出 CSV
+      </el-button>
     </div>
 
     <el-table v-loading="loading" :data="tableData" border stripe>

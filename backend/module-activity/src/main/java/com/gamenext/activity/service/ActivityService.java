@@ -128,6 +128,7 @@ public class ActivityService {
     private final GameStatsQueryApi gameStatsQueryApi;
     private final MemberQueryApi memberQueryApi;
     private final SysConfigQueryApi sysConfigQueryApi;
+    private final MakeupCardService makeupCardService;
 
     private BigDecimal getCheckInMinRecharge() {
         BigDecimal minRecharge = sysConfigQueryApi.getDecimal("checkin_min_recharge", DEFAULT_CHECK_IN_MIN_RECHARGE);
@@ -175,6 +176,7 @@ public class ActivityService {
         res.put("nextDay", nextDay);
         res.put("nextReward", nextReward);
         res.put("tiers", tiers);
+        res.putAll(makeupCardService.getCardInfo(userId, today));
         return res;
     }
 
@@ -253,30 +255,35 @@ public class ActivityService {
             throw new BizException(ErrorCode.DUPLICATE_DATA, "今日已补签，每天最多补签 1 次");
         }
 
-        BigDecimal costDec = sysConfigQueryApi.getDecimal(
-                "checkin_makeup_score_cost",
-                BigDecimal.valueOf(DEFAULT_CHECKIN_MAKEUP_SCORE_COST)
-        );
-        long scoreCost = (costDec == null || costDec.longValue() <= 0)
-                ? DEFAULT_CHECKIN_MAKEUP_SCORE_COST
-                : costDec.longValue();
-
-        int updated = scoreAccountMapper.deductScoreIfSufficient(userId, scoreCost, now);
-        if (updated == 0) {
-            throw new BizException(ErrorCode.BIZ_ERROR, "积分不足，补签需要 " + scoreCost + " 积分");
-        }
-
         String orderNo = ActivityNoGenerator.nextNo("MKP");
-        MallScoreAccount latestAcc = scoreAccountMapper.selectById(userId);
-        MallScoreLedger ledger = new MallScoreLedger();
-        ledger.setUserId(userId);
-        ledger.setBizType(ACT_CHECK_IN_MAKEUP);
-        ledger.setBizNo(orderNo);
-        ledger.setDelta(-scoreCost);
-        ledger.setScoreAfter(latestAcc != null ? latestAcc.getScore() : 0L);
-        ledger.setRemark("连续签到积分补签");
-        ledger.setCreateTime(now);
-        scoreLedgerMapper.insert(ledger);
+        boolean usedMakeupCard = makeupCardService.tryConsumeOneCardInCurrentTx(userId, orderNo, now);
+        long scoreCost = 0L;
+
+        if (!usedMakeupCard) {
+            BigDecimal costDec = sysConfigQueryApi.getDecimal(
+                    "checkin_makeup_score_cost",
+                    BigDecimal.valueOf(DEFAULT_CHECKIN_MAKEUP_SCORE_COST)
+            );
+            scoreCost = (costDec == null || costDec.longValue() <= 0)
+                    ? DEFAULT_CHECKIN_MAKEUP_SCORE_COST
+                    : costDec.longValue();
+
+            int updated = scoreAccountMapper.deductScoreIfSufficient(userId, scoreCost, now);
+            if (updated == 0) {
+                throw new BizException(ErrorCode.BIZ_ERROR, "补签卡不足且积分不足，补签需要 1 张补签卡或 " + scoreCost + " 积分");
+            }
+
+            MallScoreAccount latestAcc = scoreAccountMapper.selectById(userId);
+            MallScoreLedger ledger = new MallScoreLedger();
+            ledger.setUserId(userId);
+            ledger.setBizType(ACT_CHECK_IN_MAKEUP);
+            ledger.setBizNo(orderNo);
+            ledger.setDelta(-scoreCost);
+            ledger.setScoreAfter(latestAcc != null ? latestAcc.getScore() : 0L);
+            ledger.setRemark("连续签到积分补签");
+            ledger.setCreateTime(now);
+            scoreLedgerMapper.insert(ledger);
+        }
 
         List<ActRewardClaim> claims = rewardClaimMapper.selectList(
                 new LambdaQueryWrapper<ActRewardClaim>()
@@ -295,7 +302,7 @@ public class ActivityService {
         claim.setPeriodKey(todayStr);
         claim.setGearNo(dayNo);
         claim.setRewardAmount(rewardAmount);
-        claim.setRewardDesc("积分补签第" + dayNo + "天");
+        claim.setRewardDesc((usedMakeupCard ? "补签卡补签第" : "积分补签第") + dayNo + "天");
         claim.setOrderNo(orderNo);
         claim.setCreateTime(now);
         try {
@@ -310,15 +317,17 @@ public class ActivityService {
                 orderNo,
                 rewardAmount,
                 BigDecimal.ONE,
-                "连续签到积分补签第" + dayNo + "天奖励"
+                (usedMakeupCard ? "连续签到补签卡补签第" : "连续签到积分补签第") + dayNo + "天奖励"
         );
 
-        return Map.of(
-                "dayNo", dayNo,
-                "rewardAmount", rewardAmount,
-                "scoreCost", scoreCost,
-                "orderNo", orderNo
-        );
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("dayNo", dayNo);
+        result.put("rewardAmount", rewardAmount);
+        result.put("scoreCost", scoreCost);
+        result.put("usedMakeupCard", usedMakeupCard);
+        result.put("remainingMakeupCards", makeupCardService.getCardInfo(userId, today).get("makeupCards"));
+        result.put("orderNo", orderNo);
+        return result;
     }
 
     @Transactional(rollbackFor = Exception.class)

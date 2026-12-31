@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { Refresh, Search, View } from '@element-plus/icons-vue'
+import { Download, Refresh, Search, View } from '@element-plus/icons-vue'
 import { fetchSystemAuditLogs } from '@/api/system'
 import type { SysAuditLogRecord } from '@/types/api'
+import { downloadCsvWithAuth } from '@/utils/download'
 import { extractPageList, formatDateTime } from '@/utils/format'
 
 const loading = ref(false)
+const exporting = ref(false)
 const tableData = ref<SysAuditLogRecord[]>([])
 const total = ref(0)
 
@@ -99,6 +101,23 @@ function handleSizeChange(): void {
   void loadAuditLogs()
 }
 
+async function handleExportCsv(): Promise<void> {
+  exporting.value = true
+  try {
+    await downloadCsvWithAuth(
+      '/admin/system/audit-logs/export',
+      {
+        operatorName: query.operatorName.trim() || undefined,
+        module: query.module.trim() || undefined,
+        status: query.status === '' ? undefined : query.status
+      },
+      'audit-logs.csv'
+    )
+  } finally {
+    exporting.value = false
+  }
+}
+
 function openDetailDialog(row: SysAuditLogRecord): void {
   currentRecord.value = row
   detailVisible.value = true
@@ -145,6 +164,9 @@ onMounted(() => {
       </el-select>
       <el-button type="primary" :icon="Search" @click="handleSearch">查询</el-button>
       <el-button :icon="Refresh" @click="handleReset">重置</el-button>
+      <el-button :icon="Download" :loading="exporting" @click="handleExportCsv">
+        导出 CSV
+      </el-button>
     </div>
 
     <el-table v-loading="loading" :data="tableData" border stripe>

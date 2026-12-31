@@ -1,6 +1,8 @@
 import { http } from '@/utils/http'
 import type {
+  AgentMentorConfig,
   AuditReplenishmentParams,
+  BatchActionResultVO,
   CreateNoticeParams,
   CreateReplenishmentParams,
   CreateSiteMessageParams,
@@ -664,4 +666,43 @@ export function deleteOpsSitePartner(id: string | number): Promise<void> {
   return http.delete<void>(`/admin/ops/site-partners/${id}`, {
     noMutationReplay: true
   })
+}
+
+export interface BatchAuditReplenishmentParams {
+  ids: Array<string | number>
+  action: 'APPROVE' | 'REJECT'
+  auditRemark?: string
+}
+
+/**
+ * 批量审核 UTR 掉单补单
+ */
+export function batchAuditReplenishments(
+  data: BatchAuditReplenishmentParams
+): Promise<BatchActionResultVO> {
+  return http.post<BatchActionResultVO, BatchAuditReplenishmentParams>(
+    '/admin/ops/replenishments/batch-audit',
+    data,
+    { noMutationReplay: true }
+  )
+}
+
+/**
+ * 查询代理专属导师/客服入口配置
+ */
+export function fetchAgentMentorConfig(): Promise<AgentMentorConfig> {
+  return http.get<AgentMentorConfig>('/admin/ops/agent-mentor-config')
+}
+
+/**
+ * 更新代理专属导师/客服入口配置
+ */
+export function updateAgentMentorConfig(
+  data: AgentMentorConfig
+): Promise<AgentMentorConfig | void> {
+  return http.put<AgentMentorConfig | void, AgentMentorConfig>(
+    '/admin/ops/agent-mentor-config',
+    data,
+    { noMutationReplay: true }
+  )
 }

@@ -11,6 +11,7 @@ import com.gamenext.activity.dto.ActTurntableSlotVO;
 import com.gamenext.activity.dto.AuditRemarkReq;
 import com.gamenext.activity.dto.ChampionshipCreateReq;
 import com.gamenext.activity.dto.ChampionshipVO;
+import com.gamenext.activity.dto.FirstLossBackConfigDTO;
 import com.gamenext.activity.dto.GiftCodeCreateReq;
 import com.gamenext.activity.dto.ReliefConfigSaveReq;
 import com.gamenext.activity.dto.SuperJackpotAdminVO;
@@ -23,6 +24,7 @@ import com.gamenext.activity.entity.ActRedepositTier;
 import com.gamenext.activity.entity.ActSuperJackpotRule;
 import com.gamenext.activity.service.ActivityRuleConfigService;
 import com.gamenext.activity.service.ActivityService;
+import com.gamenext.activity.service.FirstRechargeLossBackService;
 import com.gamenext.activity.service.GiftCodeService;
 import com.gamenext.activity.service.Marketing1to1Service;
 import com.gamenext.activity.service.SuperJackpotAdminService;
@@ -36,6 +38,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 
@@ -50,6 +54,7 @@ public class AdminActivityController {
     private final TaskReliefService taskReliefService;
     private final Marketing1to1Service marketing1to1Service;
     private final SuperJackpotAdminService superJackpotAdminService;
+    private final FirstRechargeLossBackService firstRechargeLossBackService;
 
     @PreAuthorize("@perm.has('activity:checkin:list')")
     @GetMapping("/check-in/records")
@@ -278,5 +283,27 @@ public class AdminActivityController {
     @GetMapping("/super-jackpot/records")
     public Result<PageResult<SuperJackpotAdminVO>> pageSuperJackpotRecords(@Valid SuperJackpotRecordPageQuery query) {
         return Result.ok(superJackpotAdminService.pageRecords(query));
+    }
+
+    // ======================== Spec 52：首充负盈利兜底配置与自动派发 ========================
+
+    @PreAuthorize("@perm.has('activity:rule:list')")
+    @GetMapping("/first-loss-back/config")
+    public Result<FirstLossBackConfigDTO> getFirstLossBackConfig() {
+        return Result.ok(firstRechargeLossBackService.getConfig());
+    }
+
+    @AuditLog(module = "活动管理", action = "更新首充负盈利兜底配置")
+    @PreAuthorize("@perm.has('activity:rule:save')")
+    @PutMapping("/first-loss-back/config")
+    public Result<FirstLossBackConfigDTO> updateFirstLossBackConfig(@Valid @RequestBody FirstLossBackConfigDTO req) {
+        return Result.ok(firstRechargeLossBackService.updateConfig(req));
+    }
+
+    @AuditLog(module = "活动管理", action = "手动触发首充负盈利兜底派发")
+    @PreAuthorize("@perm.has('activity:rule:save')")
+    @PostMapping("/first-loss-back/run-auto-payout")
+    public Result<Map<String, Object>> runFirstLossBackAutoPayout() {
+        return Result.ok(firstRechargeLossBackService.runAutoPayout(LocalDateTime.now(ZoneOffset.UTC), true));
     }
 }

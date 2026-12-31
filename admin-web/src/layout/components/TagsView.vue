@@ -19,12 +19,25 @@ const appStore = useAppStore()
 const tagsViewStore = useTagsViewStore()
 
 const scrollContainerRef = ref<HTMLElement | null>(null)
+const canScrollLeft = ref(false)
+const canScrollRight = ref(false)
 const contextMenuVisible = ref(false)
 const contextMenuPos = ref({ left: 0, top: 0 })
 const contextTargetTag = ref<TagViewItem | null>(null)
 
 const visitedViews = computed(() => tagsViewStore.visitedViews)
 const activePath = computed(() => route.path)
+
+function updateScrollMasks(): void {
+  const el = scrollContainerRef.value
+  if (!el) {
+    canScrollLeft.value = false
+    canScrollRight.value = false
+    return
+  }
+  canScrollLeft.value = el.scrollLeft > 4
+  canScrollRight.value = el.scrollWidth - el.clientWidth - el.scrollLeft > 4
+}
 
 watch(
   () => route.path,
@@ -33,15 +46,24 @@ watch(
     void nextTick(() => {
       const activeEl = scrollContainerRef.value?.querySelector('.tag-item.is-active') as HTMLElement | null
       activeEl?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+      updateScrollMasks()
     })
   },
   { immediate: true }
+)
+
+watch(
+  () => visitedViews.value.length,
+  () => {
+    void nextTick(updateScrollMasks)
+  }
 )
 
 function handleWheel(event: WheelEvent): void {
   const el = scrollContainerRef.value
   if (!el) return
   el.scrollLeft += event.deltaY !== 0 ? event.deltaY : event.deltaX
+  updateScrollMasks()
 }
 
 function navigateToFallback(): void {
@@ -176,10 +198,13 @@ const currentActiveTag = computed<TagViewItem | null>(
 
 onMounted(() => {
   document.addEventListener('click', closeContextMenu)
+  window.addEventListener('resize', updateScrollMasks)
+  void nextTick(updateScrollMasks)
 })
 
 onUnmounted(() => {
   document.removeEventListener('click', closeContextMenu)
+  window.removeEventListener('resize', updateScrollMasks)
 })
 </script>
 
@@ -187,42 +212,48 @@ onUnmounted(() => {
   <div
     class="tags-view-bar flex h-10 select-none items-center justify-between border-b border-slate-200 bg-white px-3 dark:border-slate-800 dark:bg-slate-900"
   >
-    <div
-      ref="scrollContainerRef"
-      class="tags-scroll-container flex flex-1 items-center gap-1.5 overflow-x-auto py-1 pr-2"
-      @wheel.prevent="handleWheel"
-    >
+    <div class="relative min-w-0 flex-1">
+      <div v-if="canScrollLeft" class="tags-mask tags-mask-left" />
       <div
-        v-for="tag in visitedViews"
-        :key="tag.path"
-        :class="[
-          'tag-item group inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-all',
-          isTagActive(tag)
-            ? 'is-active border-amber-500/40 bg-amber-500/10 text-amber-600 dark:border-amber-400/40 dark:bg-amber-400/15 dark:text-amber-300'
-            : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-800 dark:hover:text-white'
-        ]"
-        @click="handleTagClick(tag)"
-        @mousedown.middle.prevent="closeTag(tag)"
-        @contextmenu.prevent="openContextMenu(tag, $event)"
+        ref="scrollContainerRef"
+        class="tags-scroll-container flex items-center gap-1.5 overflow-x-auto py-1 pr-5"
+        @scroll="updateScrollMasks"
+        @wheel.prevent="handleWheel"
       >
-        <span
+        <div
+          v-for="tag in visitedViews"
+          :key="tag.path"
           :class="[
-            'h-1.5 w-1.5 rounded-full transition-colors',
-            isTagActive(tag) ? 'bg-amber-500 dark:bg-amber-400' : 'bg-slate-300 dark:bg-slate-600'
+            'tag-item group inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-all',
+            isTagActive(tag)
+              ? 'is-active border-amber-500/40 bg-amber-500/10 text-amber-600 dark:border-amber-400/40 dark:bg-amber-400/15 dark:text-amber-300'
+              : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-800 dark:hover:text-white'
           ]"
-        />
-        <span class="max-w-[140px] truncate">{{ tag.title }}</span>
-        <el-icon
-          v-if="!tag.affix"
-          class="ml-0.5 rounded-full p-0.5 text-[11px] opacity-65 transition-all hover:bg-slate-300/60 hover:opacity-100 dark:hover:bg-slate-600"
-          @click.stop="closeTag(tag)"
+          :title="tag.title"
+          @click="handleTagClick(tag)"
+          @mousedown.middle.prevent="closeTag(tag)"
+          @contextmenu.prevent="openContextMenu(tag, $event)"
         >
-          <Close />
-        </el-icon>
+          <span
+            :class="[
+              'h-1.5 w-1.5 rounded-full transition-colors',
+              isTagActive(tag) ? 'bg-amber-500 dark:bg-amber-400' : 'bg-slate-300 dark:bg-slate-600'
+            ]"
+          />
+          <span class="max-w-[120px] truncate">{{ tag.title }}</span>
+          <el-icon
+            v-if="!tag.affix"
+            class="ml-0.5 rounded-full p-0.5 text-[11px] opacity-65 transition-all hover:bg-slate-300/60 hover:opacity-100 dark:hover:bg-slate-600"
+            @click.stop="closeTag(tag)"
+          >
+            <Close />
+          </el-icon>
+        </div>
       </div>
+      <div v-if="canScrollRight" class="tags-mask tags-mask-right" />
     </div>
 
-    <div class="flex shrink-0 items-center border-l border-slate-200 pl-2 dark:border-slate-800">
+    <div class="flex shrink-0 items-center border-l border-slate-200 pl-3 dark:border-slate-800">
       <el-dropdown trigger="click" @command="(cmd: TagActionCommand) => executeTagAction(cmd)">
         <el-button size="small" text class="!px-2 text-slate-600 dark:text-slate-300">
           <span class="mr-1 text-xs">标签操作</span>
@@ -332,5 +363,32 @@ onUnmounted(() => {
 .tags-scroll-container::-webkit-scrollbar-thumb {
   background-color: rgba(148, 163, 184, 0.35);
   border-radius: 9999px;
+}
+
+.tags-mask {
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 28px;
+  z-index: 2;
+}
+
+.tags-mask-left {
+  left: 0;
+  background: linear-gradient(to right, #ffffff 15%, rgba(255, 255, 255, 0));
+}
+
+.tags-mask-right {
+  right: 0;
+  background: linear-gradient(to left, #ffffff 15%, rgba(255, 255, 255, 0));
+}
+
+:global(html.dark) .tags-mask-left {
+  background: linear-gradient(to right, #0f172a 15%, rgba(15, 23, 42, 0));
+}
+
+:global(html.dark) .tags-mask-right {
+  background: linear-gradient(to left, #0f172a 15%, rgba(15, 23, 42, 0));
 }
 </style>

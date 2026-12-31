@@ -2,11 +2,13 @@
 import { computed, onActivated, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import Decimal from 'decimal.js'
-import { Check, Close, CopyDocument, Delete, Edit, Plus, Refresh, Search } from '@element-plus/icons-vue'
+import { Check, Close, CopyDocument, Delete, Download, Edit, Plus, Refresh, Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+import BatchResultDialog from '@/components/BatchResultDialog.vue'
 import MemberQuickDrawer from '@/components/MemberQuickDrawer.vue'
 import {
   auditReplenishment,
+  batchAuditReplenishments,
   createReplenishment,
   deleteWorkOrderConfig,
   fetchReplenishments,
@@ -14,16 +16,20 @@ import {
   saveWorkOrderConfig,
   type ReplenishmentPageResponse
 } from '@/api/ops'
+import { usePendingTodosStore } from '@/stores/pendingTodos'
 import type {
+  BatchActionResultVO,
   OpsReplenishmentRecord,
   OpsWorkOrderConfigRecord,
   PageResult
 } from '@/types/api'
+import { downloadCsvWithAuth } from '@/utils/download'
 import { extractPageList, formatAmount, formatDateTime } from '@/utils/format'
 
 defineOptions({ name: 'OpsReplenishment' })
 
 const route = useRoute()
+const pendingTodosStore = usePendingTodosStore()
 const activeTab = ref<'replenish' | 'workorder'>('replenish')
 
 // 会员全景抽屉
@@ -49,8 +55,13 @@ async function copyText(text?: string | null): Promise<void> {
 
 // ==================== Tab 1: UTR 掉单补单审核 ====================
 const repLoading = ref(false)
+const repExporting = ref(false)
+const repBatchLoading = ref(false)
 const repList = ref<OpsReplenishmentRecord[]>([])
 const repTotal = ref(0)
+const selectedRepRows = ref<OpsReplenishmentRecord[]>([])
+const batchResultVisible = ref(false)
+const batchResult = ref<BatchActionResultVO | null>(null)
 const summaryState = reactive({
   pendingCount: 0,
   approvedAmount: '0.00',
@@ -144,6 +155,73 @@ function handleRepReset(): void {
   repQuery.status = ''
   repQuery.pageNo = 1
   void loadReplenishments()
+}
+
+async function handleExportRepCsv(): Promise<void> {
+  repExporting.value = true
+  try {
+    await downloadCsvWithAuth(
+      '/admin/ops/replenishments/export',
+      {
+        utrNo: repQuery.utrNo.trim() || undefined,
+        username: repQuery.account.trim() || undefined,
+        status: repQuery.status || undefined
+      },
+      'replenishments.csv'
+    )
+  } finally {
+    repExporting.value = false
+  }
+}
+
+function handleRepSelectionChange(rows: OpsReplenishmentRecord[]): void {
+  selectedRepRows.value = rows
+}
+
+async function handleBatchAuditRep(action: 'APPROVE' | 'REJECT'): Promise<void> {
+  const ids = selectedRepRows.value.map((r) => r.id)
+  if (ids.length === 0) {
+    ElMessage.warning('请先勾选要审核的补单申请')
+    return
+  }
+  let remark = '批量审核通过'
+  if (action === 'APPROVE') {
+    try {
+      await ElMessageBox.confirm(
+        `确认批量审核通过所选 ${ids.length} 笔补单申请并入账吗？（非待审核状态将自动跳过）`,
+        '批量通过补单',
+        { confirmButtonText: '确认通过', cancelButtonText: '取消', type: 'warning' }
+      )
+    } catch {
+      return
+    }
+  } else {
+    try {
+      const { value } = await ElMessageBox.prompt(
+        `请输入批量驳回所选 ${ids.length} 笔补单申请的原因（必填）：`,
+        '批量驳回补单',
+        {
+          confirmButtonText: '确认驳回',
+          cancelButtonText: '取消',
+          inputPlaceholder: '例如：UTR 流水核验无此笔到账',
+          inputValidator: (val) => (val && val.trim().length > 0 ? true : '驳回原因不能为空')
+        }
+      )
+      remark = value.trim()
+    } catch {
+      return
+    }
+  }
+  repBatchLoading.value = true
+  try {
+    batchResult.value = await batchAuditReplenishments({ ids, action, auditRemark: remark })
+    batchResultVisible.value = true
+    selectedRepRows.value = []
+    await loadReplenishments()
+    void pendingTodosStore.refreshOnce()
+  } finally {
+    repBatchLoading.value = false
+  }
 }
 
 // 新建补单弹窗
@@ -244,11 +322,12 @@ async function submitAudit(): Promise<void> {
   try {
     await auditReplenishment(auditTarget.value.id, {
       action: auditForm.action,
-      remark: auditForm.remark.trim() || undefined
+      auditRemark: auditForm.remark.trim() || undefined
     })
     ElMessage.success(auditForm.action === 'APPROVE' ? '已审核通过并入账' : '已驳回该补单申请')
     auditDialogVisible.value = false
     await loadReplenishments()
+    void pendingTodosStore.refreshOnce()
   } finally {
     auditSubmitting.value = false
   }
@@ -455,9 +534,51 @@ onActivated(() => {
             >
               新建补单申请
             </el-button>
+            <el-button
+              v-perm="'ops:replenish:list'"
+              :icon="Download"
+              :loading="repExporting"
+              @click="handleExportRepCsv"
+            >
+              导出 CSV
+            </el-button>
           </div>
 
-          <el-table v-loading="repLoading" :data="repList" border stripe>
+          <div
+            v-if="selectedRepRows.length > 0"
+            class="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm dark:border-amber-800/60 dark:bg-amber-950/30"
+          >
+            <span class="text-slate-700 dark:text-slate-200">
+              已选 <strong>{{ selectedRepRows.length }}</strong> 笔补单
+            </span>
+            <el-button
+              v-perm="'ops:replenish:audit'"
+              type="success"
+              size="small"
+              :loading="repBatchLoading"
+              @click="handleBatchAuditRep('APPROVE')"
+            >
+              批量通过
+            </el-button>
+            <el-button
+              v-perm="'ops:replenish:audit'"
+              type="danger"
+              size="small"
+              :loading="repBatchLoading"
+              @click="handleBatchAuditRep('REJECT')"
+            >
+              批量驳回
+            </el-button>
+          </div>
+
+          <el-table
+            v-loading="repLoading"
+            :data="repList"
+            border
+            stripe
+            @selection-change="handleRepSelectionChange"
+          >
+            <el-table-column type="selection" width="46" align="center" />
             <el-table-column label="补单单号" min-width="135">
               <template #default="{ row }">
                 <div class="flex items-center gap-1">
@@ -712,6 +833,12 @@ onActivated(() => {
       v-model="memberDrawerVisible"
       :user-id="drawerUserId"
       :account="drawerAccount"
+    />
+
+    <BatchResultDialog
+      v-model="batchResultVisible"
+      title="补单批量审核结果"
+      :result="batchResult"
     />
   </div>
 </template>

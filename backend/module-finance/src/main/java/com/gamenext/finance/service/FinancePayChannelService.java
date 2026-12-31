@@ -2,8 +2,11 @@ package com.gamenext.finance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.gamenext.common.api.SysConfigMutationApi;
+import com.gamenext.common.api.SysConfigQueryApi;
 import com.gamenext.common.exception.BizException;
 import com.gamenext.common.exception.ErrorCode;
+import com.gamenext.finance.dto.ChannelCircuitConfigDTO;
 import com.gamenext.finance.dto.FinancePayChannelVO;
 import com.gamenext.finance.dto.PayChannelSaveReq;
 import com.gamenext.finance.entity.FinancePayChannel;
@@ -45,6 +48,8 @@ public class FinancePayChannelService {
     private final FinancePayChannelMapper payChannelMapper;
     private final FinanceRechargeOrderMapper rechargeOrderMapper;
     private final LegacyPaymentProfileRegistry legacyProfileRegistry;
+    private final SysConfigQueryApi sysConfigQueryApi;
+    private final SysConfigMutationApi sysConfigMutationApi;
 
     public List<FinancePayChannelVO> listAdminChannels() {
         List<FinancePayChannel> list = payChannelMapper.selectList(
@@ -172,14 +177,66 @@ public class FinancePayChannelService {
             throw new BizException(ErrorCode.NOT_FOUND, "支付通道不存在");
         }
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
-        payChannelMapper.update(
-                null,
-                new LambdaUpdateWrapper<FinancePayChannel>()
-                        .eq(FinancePayChannel::getId, id)
-                        .set(FinancePayChannel::getConsecutiveFails, 0)
-                        .set(FinancePayChannel::getCircuitOpenUntil, null)
-                        .set(FinancePayChannel::getUpdateTime, now)
-        );
+        LambdaUpdateWrapper<FinancePayChannel> uw = new LambdaUpdateWrapper<FinancePayChannel>()
+                .eq(FinancePayChannel::getId, id)
+                .set(FinancePayChannel::getConsecutiveFails, 0)
+                .set(FinancePayChannel::getCircuitOpenUntil, null)
+                .set(FinancePayChannel::getUpdateTime, now);
+        if (existing.getDegradedFromWeight() != null) {
+            uw.set(FinancePayChannel::getWeight, existing.getDegradedFromWeight())
+              .set(FinancePayChannel::getDegradedFromWeight, null);
+        }
+        payChannelMapper.update(null, uw);
+    }
+
+    public ChannelCircuitConfigDTO getCircuitConfig() {
+        String enabledStr = sysConfigQueryApi.getString("pay_channel_circuit_1h_enabled", "1");
+        String tgEnabledStr = sysConfigQueryApi.getString("pay_channel_circuit_tg_alert_enabled", "1");
+        return ChannelCircuitConfigDTO.builder()
+                .enabled("1".equals(enabledStr) || "true".equalsIgnoreCase(enabledStr))
+                .minRate(sysConfigQueryApi.getDecimal("pay_channel_circuit_1h_min_rate", new BigDecimal("60.00")))
+                .minSamples(sysConfigQueryApi.getDecimal("pay_channel_circuit_1h_min_samples", new BigDecimal("10")).intValue())
+                .cooldownMinutes(sysConfigQueryApi.getDecimal("pay_channel_circuit_1h_cooldown_minutes", new BigDecimal("30")).intValue())
+                .tgAlertEnabled("1".equals(tgEnabledStr) || "true".equalsIgnoreCase(tgEnabledStr))
+                .tgChatId(sysConfigQueryApi.getString("pay_channel_circuit_tg_chat_id", ""))
+                .build();
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public ChannelCircuitConfigDTO updateCircuitConfig(ChannelCircuitConfigDTO req) {
+        if (req == null) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "配置内容不能为空");
+        }
+        BigDecimal minRate = req.getMinRate() == null ? new BigDecimal("60.00") : req.getMinRate().setScale(2, RoundingMode.HALF_UP);
+        if (minRate.compareTo(BigDecimal.ONE) < 0 || minRate.compareTo(new BigDecimal("100")) > 0) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "最低成功率阈值须在 1~100 之间");
+        }
+        int minSamples = req.getMinSamples() == null ? 10 : req.getMinSamples();
+        if (minSamples < 1 || minSamples > 10000) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "最小样本量须在 1~10000 之间");
+        }
+        int cooldown = req.getCooldownMinutes() == null ? 30 : req.getCooldownMinutes();
+        if (cooldown < 1 || cooldown > 1440) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "告警冷却时间须在 1~1440 分钟之间");
+        }
+        String chatId = req.getTgChatId() == null ? "" : req.getTgChatId().trim();
+        if (chatId.length() > 64) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "TG ChatID 长度不能超过 64");
+        }
+
+        sysConfigMutationApi.upsertValue("pay_channel_circuit_1h_enabled", "支付通道1h熔断巡检是否启用",
+                Boolean.TRUE.equals(req.getEnabled()) ? "1" : "0", "finance", "1-启用，0-关闭");
+        sysConfigMutationApi.upsertValue("pay_channel_circuit_1h_min_rate", "支付通道1h熔断最低成功率阈值(%)",
+                minRate.toPlainString(), "finance", "低于此百分比触发降权与熔断");
+        sysConfigMutationApi.upsertValue("pay_channel_circuit_1h_min_samples", "支付通道1h熔断最小样本量",
+                String.valueOf(minSamples), "finance", "1h内订单量低于该值不触发熔断");
+        sysConfigMutationApi.upsertValue("pay_channel_circuit_1h_cooldown_minutes", "支付通道1h熔断告警冷却分钟数",
+                String.valueOf(cooldown), "finance", "冷却期内不重复发送TG告警");
+        sysConfigMutationApi.upsertValue("pay_channel_circuit_tg_alert_enabled", "支付通道熔断TG告警开关",
+                Boolean.TRUE.equals(req.getTgAlertEnabled()) ? "1" : "0", "finance", "1-启用，0-关闭");
+        sysConfigMutationApi.upsertValue("pay_channel_circuit_tg_chat_id", "支付通道熔断TG告警群ChatID",
+                chatId, "finance", "留空则仅记录日志不外发");
+        return getCircuitConfig();
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
@@ -342,6 +399,9 @@ public class FinancePayChannelService {
         vo.setFailThreshold(c.getFailThreshold() != null ? c.getFailThreshold() : 5);
         vo.setConsecutiveFails(c.getConsecutiveFails() != null ? c.getConsecutiveFails() : 0);
         vo.setCircuitOpenUntil(c.getCircuitOpenUntil());
+        vo.setSuccessRate1h(c.getSuccessRate1h());
+        vo.setDegradedFromWeight(c.getDegradedFromWeight());
+        vo.setLastAlertAt(c.getLastAlertAt());
         vo.setBonusTiersJson(c.getBonusTiersJson() != null ? c.getBonusTiersJson() : "");
         vo.setCircuitOpen(c.getCircuitOpenUntil() != null && c.getCircuitOpenUntil().isAfter(now));
         vo.setSortOrder(c.getSortOrder());

@@ -6,9 +6,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gamenext.common.api.MemberBriefDTO;
 import com.gamenext.common.api.MemberQueryApi;
+import com.gamenext.common.api.SysConfigQueryApi;
 import com.gamenext.common.api.WalletMutationApi;
 import com.gamenext.common.exception.BizException;
 import com.gamenext.common.exception.ErrorCode;
+import com.gamenext.common.export.CsvExportHelper;
 import com.gamenext.common.result.PageResult;
 import com.gamenext.common.security.SecurityUtils;
 import com.gamenext.game.dto.*;
@@ -20,6 +22,7 @@ import com.gamenext.game.mapper.GameLotteryIssueMapper;
 import com.gamenext.game.mapper.GameThirdBlacklistMapper;
 import com.gamenext.game.mapper.GameThirdRecoveryLogMapper;
 import com.gamenext.game.mapper.GameThirdWalletBalanceMapper;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -27,12 +30,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.*;
 
@@ -49,6 +54,7 @@ public class AdminThirdLegacyService {
     private final GameThirdBlacklistMapper blacklistMapper;
     private final MemberQueryApi memberQueryApi;
     private final WalletMutationApi walletMutationApi;
+    private final SysConfigQueryApi sysConfigQueryApi;
     private final ObjectMapper objectMapper;
 
     public PageResult<ThirdBetVO> pageThirdBets(ThirdBetPageQuery query) {
@@ -129,6 +135,101 @@ public class AdminThirdLegacyService {
         }, dataParams.toArray());
 
         return PageResult.of(records, total, query.getPageNo(), query.getPageSize());
+    }
+
+    public void exportThirdBetsCsv(ThirdBetPageQuery query, HttpServletResponse response) throws IOException {
+        StringBuilder where = new StringBuilder(" WHERE 1=1 ");
+        List<Object> params = new ArrayList<>();
+        if (StringUtils.hasText(query.getCategoryCode())) {
+            where.append(" AND c.category_code = ? ");
+            params.add(query.getCategoryCode().trim().toUpperCase());
+        }
+        if (StringUtils.hasText(query.getProviderCode())) {
+            where.append(" AND r.provider_code = ? ");
+            params.add(query.getProviderCode().trim().toUpperCase());
+        }
+        if (StringUtils.hasText(query.getGameCode())) {
+            where.append(" AND r.game_code = ? ");
+            params.add(query.getGameCode().trim().toUpperCase());
+        }
+        if (query.getUserId() != null) {
+            where.append(" AND r.user_id = ? ");
+            params.add(query.getUserId());
+        }
+        if (StringUtils.hasText(query.getUsername())) {
+            where.append(" AND u.account LIKE ? ");
+            params.add("%" + query.getUsername().trim() + "%");
+        }
+        if (StringUtils.hasText(query.getRoundOrderNo())) {
+            where.append(" AND r.round_order_no = ? ");
+            params.add(query.getRoundOrderNo().trim());
+        }
+        if (StringUtils.hasText(query.getOutcome())) {
+            where.append(" AND r.outcome = ? ");
+            params.add(query.getOutcome().trim().toUpperCase());
+        }
+        String fromSql = " FROM game_third_round r " +
+                " LEFT JOIN game_third_catalog c ON r.game_code = c.game_code " +
+                " LEFT JOIN member_user u ON r.user_id = u.id " + where;
+        String baseSelect = "SELECT r.round_order_no, r.user_id, u.account AS username, " +
+                "r.provider_code, r.game_code, c.game_name, c.category_code, " +
+                "r.bet_amount, r.valid_bet_amount, r.win_amount, r.outcome, r.status, " +
+                "r.currency, r.external_round_id, r.create_time, r.settle_time " +
+                fromSql + " ORDER BY r.id DESC LIMIT ? OFFSET ?";
+        ZoneId siteZone = CsvExportHelper.resolveZoneId(sysConfigQueryApi.getString("site_timezone", "UTC"));
+        List<String> headers = List.of("局单号", "会员ID", "会员账号", "厂商编码", "游戏编码", "游戏名称", "游戏大类", "币种", "投注金额", "有效投注", "派彩金额", "结果", "状态", "外部局号", "投注时间", "结算时间");
+
+        CsvExportHelper.writeBatchedCsv(
+                response,
+                "third_bets.csv",
+                headers,
+                pageNo -> {
+                    long offset = (pageNo - 1) * CsvExportHelper.DEFAULT_BATCH_SIZE;
+                    List<Object> dp = new ArrayList<>(params);
+                    dp.add(CsvExportHelper.DEFAULT_BATCH_SIZE);
+                    dp.add(offset);
+                    return jdbcTemplate.query(baseSelect, (rs, rowNum) -> {
+                        Timestamp ct = rs.getTimestamp("create_time");
+                        Timestamp st = rs.getTimestamp("settle_time");
+                        ThirdBetVO vo = new ThirdBetVO();
+                        vo.setRoundOrderNo(rs.getString("round_order_no"));
+                        vo.setUserId(rs.getLong("user_id"));
+                        vo.setUsername(rs.getString("username"));
+                        vo.setProviderCode(rs.getString("provider_code"));
+                        vo.setGameCode(rs.getString("game_code"));
+                        vo.setGameName(rs.getString("game_name"));
+                        vo.setCategoryCode(rs.getString("category_code"));
+                        vo.setCurrency(rs.getString("currency"));
+                        vo.setBetAmount(rs.getBigDecimal("bet_amount"));
+                        vo.setValidBetAmount(rs.getBigDecimal("valid_bet_amount"));
+                        vo.setWinAmount(rs.getBigDecimal("win_amount"));
+                        vo.setOutcome(rs.getString("outcome"));
+                        vo.setStatus(rs.getObject("status") != null ? rs.getInt("status") : null);
+                        vo.setExternalRoundId(rs.getString("external_round_id"));
+                        vo.setCreateTime(ct != null ? ct.toLocalDateTime() : null);
+                        vo.setSettleTime(st != null ? st.toLocalDateTime() : null);
+                        return vo;
+                    }, dp.toArray());
+                },
+                v -> List.of(
+                        v.getRoundOrderNo(),
+                        v.getUserId(),
+                        v.getUsername(),
+                        v.getProviderCode(),
+                        v.getGameCode(),
+                        v.getGameName(),
+                        v.getCategoryCode(),
+                        v.getCurrency(),
+                        v.getBetAmount() == null ? "0" : v.getBetAmount().toPlainString(),
+                        v.getValidBetAmount() == null ? "0" : v.getValidBetAmount().toPlainString(),
+                        v.getWinAmount() == null ? "0" : v.getWinAmount().toPlainString(),
+                        v.getOutcome(),
+                        Integer.valueOf(1).equals(v.getStatus()) ? "已结算" : "未结算",
+                        v.getExternalRoundId(),
+                        CsvExportHelper.formatTime(v.getCreateTime(), siteZone),
+                        CsvExportHelper.formatTime(v.getSettleTime(), siteZone)
+                )
+        );
     }
 
     public PageResult<ThirdTxVO> pageThirdTxs(ThirdTxPageQuery query) {

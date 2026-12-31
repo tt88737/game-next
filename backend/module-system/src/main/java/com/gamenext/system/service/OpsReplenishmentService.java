@@ -4,9 +4,12 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.gamenext.common.api.MemberBriefDTO;
 import com.gamenext.common.api.MemberQueryApi;
+import com.gamenext.common.api.SysConfigQueryApi;
 import com.gamenext.common.api.WalletMutationApi;
+import com.gamenext.common.dto.BatchActionResultVO;
 import com.gamenext.common.exception.BizException;
 import com.gamenext.common.exception.ErrorCode;
+import com.gamenext.common.export.CsvExportHelper;
 import com.gamenext.common.result.PageQuery;
 import com.gamenext.common.result.PageResult;
 import com.gamenext.common.security.SecurityUtils;
@@ -15,17 +18,24 @@ import com.gamenext.system.entity.OpsReplenishmentRecord;
 import com.gamenext.system.entity.OpsWorkOrderConfig;
 import com.gamenext.system.mapper.OpsReplenishmentRecordMapper;
 import com.gamenext.system.mapper.OpsWorkOrderConfigMapper;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -39,6 +49,8 @@ public class OpsReplenishmentService {
     private final OpsWorkOrderConfigMapper workOrderConfigMapper;
     private final MemberQueryApi memberQueryApi;
     private final WalletMutationApi walletMutationApi;
+    private final SysConfigQueryApi sysConfigQueryApi;
+    private final PlatformTransactionManager transactionManager;
 
     public ReplenishmentPageResp pageReplenishments(ReplenishmentPageQuery query) {
         LambdaQueryWrapper<OpsReplenishmentRecord> wrapper = new LambdaQueryWrapper<OpsReplenishmentRecord>()
@@ -193,6 +205,77 @@ public class OpsReplenishmentService {
                     "UTR掉单补单入账：" + record.getUtrNo()
             );
         }
+    }
+
+    public BatchActionResultVO batchAuditReplenishments(ReplenishmentBatchAuditReq req) {
+        if (req.getIds() == null || req.getIds().isEmpty()) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "请选择要处理的补单记录");
+        }
+        if (req.getIds().size() > 100) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "单次批量操作最多支持 100 条");
+        }
+        String action = req.getAction().trim().toUpperCase();
+        if (!"APPROVE".equals(action) && !"REJECT".equals(action)) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "审核动作仅支持 APPROVE 或 REJECT");
+        }
+        TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
+        txTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        List<BatchActionResultVO.ItemResult> results = new ArrayList<>();
+        for (Long id : req.getIds()) {
+            try {
+                txTemplate.executeWithoutResult(status -> {
+                    ReplenishmentAuditReq single = new ReplenishmentAuditReq();
+                    single.setAction(action);
+                    single.setAuditRemark(req.getAuditRemark());
+                    auditReplenishment(id, single);
+                });
+                results.add(BatchActionResultVO.ItemResult.ok(id, "处理成功"));
+            } catch (Exception ex) {
+                results.add(BatchActionResultVO.ItemResult.fail(id, ex.getMessage()));
+            }
+        }
+        return BatchActionResultVO.of(results);
+    }
+
+    public void exportReplenishmentsCsv(ReplenishmentPageQuery query, HttpServletResponse response) throws IOException {
+        String status = StringUtils.hasText(query.getStatus()) ? query.getStatus().trim().toUpperCase() : null;
+        String utrNo = StringUtils.hasText(query.getUtrNo()) ? query.getUtrNo().trim() : null;
+        String username = StringUtils.hasText(query.getUsername()) ? query.getUsername().trim() : null;
+        ZoneId siteZone = CsvExportHelper.resolveZoneId(sysConfigQueryApi.getString("site_timezone", "UTC"));
+
+        List<String> headers = List.of("补单单号", "原充值单号", "会员ID", "会员账号", "UTR流水号", "通道编码", "金额", "状态", "提交人", "审核人", "审核备注", "提交时间", "审核时间");
+        CsvExportHelper.writeBatchedCsv(
+                response,
+                "replenishments.csv",
+                headers,
+                pageNo -> {
+                    long offset = (pageNo - 1) * CsvExportHelper.DEFAULT_BATCH_SIZE;
+                    return replenishmentMapper.selectList(
+                            new LambdaQueryWrapper<OpsReplenishmentRecord>()
+                                    .eq(status != null, OpsReplenishmentRecord::getStatus, status)
+                                    .eq(utrNo != null, OpsReplenishmentRecord::getUtrNo, utrNo)
+                                    .like(username != null, OpsReplenishmentRecord::getUsername, username)
+                                    .orderByDesc(OpsReplenishmentRecord::getId)
+                                    .last("LIMIT " + CsvExportHelper.DEFAULT_BATCH_SIZE + " OFFSET " + offset)
+                    );
+                },
+                r -> List.of(
+                        r.getReplenishNo(),
+                        r.getRechargeOrderNo(),
+                        r.getUserId(),
+                        r.getUsername(),
+                        r.getUtrNo(),
+                        r.getChannelCode(),
+                        r.getAmount() == null ? "0" : r.getAmount().toPlainString(),
+                        r.getStatus(),
+                        r.getSubmitBy(),
+                        r.getAuditBy(),
+                        r.getAuditRemark(),
+                        CsvExportHelper.formatTime(r.getCreateTime(), siteZone),
+                        CsvExportHelper.formatTime(r.getAuditTime(), siteZone)
+                )
+        );
     }
 
     // ==================== 工单分类与 SLA 配置 ====================

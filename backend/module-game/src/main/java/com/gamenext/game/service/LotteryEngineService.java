@@ -12,6 +12,7 @@ import com.gamenext.common.event.BetSettledEvent;
 import com.gamenext.common.event.GameWinSettledEvent;
 import com.gamenext.common.exception.BizException;
 import com.gamenext.common.exception.ErrorCode;
+import com.gamenext.common.export.CsvExportHelper;
 import com.gamenext.common.result.PageResult;
 import com.gamenext.common.security.SecurityUtils;
 import com.gamenext.game.dto.*;
@@ -27,6 +28,7 @@ import com.gamenext.game.mapper.GameLotteryIssueMapper;
 import com.gamenext.game.mapper.GameLotteryPlayConfigMapper;
 import com.gamenext.game.mapper.GameLotteryRoomConfigMapper;
 import com.gamenext.game.mapper.GameLotteryWinRateConfigMapper;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -35,6 +37,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
@@ -43,6 +46,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -612,6 +616,73 @@ public class LotteryEngineService {
             return toBetVO(b, m != null ? m.getAccount() : null);
         }).toList();
         return PageResult.of(vos, page.getTotal(), page.getCurrent(), page.getSize());
+    }
+
+    public void exportAdminBetsCsv(AdminBetPageQuery query, HttpServletResponse response) throws IOException {
+        List<Long> matchedUserIds;
+        if (StringUtils.hasText(query.getMemberAccount())) {
+            matchedUserIds = memberQueryApi.findUserIdsByAccountLike(query.getMemberAccount());
+        } else {
+            matchedUserIds = null;
+        }
+        String gameKind = StringUtils.hasText(query.getGameKind()) ? query.getGameKind().trim().toUpperCase() : null;
+        String issueNo = StringUtils.hasText(query.getIssueNo()) ? query.getIssueNo().trim() : null;
+        ZoneId siteZone = CsvExportHelper.resolveZoneId(sysConfigQueryApi.getString("site_timezone", "UTC"));
+        Map<Long, String> accountCache = new HashMap<>();
+
+        List<String> headers = List.of("注单号", "会员ID", "会员账号", "彩种", "房间", "期号", "玩法", "投注内容", "投注金额", "手续费", "有效投注", "赔率", "中奖金额", "状态", "下注时间", "结算时间");
+        CsvExportHelper.writeBatchedCsv(
+                response,
+                "lottery_bets.csv",
+                headers,
+                pageNo -> {
+                    if (matchedUserIds != null && matchedUserIds.isEmpty()) {
+                        return Collections.emptyList();
+                    }
+                    long offset = (pageNo - 1) * CsvExportHelper.DEFAULT_BATCH_SIZE;
+                    List<GameLotteryBet> batch = betMapper.selectList(
+                            new LambdaQueryWrapper<GameLotteryBet>()
+                                    .eq(gameKind != null, GameLotteryBet::getGameKind, gameKind)
+                                    .in(matchedUserIds != null, GameLotteryBet::getUserId, matchedUserIds)
+                                    .eq(issueNo != null, GameLotteryBet::getIssueNo, issueNo)
+                                    .orderByDesc(GameLotteryBet::getId)
+                                    .last("LIMIT " + CsvExportHelper.DEFAULT_BATCH_SIZE + " OFFSET " + offset)
+                    );
+                    if (!batch.isEmpty()) {
+                        Set<Long> missing = batch.stream().map(GameLotteryBet::getUserId)
+                                .filter(uid -> uid != null && !accountCache.containsKey(uid))
+                                .collect(java.util.stream.Collectors.toSet());
+                        if (!missing.isEmpty()) {
+                            memberQueryApi.batchGetMembers(missing)
+                                    .forEach((uid, m) -> accountCache.put(uid, m.getAccount()));
+                        }
+                    }
+                    return batch;
+                },
+                b -> List.of(
+                        b.getOrderNo(),
+                        b.getUserId(),
+                        accountCache.getOrDefault(b.getUserId(), ""),
+                        b.getGameKind(),
+                        b.getRoomCode(),
+                        b.getIssueNo(),
+                        b.getPlayCode(),
+                        b.getBetContent(),
+                        b.getBetAmount() == null ? "0" : b.getBetAmount().toPlainString(),
+                        b.getFeeAmount() == null ? "0" : b.getFeeAmount().toPlainString(),
+                        b.getRealBetAmount() == null ? "0" : b.getRealBetAmount().toPlainString(),
+                        b.getOdds() == null ? "0" : b.getOdds().toPlainString(),
+                        b.getWinAmount() == null ? "0" : b.getWinAmount().toPlainString(),
+                        switch (b.getStatus() == null ? -1 : b.getStatus()) {
+                            case GameLotteryBet.STATUS_PENDING -> "待开奖";
+                            case GameLotteryBet.STATUS_WIN -> "已中奖";
+                            case GameLotteryBet.STATUS_LOSE -> "未中奖";
+                            default -> String.valueOf(b.getStatus());
+                        },
+                        CsvExportHelper.formatTime(b.getCreateTime(), siteZone),
+                        CsvExportHelper.formatTime(b.getSettleTime(), siteZone)
+                )
+        );
     }
 
     private List<GameLotteryBet> loadPendingBets(GameLotteryIssue issue) {

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import Decimal from 'decimal.js'
-import { ArrowDown, Refresh, Search, View, Wallet } from '@element-plus/icons-vue'
+import { ArrowDown, Download, Refresh, Search, View, Wallet } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import {
+  batchMemberAction,
   fetchMemberBankCards,
   fetchMemberGroups,
   fetchMemberPage,
@@ -22,8 +23,10 @@ import {
   fetchRechargePage,
   fetchWithdrawPage
 } from '@/api/finance'
+import BatchResultDialog from '@/components/BatchResultDialog.vue'
 import { useAuthStore } from '@/stores/auth'
 import type {
+  BatchActionResultVO,
   MemberBankCardRecord,
   MemberGroupRecord,
   MemberRecord,
@@ -34,13 +37,19 @@ import type {
   WalletLedgerRecord,
   WithdrawOrder
 } from '@/types/api'
+import { downloadCsvWithAuth } from '@/utils/download'
 import { extractPageList, formatAmount, formatDateTime, isValidPositiveAmount } from '@/utils/format'
 
 const authStore = useAuthStore()
 
 const loading = ref(false)
+const exporting = ref(false)
+const batchLoading = ref(false)
 const tableData = ref<MemberRecord[]>([])
 const total = ref(0)
+const selectedRows = ref<MemberRecord[]>([])
+const batchResultVisible = ref(false)
+const batchResult = ref<BatchActionResultVO | null>(null)
 
 const query = reactive({
   pageNo: 1,
@@ -217,6 +226,82 @@ function handleReset(): void {
   query.groupId = ''
   query.pageNo = 1
   void loadMembers()
+}
+
+async function handleExportCsv(): Promise<void> {
+  exporting.value = true
+  try {
+    await downloadCsvWithAuth(
+      '/admin/member/export',
+      {
+        account: query.account.trim() || undefined,
+        status: query.status === '' ? undefined : query.status,
+        isTest: query.isTest === '' ? undefined : query.isTest,
+        groupId: query.groupId === '' ? undefined : query.groupId
+      },
+      'members.csv'
+    )
+  } finally {
+    exporting.value = false
+  }
+}
+
+function handleSelectionChange(rows: MemberRecord[]): void {
+  selectedRows.value = rows
+}
+
+async function handleBatchAction(action: 'FREEZE' | 'UNFREEZE' | 'BLACKLIST'): Promise<void> {
+  const ids = selectedRows.value.map((r) => r.id)
+  if (ids.length === 0) {
+    ElMessage.warning('请先勾选要操作的会员')
+    return
+  }
+  const labelMap: Record<typeof action, string> = {
+    FREEZE: '批量冻结',
+    UNFREEZE: '批量解冻',
+    BLACKLIST: '批量拉黑'
+  }
+  let remark = ''
+  if (action === 'BLACKLIST' || action === 'FREEZE') {
+    try {
+      const { value } = await ElMessageBox.prompt(
+        `请输入对所选 ${ids.length} 位会员执行「${labelMap[action]}」的原因（可选）：`,
+        labelMap[action],
+        {
+          confirmButtonText: '确认执行',
+          cancelButtonText: '取消',
+          inputPlaceholder: '例如：批量异常风控处置'
+        }
+      )
+      remark = (value || '').trim()
+    } catch {
+      return
+    }
+  } else {
+    try {
+      await ElMessageBox.confirm(
+        `确认对所选 ${ids.length} 位会员执行「${labelMap[action]}」吗？`,
+        labelMap[action],
+        { confirmButtonText: '确认执行', cancelButtonText: '取消', type: 'warning' }
+      )
+    } catch {
+      return
+    }
+  }
+
+  batchLoading.value = true
+  try {
+    batchResult.value = await batchMemberAction({
+      ids,
+      action,
+      remark: remark || undefined
+    })
+    batchResultVisible.value = true
+    selectedRows.value = []
+    await loadMembers()
+  } finally {
+    batchLoading.value = false
+  }
 }
 
 function isTotpEnabled(row: MemberRecord): boolean {
@@ -603,9 +688,60 @@ onMounted(() => {
       </el-select>
       <el-button type="primary" :icon="Search" @click="handleSearch">查询</el-button>
       <el-button :icon="Refresh" @click="handleReset">重置</el-button>
+      <el-button
+        v-perm="'member:user:list'"
+        :icon="Download"
+        :loading="exporting"
+        @click="handleExportCsv"
+      >
+        导出 CSV
+      </el-button>
     </div>
 
-    <el-table v-loading="loading" :data="tableData" border stripe>
+    <div
+      v-if="selectedRows.length > 0"
+      class="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm dark:border-blue-800/60 dark:bg-blue-950/30"
+    >
+      <span class="text-slate-700 dark:text-slate-200">
+        已选 <strong>{{ selectedRows.length }}</strong> 位会员
+      </span>
+      <el-button
+        v-perm="'member:user:edit'"
+        type="warning"
+        size="small"
+        :loading="batchLoading"
+        @click="handleBatchAction('FREEZE')"
+      >
+        批量冻结
+      </el-button>
+      <el-button
+        v-perm="'member:user:edit'"
+        type="success"
+        size="small"
+        :loading="batchLoading"
+        @click="handleBatchAction('UNFREEZE')"
+      >
+        批量解冻
+      </el-button>
+      <el-button
+        v-perm="'member:risk:save'"
+        type="danger"
+        size="small"
+        :loading="batchLoading"
+        @click="handleBatchAction('BLACKLIST')"
+      >
+        批量拉黑
+      </el-button>
+    </div>
+
+    <el-table
+      v-loading="loading"
+      :data="tableData"
+      border
+      stripe
+      @selection-change="handleSelectionChange"
+    >
+      <el-table-column type="selection" width="46" align="center" />
       <el-table-column prop="id" label="会员ID" width="100" />
       <el-table-column prop="account" label="会员账号" min-width="140" show-overflow-tooltip>
         <template #default="{ row }">
@@ -1071,5 +1207,11 @@ onMounted(() => {
         </el-tab-pane>
       </el-tabs>
     </el-drawer>
+
+    <BatchResultDialog
+      v-model="batchResultVisible"
+      title="会员批量操作结果"
+      :result="batchResult"
+    />
   </div>
 </template>

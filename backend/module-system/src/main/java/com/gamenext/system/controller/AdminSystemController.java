@@ -16,11 +16,13 @@ import com.gamenext.system.service.SysIpWhitelistService;
 import com.gamenext.system.service.SysMenuService;
 import com.gamenext.system.service.SysNotifyChannelService;
 import com.gamenext.system.service.SysUserService;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 
@@ -223,6 +225,13 @@ public class AdminSystemController {
     @GetMapping("/audit-logs")
     public Result<PageResult<SysAuditLogVO>> pageAuditLogs(@Valid SysAuditLogPageQuery query) {
         return Result.ok(sysAuditLogService.pageAuditLogs(query));
+    }
+
+    @AuditLog(module = "系统管理", action = "导出操作审计日志CSV")
+    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping("/audit-logs/export")
+    public void exportAuditLogs(SysAuditLogPageQuery query, HttpServletResponse response) throws IOException {
+        sysAuditLogService.exportCsv(query, response);
     }
 
     // ==================== 国际区号配置 ====================

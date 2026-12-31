@@ -3,6 +3,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { Edit, Plus, Refresh, Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import {
+  batchUpdateThirdCatalogStatus,
   createThirdGameCatalog,
   fetchGameCategories,
   fetchGameProviders,
@@ -10,7 +11,9 @@ import {
   updateThirdCatalogStatus,
   updateThirdGameCatalog
 } from '@/api/game'
+import BatchResultDialog from '@/components/BatchResultDialog.vue'
 import type {
+  BatchActionResultVO,
   GameCategoryRecord,
   GameProviderRecord,
   PageResult,
@@ -19,8 +22,12 @@ import type {
 import { extractPageList } from '@/utils/format'
 
 const loading = ref(false)
+const batchLoading = ref(false)
 const actionId = ref<string | number | null>(null)
 const tableData = ref<ThirdGameCatalogRecord[]>([])
+const selectedRows = ref<ThirdGameCatalogRecord[]>([])
+const batchResultVisible = ref(false)
+const batchResult = ref<BatchActionResultVO | null>(null)
 const categoryOptions = ref<GameCategoryRecord[]>([])
 const providerOptions = ref<GameProviderRecord[]>([])
 
@@ -194,6 +201,37 @@ async function handleToggleStatus(row: ThirdGameCatalogRecord): Promise<void> {
   }
 }
 
+function handleSelectionChange(rows: ThirdGameCatalogRecord[]): void {
+  selectedRows.value = rows
+}
+
+async function handleBatchStatus(status: 0 | 1): Promise<void> {
+  const ids = selectedRows.value.map((r) => r.id)
+  if (ids.length === 0) {
+    ElMessage.warning('请先勾选要操作的游戏')
+    return
+  }
+  const label = status === 1 ? '批量上架（恢复正常）' : '批量下架（设为维护中）'
+  try {
+    await ElMessageBox.confirm(
+      `确认对所选 ${ids.length} 款游戏执行「${label}」吗？`,
+      label,
+      { confirmButtonText: '确认执行', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  batchLoading.value = true
+  try {
+    batchResult.value = await batchUpdateThirdCatalogStatus({ ids, status })
+    batchResultVisible.value = true
+    selectedRows.value = []
+    await loadCatalog()
+  } finally {
+    batchLoading.value = false
+  }
+}
+
 onMounted(() => {
   void Promise.all([loadMetaOptions(), loadCatalog()])
 })
@@ -244,7 +282,41 @@ onMounted(() => {
       </el-button>
     </div>
 
-    <el-table v-loading="loading" :data="tableData" border stripe>
+    <div
+      v-if="selectedRows.length > 0"
+      class="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm dark:border-blue-800/60 dark:bg-blue-950/30"
+    >
+      <span class="text-slate-700 dark:text-slate-200">
+        已选 <strong>{{ selectedRows.length }}</strong> 款游戏
+      </span>
+      <el-button
+        v-perm="'game:catalog:status'"
+        type="success"
+        size="small"
+        :loading="batchLoading"
+        @click="handleBatchStatus(1)"
+      >
+        批量上架
+      </el-button>
+      <el-button
+        v-perm="'game:catalog:status'"
+        type="danger"
+        size="small"
+        :loading="batchLoading"
+        @click="handleBatchStatus(0)"
+      >
+        批量下架
+      </el-button>
+    </div>
+
+    <el-table
+      v-loading="loading"
+      :data="tableData"
+      border
+      stripe
+      @selection-change="handleSelectionChange"
+    >
+      <el-table-column type="selection" width="46" align="center" />
       <el-table-column prop="sortOrder" label="排序" width="85" align="center">
         <template #default="{ row }">{{ row.sortOrder ?? '-' }}</template>
       </el-table-column>
@@ -380,5 +452,11 @@ onMounted(() => {
         </el-button>
       </template>
     </el-dialog>
+
+    <BatchResultDialog
+      v-model="batchResultVisible"
+      title="游戏目录批量上下架结果"
+      :result="batchResult"
+    />
   </div>
 </template>

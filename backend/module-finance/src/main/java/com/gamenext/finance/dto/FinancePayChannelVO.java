@@ -32,6 +32,9 @@ public class FinancePayChannelVO {
     private Integer failThreshold;
     private Integer consecutiveFails;
     private LocalDateTime circuitOpenUntil;
+    private BigDecimal successRate1h;
+    private Integer degradedFromWeight;
+    private LocalDateTime lastAlertAt;
     private String bonusTiersJson;
     private Double successRate24h;
     private Boolean circuitOpen;

@@ -40,6 +40,8 @@ public class FinanceWithdrawOrder {
     private Long lockAdminId;
     private String lockAdminName;
     private LocalDateTime lockedAt;
+    private String riskStatus;
+    private String riskRemark;
     private String remark;
     private LocalDateTime createTime;
 }

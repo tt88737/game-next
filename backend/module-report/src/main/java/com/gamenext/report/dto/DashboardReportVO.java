@@ -25,4 +25,5 @@ public class DashboardReportVO {
     private Long pendingWithdrawCount;
     private Long pendingReplenishCount;
     private Long pendingWorkOrderCount;
+    private Long circuitOpenChannelCount;
 }

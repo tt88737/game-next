@@ -7,12 +7,15 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gamenext.common.api.MemberBriefDTO;
 import com.gamenext.common.api.MemberQueryApi;
 import com.gamenext.common.api.SysConfigQueryApi;
+import com.gamenext.common.dto.BatchActionResultVO;
 import com.gamenext.common.event.RechargeApprovedEvent;
 import com.gamenext.common.exception.BizException;
 import com.gamenext.common.exception.ErrorCode;
+import com.gamenext.common.export.CsvExportHelper;
 import com.gamenext.common.result.PageResult;
 import com.gamenext.common.security.SecurityUtils;
 import com.gamenext.finance.dto.AuditActionReq;
+import com.gamenext.finance.dto.RechargeBatchActionReq;
 import com.gamenext.finance.dto.RechargeCreateReq;
 import com.gamenext.finance.dto.RechargeOrderVO;
 import com.gamenext.finance.dto.RechargePageQuery;
@@ -27,23 +30,33 @@ import com.gamenext.finance.gateway.model.GatewayPayResult;
 import com.gamenext.finance.mapper.FinanceRechargeOrderMapper;
 import com.gamenext.finance.mapper.FinanceWalletMapper;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -60,6 +73,7 @@ public class FinanceRechargeService {
     private final MemberQueryApi memberQueryApi;
     private final SysConfigQueryApi sysConfigQueryApi;
     private final ApplicationEventPublisher eventPublisher;
+    private final PlatformTransactionManager transactionManager;
     private final ObjectMapper objectMapper;
 
     @Transactional(rollbackFor = Exception.class)
@@ -362,6 +376,122 @@ public class FinanceRechargeService {
         if (updated != 1) {
             throw new BizException(ErrorCode.ORDER_ALREADY_HANDLED);
         }
+    }
+
+    public BatchActionResultVO batchAction(RechargeBatchActionReq req) {
+        if (req.getIds() == null || req.getIds().isEmpty()) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "请选择要操作的充值订单");
+        }
+        if (req.getIds().size() > 100) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "单次批量操作最多支持 100 条");
+        }
+        String action = req.getAction().trim().toUpperCase(Locale.ROOT);
+        if (!"APPROVE".equals(action) && !"REJECT".equals(action)) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "操作类型仅支持 APPROVE 或 REJECT");
+        }
+        if ("REJECT".equals(action) && !StringUtils.hasText(req.getRemark())) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "批量驳回充值订单必须填写驳回备注");
+        }
+
+        TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
+        txTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        List<BatchActionResultVO.ItemResult> results = new ArrayList<>();
+        for (Long id : req.getIds()) {
+            try {
+                txTemplate.executeWithoutResult(status -> {
+                    AuditActionReq single = new AuditActionReq();
+                    single.setRemark(req.getRemark());
+                    if ("APPROVE".equals(action)) {
+                        approve(id, single);
+                    } else {
+                        reject(id, single);
+                    }
+                });
+                results.add(BatchActionResultVO.ItemResult.ok(id, "处理成功"));
+            } catch (Exception ex) {
+                results.add(BatchActionResultVO.ItemResult.fail(id, ex.getMessage()));
+            }
+        }
+        return BatchActionResultVO.of(results);
+    }
+
+    public void exportRechargeCsv(RechargePageQuery query, HttpServletResponse response) throws IOException {
+        List<Long> accountUserIds = StringUtils.hasText(query.getAccount())
+                ? memberQueryApi.findUserIdsByAccountLike(query.getAccount().trim()) : null;
+        List<Long> keywordUserIds = null;
+        if (StringUtils.hasText(query.getKeyword())) {
+            String kw = query.getKeyword().trim();
+            keywordUserIds = new ArrayList<>(memberQueryApi.findUserIdsByAccountLike(kw));
+            if (kw.matches("^\\d+$")) {
+                try {
+                    long kwId = Long.parseLong(kw);
+                    if (kwId > 0 && !keywordUserIds.contains(kwId)) {
+                        keywordUserIds.add(kwId);
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        List<Long> finalKeywordIds = keywordUserIds;
+        ZoneId siteZone = CsvExportHelper.resolveZoneId(sysConfigQueryApi.getString("site_timezone", "UTC"));
+        Map<Long, String> accountCache = new HashMap<>();
+        List<String> headers = List.of("订单号", "会员ID", "会员账号", "通道名称", "通道编码", "充值金额", "赠送金额", "手续费", "三方单号", "状态", "审核人", "备注", "创建时间", "审核时间");
+
+        CsvExportHelper.writeBatchedCsv(
+                response,
+                "recharge_orders.csv",
+                headers,
+                pageNo -> {
+                    if ((accountUserIds != null && accountUserIds.isEmpty())
+                            || (finalKeywordIds != null && finalKeywordIds.isEmpty())) {
+                        return Collections.emptyList();
+                    }
+                    long offset = (pageNo - 1) * CsvExportHelper.DEFAULT_BATCH_SIZE;
+                    List<FinanceRechargeOrder> batch = rechargeOrderMapper.selectList(
+                            new LambdaQueryWrapper<FinanceRechargeOrder>()
+                                    .eq(query.getUserId() != null, FinanceRechargeOrder::getUserId, query.getUserId())
+                                    .in(accountUserIds != null, FinanceRechargeOrder::getUserId, accountUserIds)
+                                    .in(finalKeywordIds != null, FinanceRechargeOrder::getUserId, finalKeywordIds)
+                                    .eq(StringUtils.hasText(query.getOrderNo()), FinanceRechargeOrder::getOrderNo, query.getOrderNo())
+                                    .eq(query.getStatus() != null, FinanceRechargeOrder::getStatus, query.getStatus())
+                                    .orderByDesc(FinanceRechargeOrder::getId)
+                                    .last("LIMIT " + CsvExportHelper.DEFAULT_BATCH_SIZE + " OFFSET " + offset)
+                    );
+                    if (!batch.isEmpty()) {
+                        Set<Long> missing = batch.stream().map(FinanceRechargeOrder::getUserId)
+                                .filter(uid -> uid != null && !accountCache.containsKey(uid))
+                                .collect(Collectors.toSet());
+                        if (!missing.isEmpty()) {
+                            memberQueryApi.batchGetMembers(missing)
+                                    .forEach((uid, m) -> accountCache.put(uid, m.getAccount()));
+                        }
+                    }
+                    return batch;
+                },
+                o -> List.of(
+                        o.getOrderNo(),
+                        o.getUserId(),
+                        accountCache.getOrDefault(o.getUserId(), ""),
+                        o.getChannelName(),
+                        o.getChannelCode(),
+                        o.getAmount() == null ? "0" : o.getAmount().toPlainString(),
+                        o.getBonusAmount() == null ? "0" : o.getBonusAmount().toPlainString(),
+                        o.getFeeAmount() == null ? "0" : o.getFeeAmount().toPlainString(),
+                        o.getThirdPartyOrderNo(),
+                        switch (o.getStatus() == null ? -1 : o.getStatus()) {
+                            case 0 -> "待审核";
+                            case 1 -> "已通过";
+                            case 2 -> "已驳回";
+                            case 3 -> "已关闭";
+                            default -> String.valueOf(o.getStatus());
+                        },
+                        o.getAuditBy(),
+                        o.getRemark(),
+                        CsvExportHelper.formatTime(o.getCreateTime(), siteZone),
+                        CsvExportHelper.formatTime(o.getAuditTime(), siteZone)
+                )
+        );
     }
 
     private String resolveClientIp() {

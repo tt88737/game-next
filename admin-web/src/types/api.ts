@@ -288,6 +288,8 @@ export interface RechargeOrder {
   auditBy?: string
   auditTime?: string
   remark?: string
+  riskStatus?: string | null
+  riskRemark?: string | null
   createTime: string
 }
 
@@ -315,6 +317,8 @@ export interface WithdrawOrder {
   auditBy?: string
   auditTime?: string
   remark?: string
+  riskStatus?: string | null
+  riskRemark?: string | null
   createTime: string
 }
 
@@ -888,6 +892,37 @@ export interface DashboardReport {
   pendingWithdrawCount?: number
   pendingReplenishCount?: number
   pendingWorkOrderCount?: number
+  circuitOpenChannelCount?: number
+}
+
+/**
+ * 轻量实时待办角标计数响应（Spec 52）
+ */
+export interface PendingCountsVO {
+  pendingRechargeCount: number
+  pendingWithdrawCount: number
+  pendingReplenishCount: number
+  pendingWorkOrderCount: number
+  circuitOpenChannelCount: number
+  totalPendingCount: number
+  pollIntervalSeconds?: number
+  serverTime?: string
+}
+
+/**
+ * 通用批量操作单条结果与汇总（Spec 52）
+ */
+export interface BatchActionItemResult {
+  id: string | number
+  success: boolean
+  message?: string | null
+}
+
+export interface BatchActionResultVO {
+  total: number
+  successCount: number
+  failCount: number
+  results: BatchActionItemResult[]
 }
 
 /**
@@ -1067,6 +1102,9 @@ export interface FinancePayChannelRecord {
   circuitOpenUntil?: string | null
   circuitOpen?: boolean | null
   successRate24h?: number | string | null
+  successRate1h?: number | string | null
+  degradedFromWeight?: number | null
+  lastAlertAt?: string | null
   sortOrder: number
   status: number
   remark?: string | null
@@ -1412,6 +1450,7 @@ export interface SameDeviceGroupRecord {
   fp?: string
   userCount?: number
   accountCount?: number
+  userIds?: Array<number | string>
   usernames?: string[] | string
   accounts?: string[] | string
   lastLoginTime?: string
@@ -1420,7 +1459,7 @@ export interface SameDeviceGroupRecord {
 /**
  * 会员黑名单类型
  */
-export type MemberBlacklistType = 'ACTIVITY' | 'BETTING'
+export type MemberBlacklistType = 'ACTIVITY' | 'BETTING' | 'WITHDRAW'
 
 /**
  * 会员黑名单记录
@@ -2169,7 +2208,7 @@ export interface CreateReplenishmentParams {
 
 export interface AuditReplenishmentParams {
   action: 'APPROVE' | 'REJECT'
-  remark?: string
+  auditRemark?: string
 }
 
 export interface OpsWorkOrderConfigRecord {
@@ -2704,4 +2743,41 @@ export interface SaveOpsSitePartnerParams {
   linkUrl?: string
   sortOrder: number
   status: number
+}
+
+/**
+ * ==================== Spec 52：Batch 2 商业闭环收口配置类型 ====================
+ */
+
+export interface FirstLossBackConfig {
+  enabled: boolean
+  rate: number | string
+  maxAmount: number | string
+  minRecharge: number | string
+  minLoss: number | string
+  turnoverMultiplier: number | string
+  autoPayoutEnabled: boolean
+}
+
+export interface FirstLossBackRunResult {
+  scanned?: number
+  paidCount?: number
+  paidAmount?: string | number
+  skipped?: boolean
+  reason?: string
+}
+
+export interface PayChannelCircuitConfig {
+  enabled: boolean
+  minRate: number | string
+  minSamples: number
+  cooldownMinutes: number
+  tgAlertEnabled: boolean
+  tgChatId?: string
+}
+
+export interface AgentMentorConfig {
+  enabled: boolean
+  label: string
+  url: string
 }

@@ -1,17 +1,21 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref, watch } from 'vue'
-import { Delete, Plus, Refresh, Search } from '@element-plus/icons-vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { Delete, Download, Plus, Refresh, Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import {
+  batchSameDeviceAction,
   createMemberBlacklist,
   deleteMemberBlacklist,
   fetchMemberBlacklist,
   fetchMemberLoginLogs,
   fetchSameDeviceRisk,
-  fetchSameIpGroups
+  fetchSameIpGroups,
+  type SameDeviceBatchActionType
 } from '@/api/member'
+import BatchResultDialog from '@/components/BatchResultDialog.vue'
 import MemberQuickDrawer from '@/components/MemberQuickDrawer.vue'
 import type {
+  BatchActionResultVO,
   MemberBlacklistRecord,
   MemberBlacklistType,
   MemberLoginLogRecord,
@@ -19,6 +23,7 @@ import type {
   SameDeviceGroupRecord,
   SameIpGroupRecord
 } from '@/types/api'
+import { downloadCsvWithAuth } from '@/utils/download'
 import { extractPageList, formatDateTime } from '@/utils/format'
 
 const activeTab = ref<'login-logs' | 'same-ip' | 'same-device' | 'blacklist'>('login-logs')
@@ -41,13 +46,33 @@ const sameIpData = ref<SameIpGroupRecord[]>([])
 // Tab 3: 同设备指纹关联排查
 const sameDeviceLoading = ref(false)
 const sameDeviceData = ref<SameDeviceGroupRecord[]>([])
+const selectedDeviceRows = ref<SameDeviceGroupRecord[]>([])
+const deviceBatchLoading = ref(false)
+const batchResultVisible = ref(false)
+const batchResult = ref<BatchActionResultVO | null>(null)
+
+const selectedDeviceUserIds = computed<number[]>(() => {
+  const set = new Set<number>()
+  for (const row of selectedDeviceRows.value) {
+    if (Array.isArray(row.userIds)) {
+      for (const rawId of row.userIds) {
+        const num = Number(rawId)
+        if (Number.isInteger(num) && num > 0) {
+          set.add(num)
+        }
+      }
+    }
+  }
+  return Array.from(set)
+})
 
 // 会员快捷抽屉
 const quickDrawerVisible = ref(false)
 const quickDrawerAccount = ref('')
 
-// Tab 3: 黑白名单管理
+// Tab 4: 黑白名单管理
 const blacklistLoading = ref(false)
+const blacklistExporting = ref(false)
 const blacklistData = ref<MemberBlacklistRecord[]>([])
 const blacklistTotal = ref(0)
 const blacklistQuery = reactive({
@@ -95,6 +120,7 @@ function getBlacklistType(row: MemberBlacklistRecord): MemberBlacklistType | str
 function getBlacklistTypeLabel(type: string): string {
   if (type === 'ACTIVITY') return '活动黑名单'
   if (type === 'BETTING') return '投注黑名单'
+  if (type === 'WITHDRAW') return '提现风控观察'
   return type || '-'
 }
 
@@ -160,6 +186,70 @@ function openBlacklistForAccount(account: string): void {
   form.reason = '同设备指纹多账号关联风控'
   dialogVisible.value = true
   formRef.value?.clearValidate()
+}
+
+function handleDeviceSelectionChange(rows: SameDeviceGroupRecord[]): void {
+  selectedDeviceRows.value = rows
+}
+
+async function handleDeviceBatchAction(action: SameDeviceBatchActionType): Promise<void> {
+  const userIds = selectedDeviceUserIds.value
+  if (userIds.length === 0) {
+    ElMessage.warning('所选记录未包含有效会员 ID，请刷新后重试')
+    return
+  }
+  const labelMap: Record<SameDeviceBatchActionType, string> = {
+    BLACKLIST_ACTIVITY: '批量加入活动黑名单',
+    BLACKLIST_BETTING: '批量加入投注黑名单',
+    BLACKLIST_BOTH: '批量双拉黑（活动+投注）',
+    FREEZE_WITHDRAW_WATCH: '批量标记提现冻结观察'
+  }
+  let reason = '同设备指纹多账号关联风控'
+  try {
+    const { value } = await ElMessageBox.prompt(
+      `将对所选设备关联的 ${userIds.length} 个去重会员执行「${labelMap[action]}」，可补充原因备注：`,
+      labelMap[action],
+      {
+        confirmButtonText: '确认执行',
+        cancelButtonText: '取消',
+        inputValue: reason,
+        inputPlaceholder: '请输入风控处置原因'
+      }
+    )
+    reason = (value || reason).trim()
+  } catch {
+    return
+  }
+
+  deviceBatchLoading.value = true
+  try {
+    batchResult.value = await batchSameDeviceAction({
+      userIds,
+      action,
+      reason: reason || undefined
+    })
+    batchResultVisible.value = true
+    selectedDeviceRows.value = []
+    await loadBlacklist()
+  } finally {
+    deviceBatchLoading.value = false
+  }
+}
+
+async function handleExportBlacklistCsv(): Promise<void> {
+  blacklistExporting.value = true
+  try {
+    await downloadCsvWithAuth(
+      '/admin/member/risk/blacklist/export',
+      {
+        username: blacklistQuery.username.trim() || undefined,
+        blockType: blacklistQuery.blockType || undefined
+      },
+      'risk-blacklist.csv'
+    )
+  } finally {
+    blacklistExporting.value = false
+  }
 }
 
 async function loadBlacklist(): Promise<void> {
@@ -372,7 +462,61 @@ onMounted(() => {
           </el-button>
         </div>
 
-        <el-table v-loading="sameDeviceLoading" :data="sameDeviceData" border stripe>
+        <div
+          v-if="selectedDeviceRows.length > 0"
+          class="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm dark:border-rose-800/60 dark:bg-rose-950/30"
+        >
+          <span class="text-slate-700 dark:text-slate-200">
+            已选 <strong>{{ selectedDeviceRows.length }}</strong> 条设备记录（关联去重会员
+            <strong>{{ selectedDeviceUserIds.length }}</strong> 个）
+          </span>
+          <el-button
+            v-perm="'member:risk:save'"
+            type="warning"
+            size="small"
+            :loading="deviceBatchLoading"
+            @click="handleDeviceBatchAction('BLACKLIST_ACTIVITY')"
+          >
+            批量活动拉黑
+          </el-button>
+          <el-button
+            v-perm="'member:risk:save'"
+            type="danger"
+            size="small"
+            :loading="deviceBatchLoading"
+            @click="handleDeviceBatchAction('BLACKLIST_BETTING')"
+          >
+            批量投注拉黑
+          </el-button>
+          <el-button
+            v-perm="'member:risk:save'"
+            type="danger"
+            size="small"
+            plain
+            :loading="deviceBatchLoading"
+            @click="handleDeviceBatchAction('BLACKLIST_BOTH')"
+          >
+            批量双拉黑
+          </el-button>
+          <el-button
+            v-perm="'member:risk:save'"
+            type="primary"
+            size="small"
+            :loading="deviceBatchLoading"
+            @click="handleDeviceBatchAction('FREEZE_WITHDRAW_WATCH')"
+          >
+            提现冻结观察
+          </el-button>
+        </div>
+
+        <el-table
+          v-loading="sameDeviceLoading"
+          :data="sameDeviceData"
+          border
+          stripe
+          @selection-change="handleDeviceSelectionChange"
+        >
+          <el-table-column type="selection" width="46" align="center" />
           <el-table-column label="设备指纹 Hash" min-width="220" show-overflow-tooltip>
             <template #default="{ row }">
               <span class="font-mono text-xs">
@@ -437,9 +581,18 @@ onMounted(() => {
           >
             <el-option label="活动黑名单" value="ACTIVITY" />
             <el-option label="投注黑名单" value="BETTING" />
+            <el-option label="提现风控观察" value="WITHDRAW" />
           </el-select>
           <el-button type="primary" :icon="Search" @click="handleBlacklistSearch">查询</el-button>
           <el-button :icon="Refresh" @click="handleBlacklistReset">重置</el-button>
+          <el-button
+            v-perm="'member:risk:list'"
+            :icon="Download"
+            :loading="blacklistExporting"
+            @click="handleExportBlacklistCsv"
+          >
+            导出 CSV
+          </el-button>
           <el-button
             v-perm="'member:risk:save'"
             type="primary"
@@ -460,7 +613,11 @@ onMounted(() => {
           <el-table-column label="限制类型" width="140" align="center">
             <template #default="{ row }">
               <el-tag
-                :type="getBlacklistType(row) === 'BETTING' ? 'danger' : 'warning'"
+                :type="
+                  getBlacklistType(row) === 'BETTING' || getBlacklistType(row) === 'WITHDRAW'
+                    ? 'danger'
+                    : 'warning'
+                "
                 size="small"
               >
                 {{ getBlacklistTypeLabel(getBlacklistType(row)) }}
@@ -520,6 +677,7 @@ onMounted(() => {
           <el-select v-model="form.blockType" style="width: 100%">
             <el-option label="活动黑名单 (ACTIVITY)" value="ACTIVITY" />
             <el-option label="投注黑名单 (BETTING)" value="BETTING" />
+            <el-option label="提现风控观察 (WITHDRAW)" value="WITHDRAW" />
           </el-select>
         </el-form-item>
         <el-form-item label="拉黑原因" prop="reason">
@@ -538,5 +696,11 @@ onMounted(() => {
     </el-dialog>
 
     <MemberQuickDrawer v-model="quickDrawerVisible" :account="quickDrawerAccount" />
+
+    <BatchResultDialog
+      v-model="batchResultVisible"
+      title="同设备关联批量风控结果"
+      :result="batchResult"
+    />
   </div>
 </template>

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import Decimal from 'decimal.js'
-import { Refresh, Search } from '@element-plus/icons-vue'
+import { Download, Refresh, Search } from '@element-plus/icons-vue'
 import { fetchThirdBets, fetchThirdTxs } from '@/api/game'
 import type { PageResult, ThirdBetRecord, ThirdTxRecord } from '@/types/api'
+import { downloadCsvWithAuth } from '@/utils/download'
 import { extractPageList, formatAmount, formatDateTime } from '@/utils/format'
 
 const activeTab = ref<'bets' | 'txs'>('bets')
@@ -28,6 +29,7 @@ const TX_ACTION_OPTIONS = [
 
 // ==================== Tab 1: 三方游戏注单明细 ====================
 const betsLoading = ref(false)
+const betsExporting = ref(false)
 const betsList = ref<ThirdBetRecord[]>([])
 const betsTotal = ref(0)
 
@@ -108,6 +110,26 @@ function handleBetReset(): void {
   betQuery.outcome = ''
   betQuery.pageNo = 1
   void loadBets()
+}
+
+async function handleExportThirdBetsCsv(): Promise<void> {
+  betsExporting.value = true
+  try {
+    await downloadCsvWithAuth(
+      '/admin/game/third/bets/export',
+      {
+        categoryCode: betQuery.categoryCode || undefined,
+        providerCode: betQuery.providerCode.trim() || undefined,
+        gameCode: betQuery.gameCode.trim() || undefined,
+        username: betQuery.account.trim() || undefined,
+        roundOrderNo: betQuery.roundOrderNo.trim() || undefined,
+        outcome: betQuery.outcome || undefined
+      },
+      'third-bets.csv'
+    )
+  } finally {
+    betsExporting.value = false
+  }
 }
 
 // ==================== Tab 2: 无缝钱包交易流水 ====================
@@ -240,6 +262,14 @@ onMounted(() => {
           </el-select>
           <el-button type="primary" :icon="Search" @click="handleBetSearch">查询</el-button>
           <el-button :icon="Refresh" @click="handleBetReset">重置</el-button>
+          <el-button
+            v-perm="'game:thirdbet:list'"
+            :icon="Download"
+            :loading="betsExporting"
+            @click="handleExportThirdBetsCsv"
+          >
+            导出 CSV
+          </el-button>
         </div>
 
         <el-table v-loading="betsLoading" :data="betsList" border stripe>

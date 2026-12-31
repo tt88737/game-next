@@ -1,6 +1,7 @@
 package com.gamenext.finance.controller;
 
 import com.gamenext.common.audit.AuditLog;
+import com.gamenext.common.dto.BatchActionResultVO;
 import com.gamenext.common.result.PageResult;
 import com.gamenext.common.result.Result;
 import com.gamenext.finance.dto.*;
@@ -13,11 +14,13 @@ import com.gamenext.finance.service.FinancePayChannelService;
 import com.gamenext.finance.service.FinanceRechargeService;
 import com.gamenext.finance.service.FinanceWalletService;
 import com.gamenext.finance.service.FinanceWithdrawService;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.io.IOException;
 import java.util.List;
 
 @RestController
@@ -55,6 +58,20 @@ public class AdminFinanceController {
         return Result.ok(rechargeService.pageAdminOrders(query));
     }
 
+    @AuditLog(module = "财务管理", action = "导出充值订单CSV")
+    @PreAuthorize("@perm.has('finance:recharge:list')")
+    @GetMapping("/recharge/export")
+    public void exportRecharge(RechargePageQuery query, HttpServletResponse response) throws IOException {
+        rechargeService.exportRechargeCsv(query, response);
+    }
+
+    @AuditLog(module = "财务管理", action = "批量审核充值订单")
+    @PreAuthorize("@perm.has('finance:recharge:audit')")
+    @PostMapping("/recharge/batch-action")
+    public Result<BatchActionResultVO> batchRechargeAction(@Valid @RequestBody RechargeBatchActionReq req) {
+        return Result.ok(rechargeService.batchAction(req));
+    }
+
     @AuditLog(module = "财务管理", action = "审核通过充值订单")
     @PreAuthorize("@perm.has('finance:recharge:audit')")
     @PostMapping("/recharge/{id}/approve")
@@ -77,6 +94,20 @@ public class AdminFinanceController {
     @GetMapping("/withdraw/page")
     public Result<PageResult<WithdrawOrderVO>> withdrawPage(@Valid WithdrawPageQuery query) {
         return Result.ok(withdrawService.pageAdminOrders(query));
+    }
+
+    @AuditLog(module = "财务管理", action = "导出提现订单CSV")
+    @PreAuthorize("@perm.has('finance:withdraw:list')")
+    @GetMapping("/withdraw/export")
+    public void exportWithdraw(WithdrawPageQuery query, HttpServletResponse response) throws IOException {
+        withdrawService.exportWithdrawCsv(query, response);
+    }
+
+    @AuditLog(module = "财务管理", action = "批量处置提现订单")
+    @PreAuthorize("@perm.has('finance:withdraw:audit')")
+    @PostMapping("/withdraw/batch-action")
+    public Result<BatchActionResultVO> batchWithdrawAction(@Valid @RequestBody WithdrawBatchActionReq req) {
+        return Result.ok(withdrawService.batchAction(req));
     }
 
     @AuditLog(module = "财务管理", action = "审核通过提现订单")
@@ -133,6 +164,13 @@ public class AdminFinanceController {
         return Result.ok(walletService.pageAdminLedgers(query));
     }
 
+    @AuditLog(module = "财务管理", action = "导出账变流水CSV")
+    @PreAuthorize("@perm.has('finance:ledger:list')")
+    @GetMapping("/ledger/export")
+    public void exportLedger(LedgerPageQuery query, HttpServletResponse response) throws IOException {
+        walletService.exportLedgerCsv(query, response);
+    }
+
     @PreAuthorize("@perm.has('finance:channel:list')")
     @GetMapping("/channels")
     public Result<List<FinancePayChannelVO>> listChannels() {
@@ -167,6 +205,19 @@ public class AdminFinanceController {
     public Result<Void> resetChannelCircuit(@PathVariable("id") Long id) {
         payChannelService.resetCircuit(id);
         return Result.ok();
+    }
+
+    @PreAuthorize("@perm.has('finance:channel:list')")
+    @GetMapping("/channels/circuit-config")
+    public Result<ChannelCircuitConfigDTO> getChannelCircuitConfig() {
+        return Result.ok(payChannelService.getCircuitConfig());
+    }
+
+    @AuditLog(module = "财务管理", action = "更新支付通道1h熔断配置")
+    @PreAuthorize("@perm.has('finance:channel:save')")
+    @PutMapping("/channels/circuit-config")
+    public Result<ChannelCircuitConfigDTO> updateChannelCircuitConfig(@Valid @RequestBody ChannelCircuitConfigDTO req) {
+        return Result.ok(payChannelService.updateCircuitConfig(req));
     }
 
     @PreAuthorize("@perm.has('finance:notify:list')")

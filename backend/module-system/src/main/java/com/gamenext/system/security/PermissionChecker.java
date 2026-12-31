@@ -1,5 +1,6 @@
 package com.gamenext.system.security;
 
+import com.gamenext.common.api.PermissionQueryApi;
 import com.gamenext.common.security.SecurityUtils;
 import com.gamenext.system.entity.SysMenu;
 import com.gamenext.system.mapper.SysMenuMapper;
@@ -14,9 +15,14 @@ import java.util.List;
  */
 @Component("perm")
 @RequiredArgsConstructor
-public class PermissionChecker {
+public class PermissionChecker implements PermissionQueryApi {
 
     private final SysMenuMapper sysMenuMapper;
+
+    @Override
+    public boolean hasPermission(String permission) {
+        return has(permission);
+    }
 
     public boolean has(String permission) {
         if (!StringUtils.hasText(permission)) {

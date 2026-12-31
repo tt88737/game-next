@@ -1,22 +1,26 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Document, Edit, Plus, Refresh, RefreshRight, Search } from '@element-plus/icons-vue'
+import { Document, Edit, Plus, Refresh, RefreshRight, Search, Setting } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import {
   createFinanceChannel,
   fetchFinanceChannels,
+  fetchPayChannelCircuitConfig,
   fetchPaymentProfiles,
   resetFinanceChannelCircuit,
-  updateFinanceChannel
+  updateFinanceChannel,
+  updatePayChannelCircuitConfig
 } from '@/api/finance'
 import { formatRatePercent } from '@/api/growth'
+import { usePendingTodosStore } from '@/stores/pendingTodos'
 import type {
   FinanceBizScene,
   FinanceChannelType,
   FinanceGatewayCode,
   FinancePayChannelRecord,
   PageResult,
+  PayChannelCircuitConfig,
   PaymentProfileRecord
 } from '@/types/api'
 import { extractPageList, formatAmount, formatDateTime } from '@/utils/format'
@@ -85,10 +89,32 @@ const FALLBACK_PAYMENT_PROFILES: PaymentProfileRecord[] = FALLBACK_PAYMENT_PROFI
 )
 
 const router = useRouter()
+const pendingTodosStore = usePendingTodosStore()
 const loading = ref(false)
 const rawList = ref<FinancePayChannelRecord[]>([])
 const paymentProfiles = ref<PaymentProfileRecord[]>([...FALLBACK_PAYMENT_PROFILES])
 const profilesLoaded = ref(false)
+
+// 1h 成功率自动熔断与 TG 告警配置
+const circuitDialogVisible = ref(false)
+const circuitConfigLoading = ref(false)
+const circuitConfigSaving = ref(false)
+const circuitConfig = reactive<PayChannelCircuitConfig>({
+  enabled: true,
+  minRate: 60,
+  minSamples: 10,
+  cooldownMinutes: 30,
+  tgAlertEnabled: true,
+  tgChatId: ''
+})
+const circuitForm = reactive<PayChannelCircuitConfig>({
+  enabled: true,
+  minRate: 60,
+  minSamples: 10,
+  cooldownMinutes: 30,
+  tgAlertEnabled: true,
+  tgChatId: ''
+})
 
 const query = reactive({
   keyword: '',
@@ -325,13 +351,78 @@ function formatSuccessRate(rate: number | string | null | undefined): {
   if (rate === null || rate === undefined || rate === '') {
     return { text: '-', type: 'info' }
   }
-  const num = Number(rate)
-  if (Number.isNaN(num)) return { text: '-', type: 'info' }
-  const pct = num <= 1 ? num * 100 : num
+  const pct = Number(rate)
+  if (Number.isNaN(pct)) return { text: '-', type: 'info' }
   const text = `${pct.toFixed(1)}%`
   if (pct >= 90) return { text, type: 'success' }
   if (pct >= 70) return { text, type: 'warning' }
   return { text, type: 'danger' }
+}
+
+function formatSuccessRate1h(rate: number | string | null | undefined): {
+  text: string
+  type: 'success' | 'warning' | 'danger' | 'info'
+  belowThreshold: boolean
+} {
+  if (rate === null || rate === undefined || rate === '') {
+    return { text: '-', type: 'info', belowThreshold: false }
+  }
+  const pct = Number(rate)
+  if (Number.isNaN(pct)) return { text: '-', type: 'info', belowThreshold: false }
+  const minRate = Number(circuitConfig.minRate ?? 60)
+  const belowThreshold = Number.isFinite(minRate) && pct < minRate
+  const text = `${pct.toFixed(1)}%`
+  if (belowThreshold) return { text, type: 'danger', belowThreshold: true }
+  if (pct >= 90) return { text, type: 'success', belowThreshold: false }
+  return { text, type: 'warning', belowThreshold: false }
+}
+
+async function loadCircuitConfig(): Promise<void> {
+  circuitConfigLoading.value = true
+  try {
+    const res = await fetchPayChannelCircuitConfig()
+    if (res) {
+      circuitConfig.enabled = Boolean(res.enabled)
+      circuitConfig.minRate = Number(res.minRate ?? 60)
+      circuitConfig.minSamples = Number(res.minSamples ?? 10)
+      circuitConfig.cooldownMinutes = Number(res.cooldownMinutes ?? 30)
+      circuitConfig.tgAlertEnabled = Boolean(res.tgAlertEnabled)
+      circuitConfig.tgChatId = res.tgChatId || ''
+    }
+  } catch {
+    // 忽略初始拉取异常，保持默认阈值显示
+  } finally {
+    circuitConfigLoading.value = false
+  }
+}
+
+function openCircuitConfigDialog(): void {
+  circuitForm.enabled = circuitConfig.enabled
+  circuitForm.minRate = Number(circuitConfig.minRate ?? 60)
+  circuitForm.minSamples = Number(circuitConfig.minSamples ?? 10)
+  circuitForm.cooldownMinutes = Number(circuitConfig.cooldownMinutes ?? 30)
+  circuitForm.tgAlertEnabled = circuitConfig.tgAlertEnabled
+  circuitForm.tgChatId = circuitConfig.tgChatId || ''
+  circuitDialogVisible.value = true
+}
+
+async function saveCircuitConfig(): Promise<void> {
+  circuitConfigSaving.value = true
+  try {
+    await updatePayChannelCircuitConfig({
+      enabled: circuitForm.enabled,
+      minRate: Number(circuitForm.minRate),
+      minSamples: Number(circuitForm.minSamples),
+      cooldownMinutes: Number(circuitForm.cooldownMinutes),
+      tgAlertEnabled: circuitForm.tgAlertEnabled,
+      tgChatId: (circuitForm.tgChatId || '').trim()
+    })
+    ElMessage.success('1h 熔断与告警配置已保存')
+    circuitDialogVisible.value = false
+    await loadCircuitConfig()
+  } finally {
+    circuitConfigSaving.value = false
+  }
 }
 
 function hasBonusTiers(jsonStr?: string | null): boolean {
@@ -360,6 +451,7 @@ async function handleResetCircuit(row: FinancePayChannelRecord): Promise<void> {
     await resetFinanceChannelCircuit(row.id)
     ElMessage.success('通道熔断已恢复')
     await loadChannels()
+    void pendingTodosStore.refreshOnce()
   } finally {
     resettingId.value = null
   }
@@ -659,6 +751,7 @@ async function handleSubmit(): Promise<void> {
 onMounted(() => {
   void loadChannels()
   void loadPaymentProfiles()
+  void loadCircuitConfig()
 })
 </script>
 
@@ -704,12 +797,34 @@ onMounted(() => {
       <el-button :icon="Document" @click="router.push('/finance/notify-logs')">
         三方回调日志
       </el-button>
+      <el-button
+        v-perm="'finance:channel:save'"
+        type="warning"
+        plain
+        :icon="Setting"
+        @click="openCircuitConfigDialog"
+      >
+        1h 熔断与告警配置
+      </el-button>
     </div>
 
     <el-table v-loading="loading" :data="tableData" border stripe>
       <el-table-column prop="sortOrder" label="排序" width="60" align="center" />
-      <el-table-column label="权重" width="65" align="center">
-        <template #default="{ row }">{{ row.weight ?? 100 }}</template>
+      <el-table-column label="权重" width="90" align="center">
+        <template #default="{ row }">
+          <div class="flex flex-col items-center gap-0.5">
+            <span>{{ row.weight ?? 100 }}</span>
+            <el-tooltip
+              v-if="row.degradedFromWeight !== null && row.degradedFromWeight !== undefined"
+              :content="`原权重 ${row.degradedFromWeight}，触发熔断已自动降权至 ${row.weight ?? 1}，恢复熔断后自动还原`"
+              placement="top"
+            >
+              <el-tag size="small" type="danger" effect="plain">
+                原:{{ row.degradedFromWeight }}
+              </el-tag>
+            </el-tooltip>
+          </div>
+        </template>
       </el-table-column>
       <el-table-column label="通道名称 / 编码" min-width="155" show-overflow-tooltip>
         <template #default="{ row }">
@@ -749,11 +864,25 @@ onMounted(() => {
           <div class="rate-sub">费率 {{ formatRatePercent(row.feeRate || 0) }}</div>
         </template>
       </el-table-column>
-      <el-table-column label="近24h成功率" width="105" align="center">
+      <el-table-column label="近1h / 24h成功率" width="135" align="center">
         <template #default="{ row }">
-          <el-tag :type="formatSuccessRate(row.successRate24h).type" size="small" effect="plain">
-            {{ formatSuccessRate(row.successRate24h).text }}
-          </el-tag>
+          <div class="flex flex-col items-center gap-1">
+            <el-tooltip
+              :content="`近1h阈值: ${circuitConfig.minRate}%${row.lastAlertAt ? ' | 上次告警: ' + formatDateTime(row.lastAlertAt) : ''}`"
+              placement="top"
+            >
+              <el-tag
+                :type="formatSuccessRate1h(row.successRate1h).type"
+                :effect="formatSuccessRate1h(row.successRate1h).belowThreshold ? 'dark' : 'plain'"
+                size="small"
+              >
+                1h: {{ formatSuccessRate1h(row.successRate1h).text }}
+              </el-tag>
+            </el-tooltip>
+            <el-tag :type="formatSuccessRate(row.successRate24h).type" size="small" effect="plain">
+              24h: {{ formatSuccessRate(row.successRate24h).text }}
+            </el-tag>
+          </div>
         </template>
       </el-table-column>
       <el-table-column label="熔断状态" width="105" align="center">
@@ -1066,6 +1195,72 @@ onMounted(() => {
         <el-button @click="dialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="submitting" @click="handleSubmit">
           {{ dialogMode === 'create' ? '确认新增' : '保存修改' }}
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="circuitDialogVisible"
+      title="1h 成功率自动熔断与 Telegram 告警配置"
+      width="500px"
+      destroy-on-close
+    >
+      <div v-loading="circuitConfigLoading">
+        <el-alert
+          type="warning"
+          :closable="false"
+          show-icon
+          style="margin-bottom: 14px"
+          title="后台每 5 分钟巡检一次各支付通道近 1 小时订单成功率。达到最小样本量且低于阈值时自动降权至 1 并触发熔断与告警；恢复熔断后还原原权重。"
+        />
+        <el-form label-width="150px">
+          <el-form-item label="开启 1h 自动熔断">
+            <el-switch v-model="circuitForm.enabled" active-text="开启" inactive-text="关闭" />
+          </el-form-item>
+          <el-form-item label="成功率熔断阈值(%)">
+            <el-input-number
+              v-model="circuitForm.minRate"
+              :min="1"
+              :max="100"
+              :precision="2"
+              :step="5"
+              style="width: 100%"
+            />
+          </el-form-item>
+          <el-form-item label="最小统计样本量">
+            <el-input-number
+              v-model="circuitForm.minSamples"
+              :min="1"
+              :max="10000"
+              :step="5"
+              style="width: 100%"
+            />
+          </el-form-item>
+          <el-form-item label="告警冷却时间(分钟)">
+            <el-input-number
+              v-model="circuitForm.cooldownMinutes"
+              :min="1"
+              :max="1440"
+              :step="5"
+              style="width: 100%"
+            />
+          </el-form-item>
+          <el-form-item label="开启 TG 告警通知">
+            <el-switch v-model="circuitForm.tgAlertEnabled" active-text="开启" inactive-text="关闭" />
+          </el-form-item>
+          <el-form-item label="TG 告警群 Chat ID">
+            <el-input
+              v-model="circuitForm.tgChatId"
+              placeholder="可选，如 -1001234567890（未配置时自动降级日志记录）"
+              clearable
+            />
+          </el-form-item>
+        </el-form>
+      </div>
+      <template #footer>
+        <el-button @click="circuitDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="circuitConfigSaving" @click="saveCircuitConfig">
+          保存配置
         </el-button>
       </template>
     </el-dialog>

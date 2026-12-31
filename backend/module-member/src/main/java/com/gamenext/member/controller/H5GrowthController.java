@@ -42,9 +42,10 @@ public class H5GrowthController {
     public Result<SubordinatePageVO> teamSubordinates(
             @RequestParam(name = "level", required = false) Integer level,
             @RequestParam(name = "onlyUnrecharged", required = false) Boolean onlyUnrecharged,
+            @RequestParam(name = "filter", required = false) String filter,
             @RequestParam(name = "page", defaultValue = "1") long page,
             @RequestParam(name = "size", defaultValue = "10") long size) {
-        return Result.ok(growthService.getSubordinates(level, page, size, onlyUnrecharged));
+        return Result.ok(growthService.getSubordinates(level, page, size, onlyUnrecharged, filter));
     }
 
     @GetMapping("/posters")

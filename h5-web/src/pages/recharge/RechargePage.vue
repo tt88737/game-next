@@ -14,6 +14,34 @@
       </div>
 
       <div class="gold-card form-card">
+        <div v-if="showFirstLossBackBanner" class="first-loss-banner">
+          <div class="first-loss-banner__head">
+            <span class="first-loss-banner__pill">
+              <van-icon name="shield-o" />
+              {{ t('recharge.firstLossBackTag') }}
+            </span>
+            <span class="first-loss-banner__title">
+              {{
+                t('recharge.firstLossBackBadge', {
+                  rate: firstLossRatePercent,
+                  symbol: currencySymbol,
+                  max: formatMoney(firstLossBack.maxAmount),
+                })
+              }}
+            </span>
+          </div>
+          <div class="first-loss-banner__sub">
+            {{
+              t('recharge.firstLossBackSub', {
+                symbol: currencySymbol,
+                minRecharge: formatMoney(firstLossBack.minRecharge),
+                minLoss: formatMoney(firstLossBack.minLoss),
+                turnover: firstLossTurnoverText,
+              })
+            }}
+          </div>
+        </div>
+
         <div class="card-title">{{ t('recharge.selectChannel') }}</div>
         <div class="channel-grid">
           <button
@@ -392,8 +420,10 @@ import {
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { showSuccessToast, showToast } from 'vant';
+import { activityApi } from '@/api/activity';
 import { financeApi } from '@/api/finance';
 import type { H5PayChannelItem, RechargeOrderItem, WalletInfo } from '@/api/types';
+import { usePublicConfig } from '@/shared/config/publicConfig';
 import { useI18n } from '@/shared/i18n';
 import { hapticLight, hapticSuccess } from '@/shared/native/capacitorBridge';
 import AppSkeleton from '@/shared/ui/AppSkeleton.vue';
@@ -414,6 +444,29 @@ import { ApiError } from '@/utils/http';
 const { t } = useI18n();
 const authStore = useAuthStore();
 const router = useRouter();
+const { firstLossBack, refreshPublicConfig } = usePublicConfig();
+const firstRechargeAmount = ref<string | null>(null);
+const hasApprovedOrder = computed(() => orders.value.some((item) => item.status === 1));
+const hasFirstRecharged = computed(() => {
+  if (firstRechargeAmount.value !== null && toDecimal(firstRechargeAmount.value).gt(0)) {
+    return true;
+  }
+  return hasApprovedOrder.value;
+});
+const showFirstLossBackBanner = computed(
+  () => firstLossBack.value.enabled && !hasFirstRecharged.value,
+);
+const firstLossRatePercent = computed(() => {
+  const raw = toDecimal(firstLossBack.value.rate);
+  if (raw.lte(0)) return '0';
+  return raw.lte(1)
+    ? raw.mul(100).toDecimalPlaces(2).toString()
+    : raw.toDecimalPlaces(2).toString();
+});
+const firstLossTurnoverText = computed(() => {
+  const raw = toDecimal(firstLossBack.value.turnoverMultiplier);
+  return raw.gt(0) ? raw.toDecimalPlaces(2).toString() : '1';
+});
 const activeUsdtRate = computed(() => {
   const rate = toDecimal(usdtExchangeRate.value);
   return rate.gt(0) ? usdtExchangeRate.value : '7.25';
@@ -755,8 +808,25 @@ async function refreshOrders(): Promise<void> {
   await Promise.all([fetchWallet(), fetchOrders(1, false)]);
 }
 
+async function fetchFirstRechargeStatus(): Promise<void> {
+  const epochSnapshot = authStore.sessionEpoch;
+  try {
+    const info = await activityApi.getFirstRechargeInfo();
+    if (epochSnapshot !== authStore.sessionEpoch) return;
+    firstRechargeAmount.value = String(info?.firstRechargeAmount ?? '0');
+  } catch {
+    // 接口异常时回退为根据当前订单列表判断是否已首充
+  }
+}
+
 async function refreshPageData(): Promise<void> {
-  await Promise.all([fetchWallet(), fetchPayChannels(), fetchOrders(1, false)]);
+  await Promise.all([
+    refreshPublicConfig(),
+    fetchWallet(),
+    fetchPayChannels(),
+    fetchOrders(1, false),
+    fetchFirstRechargeStatus(),
+  ]);
 }
 
 async function loadMore(): Promise<void> {
@@ -994,6 +1064,50 @@ onUnmounted(() => {
 
 .form-card {
   padding: 16px;
+}
+
+.first-loss-banner {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-accent-soft);
+  border: 1px solid var(--border-gold);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.first-loss-banner__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.first-loss-banner__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--gold-gradient);
+  color: var(--text-on-primary);
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.first-loss-banner__title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gold-light);
+  line-height: 1.35;
+}
+
+.first-loss-banner__sub {
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.4;
 }
 
 .card-title {

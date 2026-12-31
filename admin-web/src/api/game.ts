@@ -1,5 +1,6 @@
 import { http } from '@/utils/http'
 import type {
+  BatchActionResultVO,
   BatchUpdateLotteryPlaysParams,
   CreateGameCategoryParams,
   CreateGameProviderParams,
@@ -541,5 +542,23 @@ export function fetchThirdHighWinAlerts(
   return http.get<PageResult<ThirdHighWinAlertRecord> | ThirdHighWinAlertRecord[]>(
     '/admin/game/third/high-win-alerts',
     { params }
+  )
+}
+
+export interface BatchThirdCatalogStatusParams {
+  ids: Array<string | number>
+  status: 0 | 1
+}
+
+/**
+ * 批量上架 / 下架三方游戏目录
+ */
+export function batchUpdateThirdCatalogStatus(
+  data: BatchThirdCatalogStatusParams
+): Promise<BatchActionResultVO> {
+  return http.post<BatchActionResultVO, BatchThirdCatalogStatusParams>(
+    '/admin/game/third/catalog/batch-status',
+    data,
+    { noMutationReplay: true }
   )
 }

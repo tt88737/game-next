@@ -5,12 +5,15 @@ import { ElConfigProvider, ElMessage } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
+import { usePendingTodosStore } from '@/stores/pendingTodos'
 
 const router = useRouter()
 const authStore = useAuthStore()
+const pendingTodosStore = usePendingTodosStore()
 useAppStore()
 
 function handleUnauthorized(): void {
+  pendingTodosStore.stopPolling(true)
   authStore.logout()
   if (router.currentRoute.value.path !== '/login') {
     ElMessage.warning('登录会话已失效，请重新登录')

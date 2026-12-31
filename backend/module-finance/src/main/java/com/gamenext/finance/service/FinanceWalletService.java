@@ -4,10 +4,12 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.gamenext.common.api.MemberBriefDTO;
 import com.gamenext.common.api.MemberQueryApi;
+import com.gamenext.common.api.SysConfigQueryApi;
 import com.gamenext.common.api.WalletInitApi;
 import com.gamenext.common.api.WalletMutationApi;
 import com.gamenext.common.exception.BizException;
 import com.gamenext.common.exception.ErrorCode;
+import com.gamenext.common.export.CsvExportHelper;
 import com.gamenext.common.result.PageResult;
 import com.gamenext.common.security.SecurityUtils;
 import com.gamenext.finance.dto.LedgerPageQuery;
@@ -19,18 +21,24 @@ import com.gamenext.finance.entity.FinanceWallet;
 import com.gamenext.finance.entity.FinanceWalletLedger;
 import com.gamenext.finance.mapper.FinanceWalletLedgerMapper;
 import com.gamenext.finance.mapper.FinanceWalletMapper;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -46,6 +54,7 @@ public class FinanceWalletService implements WalletInitApi, WalletMutationApi {
     private final FinanceWalletLedgerMapper ledgerMapper;
     private final FinanceLedgerHelper ledgerHelper;
     private final MemberQueryApi memberQueryApi;
+    private final SysConfigQueryApi sysConfigQueryApi;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -86,6 +95,52 @@ public class FinanceWalletService implements WalletInitApi, WalletMutationApi {
 
     public PageResult<WalletLedgerVO> pageAdminLedgers(LedgerPageQuery query) {
         return pageLedgersInternal(query, true);
+    }
+
+    public void exportLedgerCsv(LedgerPageQuery query, HttpServletResponse response) throws IOException {
+        ZoneId siteZone = CsvExportHelper.resolveZoneId(sysConfigQueryApi.getString("site_timezone", "UTC"));
+        Map<Long, String> accountCache = new HashMap<>();
+        List<String> headers = List.of("流水号", "会员ID", "会员账号", "业务类型", "关联单号", "变动金额", "变动前余额", "变动后余额", "备注", "创建时间");
+
+        CsvExportHelper.writeBatchedCsv(
+                response,
+                "wallet_ledgers.csv",
+                headers,
+                pageNo -> {
+                    long offset = (pageNo - 1) * CsvExportHelper.DEFAULT_BATCH_SIZE;
+                    List<FinanceWalletLedger> batch = ledgerMapper.selectList(
+                            new LambdaQueryWrapper<FinanceWalletLedger>()
+                                    .eq(query.getUserId() != null, FinanceWalletLedger::getUserId, query.getUserId())
+                                    .eq(StringUtils.hasText(query.getBizType()), FinanceWalletLedger::getBizType, query.getBizType())
+                                    .likeRight(StringUtils.hasText(query.getBizOrderNo()), FinanceWalletLedger::getBizOrderNo,
+                                            query.getBizOrderNo() == null ? null : query.getBizOrderNo().trim())
+                                    .orderByDesc(FinanceWalletLedger::getId)
+                                    .last("LIMIT " + CsvExportHelper.DEFAULT_BATCH_SIZE + " OFFSET " + offset)
+                    );
+                    if (!batch.isEmpty()) {
+                        Set<Long> missing = batch.stream().map(FinanceWalletLedger::getUserId)
+                                .filter(uid -> uid != null && !accountCache.containsKey(uid))
+                                .collect(Collectors.toSet());
+                        if (!missing.isEmpty()) {
+                            memberQueryApi.batchGetMembers(missing)
+                                    .forEach((uid, m) -> accountCache.put(uid, m.getAccount()));
+                        }
+                    }
+                    return batch;
+                },
+                l -> List.of(
+                        l.getLedgerNo(),
+                        l.getUserId(),
+                        accountCache.getOrDefault(l.getUserId(), ""),
+                        l.getBizType(),
+                        l.getBizOrderNo(),
+                        l.getDelta() == null ? "0" : l.getDelta().toPlainString(),
+                        l.getBalanceBefore() == null ? "0" : l.getBalanceBefore().toPlainString(),
+                        l.getBalanceAfter() == null ? "0" : l.getBalanceAfter().toPlainString(),
+                        l.getRemark(),
+                        CsvExportHelper.formatTime(l.getCreateTime(), siteZone)
+                )
+        );
     }
 
     private PageResult<WalletLedgerVO> pageLedgersInternal(LedgerPageQuery query, boolean withMemberAccount) {

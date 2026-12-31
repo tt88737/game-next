@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.gamenext.common.api.MemberBriefDTO;
 import com.gamenext.common.api.MemberQueryApi;
 import com.gamenext.common.api.WalletMutationApi;
+import com.gamenext.common.dto.BatchActionResultVO;
 import com.gamenext.common.event.BetSettledEvent;
 import com.gamenext.common.event.GameWinSettledEvent;
 import com.gamenext.common.exception.BizException;
@@ -13,6 +14,7 @@ import com.gamenext.common.exception.ErrorCode;
 import com.gamenext.common.result.PageQuery;
 import com.gamenext.common.result.PageResult;
 import com.gamenext.common.security.SecurityUtils;
+import com.gamenext.game.dto.AdminCatalogBatchStatusReq;
 import com.gamenext.game.dto.AdminCatalogSaveReq;
 import com.gamenext.game.dto.AdminCatalogStatusReq;
 import com.gamenext.game.dto.H5BetHistoryVO;
@@ -54,6 +56,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -558,6 +561,32 @@ public class ThirdGameService {
         }
         catalog.setStatus(req.getStatus());
         catalogMapper.updateById(catalog);
+    }
+
+    public BatchActionResultVO batchUpdateCatalogStatus(AdminCatalogBatchStatusReq req) {
+        if (req.getIds() == null || req.getIds().isEmpty()) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "请选择要操作的游戏");
+        }
+        if (req.getIds().size() > 100) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "单次批量操作最多支持 100 条");
+        }
+        validateCatalogStatus(req.getStatus());
+        List<BatchActionResultVO.ItemResult> results = new ArrayList<>();
+        for (Long id : req.getIds()) {
+            try {
+                GameThirdCatalog catalog = catalogMapper.selectById(id);
+                if (catalog == null) {
+                    results.add(BatchActionResultVO.ItemResult.fail(id, "三方游戏不存在"));
+                    continue;
+                }
+                catalog.setStatus(req.getStatus());
+                catalogMapper.updateById(catalog);
+                results.add(BatchActionResultVO.ItemResult.ok(id, "更新成功"));
+            } catch (Exception ex) {
+                results.add(BatchActionResultVO.ItemResult.fail(id, ex.getMessage()));
+            }
+        }
+        return BatchActionResultVO.of(results);
     }
 
     private void validateCatalogStatus(Integer status) {

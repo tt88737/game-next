@@ -546,6 +546,11 @@ export interface CheckInInfo {
   missedDays?: number;
   canMakeup?: boolean;
   makeupCost?: number | string;
+  makeupCards?: number;
+  makeupScoreCost?: number | string;
+  makeupCardMinRecharge?: number | string;
+  makeupCardDailyLimit?: number;
+  makeupCardGrantedToday?: number;
   tiers: CheckInTierItem[];
 }
 
@@ -561,8 +566,11 @@ export interface MakeupCheckInResult {
   orderNo?: string;
   dayNo?: number;
   streakDays?: number;
+  scoreCost?: number;
   costScore?: number;
   rewardAmount?: string;
+  usedMakeupCard?: boolean;
+  remainingMakeupCards?: number;
 }
 
 /** 客户端/桌面安装见面礼领取响应 */
@@ -1052,6 +1060,14 @@ export interface ClaimFirstLossBackResult {
 
 /* ==================== Phase C+D：代理团队详情、推广海报与专享福利 ==================== */
 
+/** 代理下级筛单类型（Spec 52） */
+export type TeamSubordinateFilter =
+  | 'ALL'
+  | 'DIRECT'
+  | 'PENDING_FIRST_RECHARGE'
+  | 'FIRST_RECHARGED'
+  | 'INACTIVE_7D';
+
 /** 代理下级成员明细（对齐 GET /h5/growth/team/subordinates） */
 export interface TeamSubordinateItem {
   userId?: string | number;
@@ -1061,7 +1077,12 @@ export interface TeamSubordinateItem {
   totalDeposit: string | number;
   totalBet: string | number;
   createdAt: string;
+  lastLoginTime?: string | null;
+  firstRecharged?: boolean;
 }
+
+/** 代理下级成员明细别名（对齐 Spec 52 契约命名） */
+export type SubordinateItem = TeamSubordinateItem;
 
 /** 代理下级团队响应（含今日团队业绩汇总） */
 export interface TeamSubordinatesResp {

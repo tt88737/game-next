@@ -281,6 +281,10 @@ public class MemberGrowthService {
     }
 
     public SubordinatePageVO getSubordinates(Integer level, long page, long size, Boolean onlyUnrecharged) {
+        return getSubordinates(level, page, size, onlyUnrecharged, null);
+    }
+
+    public SubordinatePageVO getSubordinates(Integer level, long page, long size, Boolean onlyUnrecharged, String filter) {
         Long userId = SecurityUtils.getCurrentUserId();
         long safePage = Math.max(page, 1L);
         long safeSize = Math.min(Math.max(size, 1L), 100L);
@@ -303,15 +307,26 @@ public class MemberGrowthService {
         BigDecimal todayTeamDeposit = walletQueryApi.sumApprovedRechargeByUsersBetween(allSubIds, todayStart, todayEndInclusive);
         BigDecimal todayTeamBet = gameStatsQueryApi.sumValidBetByUsersBetween(allSubIds, todayStart, todayEndExclusive);
 
+        String normFilter = StringUtils.hasText(filter) ? filter.trim().toUpperCase(Locale.ROOT) : "ALL";
+        if ("ALL".equals(normFilter) && Boolean.TRUE.equals(onlyUnrecharged)) {
+            normFilter = "PENDING_FIRST_RECHARGE";
+        }
+        Integer effectiveLevel = "DIRECT".equals(normFilter) ? Integer.valueOf(1) : level;
+
+        boolean needFullFilter = "PENDING_FIRST_RECHARGE".equals(normFilter)
+                || "FIRST_RECHARGED".equals(normFilter)
+                || "INACTIVE_7D".equals(normFilter);
+
         List<MemberAgentRelation> records;
         long total;
         Map<Long, BigDecimal> depositMap;
+        Map<Long, LocalDateTime> lastLoginMap = null;
 
-        if (Boolean.TRUE.equals(onlyUnrecharged)) {
+        if (needFullFilter) {
             List<MemberAgentRelation> candidates = agentRelationMapper.selectList(
                     new LambdaQueryWrapper<MemberAgentRelation>()
                             .eq(MemberAgentRelation::getAncestorId, userId)
-                            .eq(level != null, MemberAgentRelation::getDistance, level)
+                            .eq(effectiveLevel != null, MemberAgentRelation::getDistance, effectiveLevel)
                             .orderByAsc(MemberAgentRelation::getDistance)
                             .orderByDesc(MemberAgentRelation::getCreateTime)
             );
@@ -320,8 +335,37 @@ public class MemberGrowthService {
             }
             List<Long> candidateIds = candidates.stream().map(MemberAgentRelation::getUserId).toList();
             depositMap = walletQueryApi.batchSumApprovedRecharge(candidateIds);
+            LocalDateTime inactiveCutoff = LocalDateTime.now(ZoneOffset.UTC).minusDays(7);
+            if ("INACTIVE_7D".equals(normFilter)) {
+                lastLoginMap = loadLastLoginMap(candidateIds);
+            }
+            Map<Long, MemberUser> candidateUserMap = "INACTIVE_7D".equals(normFilter)
+                    ? memberUserMapper.selectBatchIds(candidateIds).stream()
+                            .collect(Collectors.toMap(MemberUser::getId, u -> u))
+                    : Collections.emptyMap();
+            Map<Long, LocalDateTime> finalLoginMapForFilter = lastLoginMap;
+
+            String finalNormFilter = normFilter;
             List<MemberAgentRelation> filtered = candidates.stream()
-                    .filter(rel -> depositMap.getOrDefault(rel.getUserId(), BigDecimal.ZERO).compareTo(BigDecimal.ZERO) <= 0)
+                    .filter(rel -> {
+                        BigDecimal dep = depositMap.getOrDefault(rel.getUserId(), BigDecimal.ZERO);
+                        if ("PENDING_FIRST_RECHARGE".equals(finalNormFilter)) {
+                            return dep.compareTo(BigDecimal.ZERO) <= 0;
+                        }
+                        if ("FIRST_RECHARGED".equals(finalNormFilter)) {
+                            return dep.compareTo(BigDecimal.ZERO) > 0;
+                        }
+                        if ("INACTIVE_7D".equals(finalNormFilter)) {
+                            LocalDateTime lastActive = finalLoginMapForFilter != null
+                                    ? finalLoginMapForFilter.get(rel.getUserId()) : null;
+                            if (lastActive == null) {
+                                MemberUser u = candidateUserMap.get(rel.getUserId());
+                                lastActive = u != null && u.getCreateTime() != null ? u.getCreateTime() : rel.getCreateTime();
+                            }
+                            return lastActive != null && lastActive.isBefore(inactiveCutoff);
+                        }
+                        return true;
+                    })
                     .toList();
             total = filtered.size();
             int fromIndex = (int) Math.min((safePage - 1) * safeSize, total);
@@ -332,7 +376,7 @@ public class MemberGrowthService {
                     new Page<>(safePage, safeSize),
                     new LambdaQueryWrapper<MemberAgentRelation>()
                             .eq(MemberAgentRelation::getAncestorId, userId)
-                            .eq(level != null, MemberAgentRelation::getDistance, level)
+                            .eq(effectiveLevel != null, MemberAgentRelation::getDistance, effectiveLevel)
                             .orderByAsc(MemberAgentRelation::getDistance)
                             .orderByDesc(MemberAgentRelation::getCreateTime)
             );
@@ -359,17 +403,23 @@ public class MemberGrowthService {
                 ? depositMap
                 : walletQueryApi.batchSumApprovedRecharge(pageSubIds);
         Map<Long, BigDecimal> betMap = gameStatsQueryApi.batchGetTotalValidBet(pageSubIds);
+        Map<Long, LocalDateTime> finalLastLoginMap = lastLoginMap != null
+                ? lastLoginMap
+                : loadLastLoginMap(pageSubIds);
 
         List<SubordinateItemVO> items = records.stream().map(rel -> {
             MemberUser sub = userMap.get(rel.getUserId());
+            BigDecimal dep = finalDepositMap.getOrDefault(rel.getUserId(), BigDecimal.ZERO);
             SubordinateItemVO vo = new SubordinateItemVO();
             vo.setMemberId(rel.getUserId());
             vo.setUsernameMasked(maskUsername(sub != null ? sub.getAccount() : ""));
             vo.setVipLevel(sub != null && sub.getVipLevel() != null ? sub.getVipLevel() : 0);
             vo.setLevel(rel.getDistance());
-            vo.setTotalDeposit(finalDepositMap.getOrDefault(rel.getUserId(), BigDecimal.ZERO));
+            vo.setTotalDeposit(dep);
             vo.setTotalBet(betMap.getOrDefault(rel.getUserId(), BigDecimal.ZERO));
             vo.setCreatedAt(sub != null && sub.getCreateTime() != null ? sub.getCreateTime() : rel.getCreateTime());
+            vo.setLastLoginTime(finalLastLoginMap.get(rel.getUserId()));
+            vo.setFirstRecharged(dep.compareTo(BigDecimal.ZERO) > 0);
             return vo;
         }).toList();
 
@@ -381,6 +431,22 @@ public class MemberGrowthService {
                 todayTeamDeposit,
                 todayTeamBet
         );
+    }
+
+    private Map<Long, LocalDateTime> loadLastLoginMap(Collection<Long> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Long, LocalDateTime> map = new HashMap<>();
+        List<MemberLoginLogMapper.UserLastLoginRow> rows = memberLoginLogMapper.batchLastLoginTime(userIds);
+        if (rows != null) {
+            for (MemberLoginLogMapper.UserLastLoginRow row : rows) {
+                if (row.getUserId() != null && row.getLastLoginTime() != null) {
+                    map.put(row.getUserId(), row.getLastLoginTime());
+                }
+            }
+        }
+        return map;
     }
 
     private String maskUsername(String account) {
