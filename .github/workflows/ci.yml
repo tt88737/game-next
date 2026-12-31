@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [ main ]
 
+permissions:
+  contents: read
+
 jobs:
   backend-test:
     runs-on: ubuntu-latest
@@ -38,6 +41,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: admin-web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
       - run: pnpm build
 
   h5-web-build:
@@ -56,7 +60,11 @@ jobs:
           cache: pnpm
           cache-dependency-path: h5-web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - run: pnpm check:i18n
       - run: pnpm build
       - name: Verify white-label APK script dry-run
         working-directory: .
         run: node scripts/build-client-apk.mjs --site-name "CI Demo" --app-id "com.cidemo.app" --api-base-url "https://api.example.com" --dry-run
+      - name: Verify create-client-site.sh syntax
+        working-directory: .
+        run: bash -n scripts/create-client-site.sh

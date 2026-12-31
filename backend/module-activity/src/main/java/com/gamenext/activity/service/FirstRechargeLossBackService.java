@@ -17,6 +17,7 @@ import com.gamenext.common.audit.AuditSnapshotSanitizer;
 import com.gamenext.common.audit.ConfigRollbackHandler;
 import com.gamenext.common.exception.BizException;
 import com.gamenext.common.exception.ErrorCode;
+import com.gamenext.common.lock.DistributedLockHelper;
 import com.gamenext.common.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -61,6 +62,7 @@ public class FirstRechargeLossBackService implements ConfigRollbackHandler {
     private final JdbcTemplate jdbcTemplate;
     private final PlatformTransactionManager transactionManager;
     private final ObjectMapper objectMapper;
+    private final DistributedLockHelper distributedLockHelper;
 
     public FirstLossBackConfigDTO getConfig() {
         return FirstLossBackConfigDTO.builder()
@@ -152,15 +154,17 @@ public class FirstRechargeLossBackService implements ConfigRollbackHandler {
 
     @Scheduled(cron = "0 15 * * * ?")
     public void scheduledAutoPayout() {
-        try {
-            FirstLossBackConfigDTO cfg = getConfig();
-            if (!Boolean.TRUE.equals(cfg.getEnabled()) || !Boolean.TRUE.equals(cfg.getAutoPayoutEnabled())) {
-                return;
+        distributedLockHelper.tryExecuteWithLock("job:first_loss_back", 600_000L, 30_000L, () -> {
+            try {
+                FirstLossBackConfigDTO cfg = getConfig();
+                if (!Boolean.TRUE.equals(cfg.getEnabled()) || !Boolean.TRUE.equals(cfg.getAutoPayoutEnabled())) {
+                    return;
+                }
+                runAutoPayout(LocalDateTime.now(ZoneOffset.UTC), false);
+            } catch (Exception ex) {
+                log.error("首充负盈利兜底自动派发任务异常", ex);
             }
-            runAutoPayout(LocalDateTime.now(ZoneOffset.UTC), false);
-        } catch (Exception ex) {
-            log.error("首充负盈利兜底自动派发任务异常", ex);
-        }
+        });
     }
 
     /**

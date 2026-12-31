@@ -1,6 +1,6 @@
 # game-next 文档总地图
 
-> 最后校准：2026-12-31（对应 `main` 基线：`Spec 01–53` / Flyway `V1–V47`）。
+> 最后校准：2026-12-31（对应 `main` 基线：`Spec 01–53` / Flyway `V1–V48`）。
 
 ## 一、快速导航（核心入口）
 
@@ -56,13 +56,13 @@
 | [sandbox-gateway-mock.mjs](../scripts/sandbox-gateway-mock.mjs) / [verify-sandbox-gateways.ps1](../scripts/verify-sandbox-gateways.ps1) | 本地仿真三方网关与验收 |
 | [stress-and-boundary-test.mjs](../scripts/stress-and-boundary-test.mjs) | 压力与边界测试 |
 
-## 六、存量待修技术债台账（登记备查）
+## 六、存量待修技术债台账（T1–T6 已清零）
 
-| # | 级别 | 位置 | 说明 | 建议后续入口 |
-| :---: | :---: | :--- | :--- | :--- |
-| T1 | 🟡 | [../.env.prod.example](../.env.prod.example) | 与 `.env.example` 双模板并存，缺少 `KYC_HASH_PEPPER` | 配置模板统一 |
-| T2 | 🟡 | [../.github/workflows/ci.yml](../.github/workflows/ci.yml) | `h5-web-build` 任务尚未加入 `pnpm check:i18n` 门禁步 | CI 微调 |
-| T3 | 🟢 | `ConfigWiringIntegrationTest.java:158` | 每分钟 `:55–:59` 命中 101 房间封盘窗口偶发时序抖动 | `z-debug` |
-| T4 | 🟢 | `H5ActivityController.java` | `INSTALL_IP_LOCKS` 为单 JVM 分段锁，多节点扩容需切 Redis 分布式锁 | 多节点扩容时改造 |
-| T5 | 🟢 | `BankCardCreateReq.java:18` | `cardNo` `@Size(max=64)` 与 `walletAccount` `128` 长度差异 | 后续字段对齐 |
-| T6 | 🟢 | `CsvExportHelper.java` | 最多缓存 10,000 行至 `StringBuilder` 以便预写截断响应头 | 大数据导出优化 |
+| # | 级别 | 位置 | 说明与清零方案 | 状态 |
+| :---: | :---: | :--- | :--- | :---: |
+| T1 | 🟡 | [../.env.prod.example](../.env.prod.example) / [../docker-compose.yml](../docker-compose.yml) / [../scripts/create-client-site.ps1](../scripts/create-client-site.ps1) / [../scripts/create-client-site.sh](../scripts/create-client-site.sh) | 补齐 `ALLOW_EMPTY_CALLBACK_SECRET=false` 与 `KYC_HASH_PEPPER` 模板、Compose 必填透传及开站脚本 48 位强随机自动生成（`README.txt` 同步标注 `V1~V48`） | ✅ 已清零 |
+| T2 | 🟡 | [../.github/workflows/ci.yml](../.github/workflows/ci.yml) | `admin-web-build` 补齐 `pnpm typecheck`，`h5-web-build` 补齐 `pnpm check:i18n` 静态门禁 | ✅ 已清零 |
+| T3 | 🟢 | `ConfigWiringIntegrationTest.java` | 修复每分钟 `:55–:59` 命中 101 房间封盘窗口的偶发时序抖动 | ✅ 已清零 |
+| T4 | 🟢 | `H5ActivityController.java` | `INSTALL_IP_LOCKS` 升级为集群 Redis 分布式锁（含单 JVM 分段锁降级方案），支撑多节点水平扩容 | ✅ 已清零 |
+| T5 | 🟢 | `BankCardCreateReq.java` / Flyway `V48` | `card_no` 长度与 `walletAccount` 对齐至 `128`（迁移基线升至 `V1–V48`） | ✅ 已清零 |
+| T6 | 🟢 | `CsvExportHelper.java` | 改为真流式临时文件 CSV 导出，消除最多 10,000 行驻留 `StringBuilder` 内存峰值并保留截断响应头 | ✅ 已清零 |

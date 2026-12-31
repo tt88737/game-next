@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.gamenext.common.api.NotifySendApi;
 import com.gamenext.common.api.NotifySendResult;
+import com.gamenext.common.lock.DistributedLockHelper;
 import com.gamenext.finance.dto.ChannelCircuitConfigDTO;
 import com.gamenext.finance.entity.FinancePayChannel;
 import com.gamenext.finance.mapper.FinancePayChannelMapper;
@@ -35,14 +36,17 @@ public class FinancePayChannelHealthJob {
     private final FinanceRechargeOrderMapper rechargeOrderMapper;
     private final FinancePayChannelService payChannelService;
     private final NotifySendApi notifySendApi;
+    private final DistributedLockHelper distributedLockHelper;
 
     @Scheduled(cron = "0 */5 * * * ?")
     public void scheduledCheck() {
-        try {
-            inspectChannels(LocalDateTime.now(ZoneOffset.UTC));
-        } catch (Exception ex) {
-            log.error("支付通道 1h 成功率巡检异常", ex);
-        }
+        distributedLockHelper.tryExecuteWithLock("job:pay_channel_health", 240_000L, 30_000L, () -> {
+            try {
+                inspectChannels(LocalDateTime.now(ZoneOffset.UTC));
+            } catch (Exception ex) {
+                log.error("支付通道 1h 成功率巡检异常", ex);
+            }
+        });
     }
 
     /**
@@ -102,24 +106,26 @@ public class FinancePayChannelHealthJob {
                     degradedFrom = 100;
                 }
                 LocalDateTime openUntil = nowUtc.plusMinutes(cooldownMinutes);
-                boolean shouldAlert = Boolean.TRUE.equals(cfg.getTgAlertEnabled())
-                        && (channel.getLastAlertAt() == null
-                                || !channel.getLastAlertAt().plusMinutes(cooldownMinutes).isAfter(nowUtc));
-
-                LambdaUpdateWrapper<FinancePayChannel> uw = new LambdaUpdateWrapper<FinancePayChannel>()
+                payChannelMapper.update(null, new LambdaUpdateWrapper<FinancePayChannel>()
                         .eq(FinancePayChannel::getId, channel.getId())
                         .set(FinancePayChannel::getSuccessRate1h, rate)
                         .set(FinancePayChannel::getWeight, 1)
                         .set(FinancePayChannel::getDegradedFromWeight, degradedFrom)
                         .set(FinancePayChannel::getCircuitOpenUntil, openUntil)
-                        .set(FinancePayChannel::getUpdateTime, nowUtc);
-                if (shouldAlert) {
-                    uw.set(FinancePayChannel::getLastAlertAt, nowUtc);
-                }
-                payChannelMapper.update(null, uw);
+                        .set(FinancePayChannel::getUpdateTime, nowUtc));
 
-                if (shouldAlert) {
-                    sendCircuitAlertGracefully(cfg.getTgChatId(), channel, rate, total, success, minRate, openUntil);
+                if (Boolean.TRUE.equals(cfg.getTgAlertEnabled())) {
+                    // 原子 CAS 抢占告警时间窗，保证多节点集群在冷却期内至多发送一次 TG 告警
+                    LocalDateTime alertCooldownBefore = nowUtc.minusMinutes(cooldownMinutes);
+                    int alertClaimed = payChannelMapper.update(null, new LambdaUpdateWrapper<FinancePayChannel>()
+                            .eq(FinancePayChannel::getId, channel.getId())
+                            .and(w -> w.isNull(FinancePayChannel::getLastAlertAt)
+                                    .or()
+                                    .le(FinancePayChannel::getLastAlertAt, alertCooldownBefore))
+                            .set(FinancePayChannel::getLastAlertAt, nowUtc));
+                    if (alertClaimed == 1) {
+                        sendCircuitAlertGracefully(cfg.getTgChatId(), channel, rate, total, success, minRate, openUntil);
+                    }
                 }
             } else if (channel.getDegradedFromWeight() != null) {
                 // 成功率已恢复且此前被自动降权：自动恢复原始权重并关闭熔断

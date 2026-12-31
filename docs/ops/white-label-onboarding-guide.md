@@ -28,7 +28,7 @@ powershell -ExecutionPolicy Bypass -File scripts/create-client-site.ps1 `
 ```
 
 脚本会在 `sites/<siteCode>/` 下自动生成（已被 `.gitignore` 排除，严禁提交 Git）：
-- `.env`（含强随机数据库/Redis 密码与 48 位随机 `JWT_SECRET`）
+- `.env`（含强随机数据库/Redis 密码、48 位随机 `JWT_SECRET`、`ALLOW_EMPTY_CALLBACK_SECRET=false` 与 48 位随机 `KYC_HASH_PEPPER`）
 - `init-brand.sql`（品牌/币种/皮肤/语言/时区初始化 SQL）
 - `nginx-site.conf`（宿主机反向代理配置模板）
 - `README.txt`（操作步骤）
@@ -39,7 +39,7 @@ powershell -ExecutionPolicy Bypass -File scripts/create-client-site.ps1 `
 docker compose -p client-in --env-file sites/client-in/.env up -d --build
 ```
 
-后端健康检查为 `UP` 且 Flyway 完成 `V1~V47` 迁移后，导入 `init-brand.sql`（并确认 `.env` 中已补充强随机 `KYC_HASH_PEPPER`）：
+后端健康检查为 `UP` 且 Flyway 完成 `V1~V48` 迁移后，导入 `init-brand.sql`（脚本已自动生成 48 位强随机 `KYC_HASH_PEPPER`，上线前请核对 `.env` 中该值非空）：
 
 ```bash
 docker exec -i client-in-mysql mysql -u root -p"<DB_ROOT_PASSWORD>" gn_client_in < sites/client-in/init-brand.sql

@@ -13,10 +13,10 @@ cp .env.example .env
 ```bash
 docker compose up -d --build
 ```
-启动顺序已通过 `healthcheck` 自动编排：`mysql`（默认时区已统一为 `+00:00` UTC）与 `redis` 就绪后自动启动 `backend`（自动执行 Flyway `V1~V47` 数据库迁移），随后启动 `admin-web`（默认端口 `3335`）与 `h5-web`（默认端口 `5175`）。
+启动顺序已通过 `healthcheck` 自动编排：`mysql`（默认时区已统一为 `+00:00` UTC）与 `redis` 就绪后自动启动 `backend`（自动执行 Flyway `V1~V48` 数据库迁移），随后启动 `admin-web`（默认端口 `3335`）与 `h5-web`（默认端口 `5175`）。
 
 ### 3. 生产上线前基线清洗（首次部署必做）
-服务首次启动并完成 `V1~V47` Flyway 迁移后，执行生产清洗脚本停用测试口令红包（`GAMENEXT88`）、`MOCK` 支付/消息通道、`GAME_SIM` 模拟厂商、演示推广渠道以及演示 `.gamenext.example` 域名/APK 记录，并冻结 `is_test = 1` 测试账号：
+服务首次启动并完成 `V1~V48` Flyway 迁移后，执行生产清洗脚本停用测试口令红包（`GAMENEXT88`）、`MOCK` 支付/消息通道、`GAME_SIM` 模拟厂商、演示推广渠道以及演示 `.gamenext.example` 域名/APK 记录，并冻结 `is_test = 1` 测试账号：
 ```bash
 docker exec -i game-next-mysql mysql -uroot -p"$DB_ROOT_PASSWORD" game_next < backend/scripts/prod-cleanup.sql
 ```

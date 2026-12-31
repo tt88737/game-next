@@ -20,26 +20,42 @@ BACKEND_PORT="8820"
 ADMIN_PORT="3345"
 H5_PORT="5185"
 
+require_arg() {
+  if [[ "$1" -lt 2 ]]; then
+    echo "错误: 参数 $2 缺少取值"
+    exit 1
+  fi
+}
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --site) SITE_CODE="$2"; shift 2 ;;
-    --name) SITE_NAME="$2"; shift 2 ;;
-    --h5) H5_DOMAIN="$2"; shift 2 ;;
-    --admin) ADMIN_DOMAIN="$2"; shift 2 ;;
-    --currency) CURRENCY_CODE="$2"; shift 2 ;;
-    --symbol) CURRENCY_SYMBOL="$2"; shift 2 ;;
-    --decimals) CURRENCY_DECIMALS="$2"; shift 2 ;;
-    --position) CURRENCY_POSITION="$2"; shift 2 ;;
-    --theme) THEME_PRESET="$2"; shift 2 ;;
-    --lang) DEFAULT_LANG="$2"; shift 2 ;;
-    --langs) ENABLED_LANGS="$2"; shift 2 ;;
-    --tz) TIMEZONE="$2"; shift 2 ;;
-    --backend-port) BACKEND_PORT="$2"; shift 2 ;;
-    --admin-port) ADMIN_PORT="$2"; shift 2 ;;
-    --h5-port) H5_PORT="$2"; shift 2 ;;
+    --site) require_arg $# "$1"; SITE_CODE="$2"; shift 2 ;;
+    --name) require_arg $# "$1"; SITE_NAME="$2"; shift 2 ;;
+    --h5) require_arg $# "$1"; H5_DOMAIN="$2"; shift 2 ;;
+    --admin) require_arg $# "$1"; ADMIN_DOMAIN="$2"; shift 2 ;;
+    --currency) require_arg $# "$1"; CURRENCY_CODE="$2"; shift 2 ;;
+    --symbol) require_arg $# "$1"; CURRENCY_SYMBOL="$2"; shift 2 ;;
+    --decimals) require_arg $# "$1"; CURRENCY_DECIMALS="$2"; shift 2 ;;
+    --position) require_arg $# "$1"; CURRENCY_POSITION="$2"; shift 2 ;;
+    --theme) require_arg $# "$1"; THEME_PRESET="$2"; shift 2 ;;
+    --lang) require_arg $# "$1"; DEFAULT_LANG="$2"; shift 2 ;;
+    --langs) require_arg $# "$1"; ENABLED_LANGS="$2"; shift 2 ;;
+    --tz) require_arg $# "$1"; TIMEZONE="$2"; shift 2 ;;
+    --backend-port) require_arg $# "$1"; BACKEND_PORT="$2"; shift 2 ;;
+    --admin-port) require_arg $# "$1"; ADMIN_PORT="$2"; shift 2 ;;
+    --h5-port) require_arg $# "$1"; H5_PORT="$2"; shift 2 ;;
     *) echo "未知参数: $1"; exit 1 ;;
   esac
 done
+
+validate_port() {
+  local label="$1"
+  local port="$2"
+  if [[ ! "$port" =~ ^[0-9]{1,5}$ ]] || (( 10#$port < 1 || 10#$port > 65535 )); then
+    echo "错误: ${label} 非法（须为 1~65535 的整数）"
+    exit 1
+  fi
+}
 
 if [[ ! "$SITE_CODE" =~ ^[a-z0-9][a-z0-9-]{1,30}$ ]]; then
   echo "错误: --site 仅支持小写字母、数字和中划线（2~31位）"
@@ -49,27 +65,35 @@ if [[ -z "$SITE_NAME" ]]; then
   echo "错误: 必须指定 --name"
   exit 1
 fi
+if [[ ! "$H5_DOMAIN" =~ ^[a-zA-Z0-9.-]+$ ]] || [[ ! "$ADMIN_DOMAIN" =~ ^[a-zA-Z0-9.-]+$ ]]; then
+  echo "错误: 域名格式非法"; exit 1
+fi
+if [[ ! "$CURRENCY_CODE" =~ ^[A-Z0-9_]{1,10}$ ]]; then echo "错误: --currency 非法"; exit 1; fi
+if [[ ! "$CURRENCY_DECIMALS" =~ ^[0-4]$ ]]; then echo "错误: --decimals 仅支持 0~4"; exit 1; fi
+if [[ ! "$CURRENCY_POSITION" =~ ^(PREFIX|SUFFIX)$ ]]; then echo "错误: --position 仅支持 PREFIX/SUFFIX"; exit 1; fi
+if [[ ! "$THEME_PRESET" =~ ^(black-gold|emerald-light|royal-blue|crimson-vip)$ ]]; then echo "错误: --theme 非法"; exit 1; fi
+if [[ ! "$DEFAULT_LANG" =~ ^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})?$ ]]; then echo "错误: --lang 非法"; exit 1; fi
+if [[ ! "$ENABLED_LANGS" =~ ^[a-zA-Z0-9,-]+$ ]]; then echo "错误: --langs 非法"; exit 1; fi
+if [[ ! "$TIMEZONE" =~ ^[A-Za-z0-9_/+-]+$ ]]; then echo "错误: --tz 非法"; exit 1; fi
+validate_port "--backend-port" "$BACKEND_PORT"
+validate_port "--admin-port" "$ADMIN_PORT"
+validate_port "--h5-port" "$H5_PORT"
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT_DIR="${REPO_ROOT}/sites/${SITE_CODE}"
 mkdir -p "$OUT_DIR"
 
-rand_secret() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c "${1:-24}"; }
+rand_secret() {
+  local len="${1:-24}"
+  openssl rand -hex "$(( (len + 1) / 2 ))" | cut -c1-"$len"
+}
 
 DB_NAME="gn_${SITE_CODE//-/_}"
 DB_ROOT_PWD="$(rand_secret 24)"
 DB_PWD="$(rand_secret 24)"
 REDIS_PWD="$(rand_secret 24)"
 JWT_SECRET="$(rand_secret 48)"
-if [[ ! "$H5_DOMAIN" =~ ^[a-zA-Z0-9.-]+$ ]] || [[ ! "$ADMIN_DOMAIN" =~ ^[a-zA-Z0-9.-]+$ ]]; then
-  echo "错误: 域名格式非法"; exit 1
-fi
-if [[ ! "$CURRENCY_CODE" =~ ^[A-Z0-9_]{1,10}$ ]]; then echo "错误: --currency 非法"; exit 1; fi
-if [[ ! "$CURRENCY_POSITION" =~ ^(PREFIX|SUFFIX)$ ]]; then echo "错误: --position 仅支持 PREFIX/SUFFIX"; exit 1; fi
-if [[ ! "$THEME_PRESET" =~ ^(black-gold|emerald-light|royal-blue|crimson-vip)$ ]]; then echo "错误: --theme 非法"; exit 1; fi
-if [[ ! "$DEFAULT_LANG" =~ ^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})?$ ]]; then echo "错误: --lang 非法"; exit 1; fi
-if [[ ! "$ENABLED_LANGS" =~ ^[a-zA-Z0-9,-]+$ ]]; then echo "错误: --langs 非法"; exit 1; fi
-if [[ ! "$TIMEZONE" =~ ^[A-Za-z0-9_/+-]+$ ]]; then echo "错误: --tz 非法"; exit 1; fi
+KYC_HASH_PEPPER="$(rand_secret 48)"
 
 sql_escape() {
   local s="${1//$'\r'/}"
@@ -81,7 +105,7 @@ sql_escape() {
 SAFE_NAME="$(sql_escape "$SITE_NAME")"
 SAFE_SYMBOL="$(sql_escape "$CURRENCY_SYMBOL")"
 
-cat > "${OUT_DIR}/.env" <<EOF
+( umask 077 && cat > "${OUT_DIR}/.env" <<EOF
 SITE_CODE=${SITE_CODE}
 DB_NAME=${DB_NAME}
 DB_USERNAME=gn_user
@@ -91,11 +115,14 @@ REDIS_PASSWORD=${REDIS_PWD}
 JWT_SECRET=${JWT_SECRET}
 JWT_EXPIRATION_SECONDS=86400
 CORS_ALLOWED_ORIGINS=https://${H5_DOMAIN},https://${ADMIN_DOMAIN}
+ALLOW_EMPTY_CALLBACK_SECRET=false
+KYC_HASH_PEPPER=${KYC_HASH_PEPPER}
 BACKEND_PORT=${BACKEND_PORT}
 ADMIN_PORT=${ADMIN_PORT}
 H5_PORT=${H5_PORT}
 TZ=${TIMEZONE}
 EOF
+)
 
 cat > "${OUT_DIR}/init-brand.sql" <<EOF
 UPDATE sys_config SET config_value = '${SAFE_NAME}' WHERE config_key = 'site_name';

@@ -1,13 +1,17 @@
 package com.gamenext.common.export;
 
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.util.StringUtils;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -26,6 +30,7 @@ import java.util.regex.Pattern;
  * - CSV 公式注入防护（=, +, -, @, \t, \r 开头的非纯数值前置单引号）
  * - 单次导出上限 10000 行，并写入 X-Export-Truncated / X-Export-Total 响应头
  */
+@Slf4j
 public final class CsvExportHelper {
 
     public static final int DEFAULT_BATCH_SIZE = 500;
@@ -166,67 +171,71 @@ public final class CsvExportHelper {
                                            int batchSize,
                                            LongFunction<List<T>> pageFetcher,
                                            Function<T, List<?>> rowMapper) throws IOException {
-        String safeFile = StringUtils.hasText(filename) ? filename : "export.csv";
-        String encoded = URLEncoder.encode(safeFile, StandardCharsets.UTF_8).replace("+", "%20");
-
-        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        response.setContentType("text/csv; charset=UTF-8");
-        response.setHeader("Content-Disposition", "attachment; filename=\"" + encoded + "\"; filename*=UTF-8''" + encoded);
-        response.setHeader("Access-Control-Expose-Headers", "Content-Disposition, " + HEADER_TRUNCATED + ", " + HEADER_TOTAL);
-
-        // 先探测总导出量与截断状态再写首字节，确保响应头在流 flush 前准确落盘
-        BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(response.getOutputStream(), StandardCharsets.UTF_8));
+        // O(1) 堆内存真流式导出：先写入临时文件（16KB 缓冲），完整关闭后再设置下载响应头与 Content-Length 并流式回写，
+        // 避免 pageFetcher/rowMapper 抛异常时将错误 JSON 误标记为 CSV 附件下载
         int written = 0;
         boolean truncated = false;
         long pageNo = 1;
         int safeBatch = Math.max(1, batchSize);
         int safeMax = Math.max(1, maxRows);
+        Path tempFile = Files.createTempFile("gn-csv-", ".csv");
+        try {
+            try (BufferedWriter writer = new BufferedWriter(
+                    new OutputStreamWriter(Files.newOutputStream(tempFile), StandardCharsets.UTF_8), 16 * 1024)) {
+                writer.write('\uFEFF');
+                appendRow(writer, headers);
 
-        // 对于常见情况，先拉第 1 批以确定头部；由于我们需要精确写入 X-Export-Truncated 头，
-        // 先收集待写行至轻量缓冲（<=10000 行）再统一写入 BOM + headers + rows，避免响应已提交无法改 header
-        StringBuilder buffer = new StringBuilder();
-        buffer.append('\uFEFF');
-        appendRow(buffer, headers);
-
-        while (true) {
-            List<T> batch = pageFetcher.apply(pageNo);
-            if (batch == null || batch.isEmpty()) {
-                break;
-            }
-            for (T item : batch) {
-                if (written >= safeMax) {
-                    truncated = true;
-                    break;
+                while (true) {
+                    List<T> batch = pageFetcher.apply(pageNo);
+                    if (batch == null || batch.isEmpty()) {
+                        break;
+                    }
+                    for (T item : batch) {
+                        if (written >= safeMax) {
+                            truncated = true;
+                            break;
+                        }
+                        appendRow(writer, rowMapper.apply(item));
+                        written++;
+                    }
+                    if (truncated) {
+                        break;
+                    }
+                    if (batch.size() < safeBatch) {
+                        break;
+                    }
+                    // 若刚好到达 safeMax，额外探测下一页是否有更多数据
+                    if (written == safeMax) {
+                        List<T> probe = pageFetcher.apply(pageNo + 1);
+                        if (probe != null && !probe.isEmpty()) {
+                            truncated = true;
+                        }
+                        break;
+                    }
+                    pageNo++;
                 }
-                appendRow(buffer, rowMapper.apply(item));
-                written++;
             }
-            if (truncated) {
-                break;
-            }
-            if (batch.size() < safeBatch) {
-                break;
-            }
-            // 若刚好到达 safeMax，额外探测下一页是否有更多数据
-            if (written == safeMax) {
-                List<T> probe = pageFetcher.apply(pageNo + 1);
-                if (probe != null && !probe.isEmpty()) {
-                    truncated = true;
-                }
-                break;
-            }
-            pageNo++;
-        }
 
-        response.setHeader(HEADER_TRUNCATED, String.valueOf(truncated));
-        response.setHeader(HEADER_TOTAL, String.valueOf(written));
+            long contentLength = Files.size(tempFile);
+            String safeFile = StringUtils.hasText(filename) ? filename : "export.csv";
+            String encoded = URLEncoder.encode(safeFile, StandardCharsets.UTF_8).replace("+", "%20");
+            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+            response.setContentType("text/csv; charset=UTF-8");
+            response.setHeader("Content-Disposition", "attachment; filename=\"" + encoded + "\"; filename*=UTF-8''" + encoded);
+            response.setHeader("Access-Control-Expose-Headers", "Content-Disposition, " + HEADER_TRUNCATED + ", " + HEADER_TOTAL);
+            response.setHeader(HEADER_TRUNCATED, String.valueOf(truncated));
+            response.setHeader(HEADER_TOTAL, String.valueOf(written));
+            response.setContentLengthLong(contentLength);
 
-        // 按块流式写出，避免大单字符串阻塞 flush
-        String content = buffer.toString();
-        int chunkSize = 16384;
-        for (int i = 0; i < content.length(); i += chunkSize) {
-            writer.write(content, i, Math.min(chunkSize, content.length() - i));
-            writer.flush();
+            OutputStream out = response.getOutputStream();
+            Files.copy(tempFile, out);
+            out.flush();
+        } finally {
+            try {
+                Files.deleteIfExists(tempFile);
+            } catch (IOException ex) {
+                log.warn("清理 CSV 导出临时文件失败: path={}, err={}", tempFile, ex.getMessage());
+            }
         }
     }
 
@@ -257,17 +266,17 @@ public final class CsvExportHelper {
         );
     }
 
-    private static void appendRow(StringBuilder sb, List<?> values) {
+    private static void appendRow(BufferedWriter writer, List<?> values) throws IOException {
         if (values == null || values.isEmpty()) {
-            sb.append('\n');
+            writer.write('\n');
             return;
         }
         for (int i = 0; i < values.size(); i++) {
             if (i > 0) {
-                sb.append(',');
+                writer.write(',');
             }
-            sb.append(sanitizeCell(values.get(i)));
+            writer.write(sanitizeCell(values.get(i)));
         }
-        sb.append('\n');
+        writer.write('\n');
     }
 }

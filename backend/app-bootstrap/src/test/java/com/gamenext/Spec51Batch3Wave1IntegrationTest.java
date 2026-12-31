@@ -300,7 +300,25 @@ class Spec51Batch3Wave1IntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0));
 
-        // 验证列表返回了新字段及清洗后的 PIX PHONE
+        // 2c. T5: 长达 90 字符的合法 PIX Email（同时传 cardNo 与 walletAccount，验证 128 字符对齐）
+        String longPixEmail = "pix.long." + "a".repeat(69) + "@example.com";
+        Assertions.assertEquals(90, longPixEmail.length());
+        mockMvc.perform(post("/api/v1/h5/finance/bank-cards")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "accountType", "PIX",
+                                "bankName", "PIX",
+                                "accountName", "SilvaLongEmail",
+                                "pixKeyType", "EMAIL",
+                                "taxId", "52998224725",
+                                "cardNo", longPixEmail,
+                                "walletAccount", longPixEmail
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+
+        // 验证列表返回了新字段及清洗后的 PIX PHONE 与长 PIX Email
         MvcResult listRes = mockMvc.perform(get("/api/v1/h5/finance/bank-cards")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
@@ -309,6 +327,7 @@ class Spec51Batch3Wave1IntegrationTest {
         JsonNode cards = readData(listRes);
         boolean foundPix = false;
         boolean foundPixPhone = false;
+        boolean foundPixLongEmail = false;
         for (JsonNode c : cards) {
             if ("PIX".equals(c.get("accountType").asText()) && "CPF".equals(c.get("pixKeyType").asText())) {
                 foundPix = true;
@@ -321,9 +340,15 @@ class Spec51Batch3Wave1IntegrationTest {
                 Assertions.assertEquals("+5511987654321", c.get("walletAccount").asText());
                 Assertions.assertEquals("+5511987654321", c.get("cardNo").asText());
             }
+            if ("PIX".equals(c.get("accountType").asText()) && "EMAIL".equals(c.get("pixKeyType").asText())) {
+                foundPixLongEmail = true;
+                Assertions.assertEquals(longPixEmail, c.get("walletAccount").asText());
+                Assertions.assertEquals(longPixEmail, c.get("cardNo").asText());
+            }
         }
         Assertions.assertTrue(foundPix);
         Assertions.assertTrue(foundPixPhone);
+        Assertions.assertTrue(foundPixLongEmail);
 
         // 3. 关闭 GCASH 后绑卡被 40300 拦截
         mockMvc.perform(put("/api/v1/admin/system/site-config")

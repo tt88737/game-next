@@ -15,7 +15,7 @@ public class BankCardCreateReq {
     @Size(max = 64, message = "开户人姓名长度不能超过 64 字符")
     private String accountName;
 
-    @Size(max = 64, message = "银行卡号长度不能超过 64 字符")
+    @Size(max = 128, message = "银行卡号长度不能超过 128 字符")
     private String cardNo;
 
     @Size(max = 32, message = "IFSC 代码长度不能超过 32 字符")

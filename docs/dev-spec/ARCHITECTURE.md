@@ -1,6 +1,6 @@
 # 全景系统架构设计（game-next）
 
-> 截至 2026-12-31（`Spec 01–53` / Flyway `V1–V47` 已全部落地）。本平台采用 **方案 A：统一代码基线 + 一客一库独立容器栈 + 100% 后台白标配置化**，不同客户之间的数据库、Redis、上传文件、回调密钥与域名**物理隔离**。
+> 截至 2026-12-31（`Spec 01–53` / Flyway `V1–V48` 已全部落地）。本平台采用 **方案 A：统一代码基线 + 一客一库独立容器栈 + 100% 后台白标配置化**，不同客户之间的数据库、Redis、上传文件、回调密钥与域名**物理隔离**。
 
 ## 1. 总体拓扑与部署形态
 
@@ -21,7 +21,7 @@
 ## 2. 后端 8 模块分层与依赖方向
 
 ```text
-app-bootstrap (启动装配 / SecurityConfig / 对象存储 SPI / Flyway V1~V47 / 全部测试)
+app-bootstrap (启动装配 / SecurityConfig / 对象存储 SPI / Flyway V1~V48 / 全部测试)
    ├── module-system    (RBAC、白标站点配置、系统参数、多语言、审计回滚、法律协议、补单/工单/落地页)
    ├── module-member    (认证/18+签署、VIP、代理闭包/合伙人、洗码返佣、风控、本地收款账户、RG、KYC)
    ├── module-finance   (钱包账本、充提审核、打码风控、保险箱、28家支付引擎、1h熔断与TG告警)
@@ -35,7 +35,7 @@ app-bootstrap (启动装配 / SecurityConfig / 对象存储 SPI / Flyway V1~V47 
 
 - **硬约束**：业务模块之间**零直接依赖**，跨领域通信通过 `platform-common` SPI 接口（`MemberQueryApi`、`LegalConsentApi`、`ConfigRollbackHandler`、`MakeupCardApi`、`PermissionQueryApi`）或 Spring 领域事件（如 `RechargeApprovedEvent`）完成。
 
-## 3. 数据库规模与核心领域（`V1`–`V47`，约 102 张表）
+## 3. 数据库规模与核心领域（`V1`–`V48`，约 102 张表）
 
 | 领域 | 核心表代表 | 关键设计 |
 | :--- | :--- | :--- |

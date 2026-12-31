@@ -7,7 +7,7 @@
 - **业务定位**：采用 **方案 A（统一代码基线 + 一客一库独立容器栈 + 全后台白标配置化）** 的现代化多客户交付平台。原旧仓库仅作历史只读参考，**零旧表/旧协议包袱**。
 - **技术栈（供 `z-skills` 知识路由）**：`spring-cloud, mysql, redis, vue3-web`
 - **目录与部署形态**：
-  - `backend/`：Java 21 + Spring Boot `3.4.2` + MyBatis-Plus `3.5.9` + Flyway `10.20.1`（MySQL 8.0 + Redis），8 模块模块化单体，47 个迁移脚本（`V1`–`V47`，约 102 张表），108 个自动化测试。
+  - `backend/`：Java 21 + Spring Boot `3.4.2` + MyBatis-Plus `3.5.9` + Flyway `10.20.1`（MySQL 8.0 + Redis），8 模块模块化单体，48 个迁移脚本（`V1`–`V48`，约 102 张表），108 个自动化测试。
   - `admin-web/`：Vue `3.5.13` + TypeScript `5.7.3` + Vite `6.0.7` + Element Plus `2.9.3` + Tailwind CSS（68 个视图，默认端口 `3335`）。
   - `h5-web/`：Vue `3.5.13` + TypeScript `5.7.2` + Vite `6.0.11` + Vant `4.9.15` + Capacitor `9.2.0`（25 个页面，一套代码覆盖 H5 / PWA / Android APK，默认端口 `5175`）。
   - `z-skills/`：仓内保留的技能规范拷贝（供独立克隆仓库时使用）；在 OPC 协同工作区运行时，以工作区 `.agents/skills/` 为准。
@@ -22,7 +22,7 @@
   - `module-game`：统一自研彩票引擎（Issue/Bet/Settle）、20 家三方游戏 Transfer/Seamless 适配器与故障风控。
   - `module-activity`：统一活动引擎（签到/补签卡/安装礼防薅/首充负盈利自动派发/转盘/锦标赛/任务救济金/积分商城）。
   - `module-report`：工作台待办角标计数、每日/代理/游戏盈亏/财务专项/Cohort 留存聚合报表。
-  - `app-bootstrap`：启动装配、安全配置（`SecurityConfig`）、对象存储 SPI（Local / S3 兼容）、Flyway 迁移（`V1`–`V47`）与全量集成测试。
+  - `app-bootstrap`：启动装配、安全配置（`SecurityConfig`）、对象存储 SPI（Local / S3 兼容）、Flyway 迁移（`V1`–`V48`）与全量集成测试。
 - **依赖硬约束**：
   - 业务模块仅允许依赖 `platform-common`，**严禁业务模块互相直接依赖或跨模块写表**；跨领域状态变更必须走显式 Service 接口、SPI 或领域事件。
 
@@ -50,7 +50,7 @@ pnpm check:i18n && pnpm typecheck && pnpm build
 
 ## 5. 存量代码「新老兼容特例」（严禁盲目推翻）
 
-1. **Flyway 双库兼容**：`V1`–`V47` 同时运行于 MySQL 8.0 与测试 H2 2.x；新增迁移脚本严禁使用 `ADD COLUMN IF NOT EXISTS` 与 `ON DUPLICATE KEY UPDATE`，时间默认值统一 `CURRENT_TIMESTAMP`，幂等预置使用 `INSERT ... SELECT ... WHERE NOT EXISTS`。
+1. **Flyway 双库兼容**：`V1`–`V48` 同时运行于 MySQL 8.0 与测试 H2 2.x；新增迁移脚本严禁使用 `ADD COLUMN IF NOT EXISTS` 与 `ON DUPLICATE KEY UPDATE`，时间默认值统一 `CURRENT_TIMESTAMP`，幂等预置使用 `INSERT ... SELECT ... WHERE NOT EXISTS`。
 2. **`sys_config` 受保护分组**：`brand` / `currency` / `theme` / `feature` / `locale` / `storage` / `layout` 7 组只能通过 `SiteConfigService` 专用接口读写，通用 `/configs` 写入强制拦截 `40300`。
 3. **提现账户多枚举兼容**：前后端同时兼容历史值（`BANK`/`USDT`/`EWALLET`）与显式通道值（`BANK_CARD`/`PIX`/`UPI`/`GCASH`/`PAYMAYA`/`USDT_TRC20`）。
 4. **合规注册开关默认关闭**：`compliance_require_age_terms` 在 `V47` 中默认 `'0'` 以兼容存量 36 个不传 `acceptTerms` 的集成测试；海外客户站点上线前在「站点配置中心 → 安全与合规开关」一键开启。

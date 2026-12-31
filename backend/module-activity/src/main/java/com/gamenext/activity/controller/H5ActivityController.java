@@ -15,6 +15,7 @@ import com.gamenext.activity.service.Marketing1to1Service;
 import com.gamenext.activity.service.PddWheelService;
 import com.gamenext.activity.service.SuperJackpotService;
 import com.gamenext.activity.service.TaskReliefService;
+import com.gamenext.common.lock.DistributedLockHelper;
 import com.gamenext.common.result.Result;
 import com.gamenext.common.web.ClientIpResolver;
 import jakarta.servlet.http.HttpServletRequest;
@@ -24,23 +25,11 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.locks.ReentrantLock;
 
 @RestController
 @RequestMapping("/api/v1/h5/activity")
 @RequiredArgsConstructor
 public class H5ActivityController {
-
-    private static final int INSTALL_IP_LOCK_STRIPES = 64;
-    private static final ReentrantLock[] INSTALL_IP_LOCKS = initLocks(INSTALL_IP_LOCK_STRIPES);
-
-    private static ReentrantLock[] initLocks(int size) {
-        ReentrantLock[] locks = new ReentrantLock[size];
-        for (int i = 0; i < size; i++) {
-            locks[i] = new ReentrantLock();
-        }
-        return locks;
-    }
 
     private final ActivityService activityService;
     private final GiftCodeService giftCodeService;
@@ -50,6 +39,7 @@ public class H5ActivityController {
     private final Marketing1to1Service marketing1to1Service;
     private final FirstRechargeLossBackService firstRechargeLossBackService;
     private final ClientIpResolver clientIpResolver;
+    private final DistributedLockHelper distributedLockHelper;
 
     @GetMapping("/check-in/info")
     public Result<Map<String, Object>> checkInInfo() {
@@ -72,15 +62,16 @@ public class H5ActivityController {
         String deviceFp = request.getHeader("X-Device-Fp");
         String rawIp = clientIpResolver.resolve(request);
         String claimIp = (rawIp != null && rawIp.length() > 64) ? rawIp.substring(0, 64) : rawIp;
-        // 在事务边界外按 IP 分段加锁，保证同 IP COUNT(*) 限频在前一事务完全提交后执行
-        String lockKey = (claimIp == null || claimIp.isBlank()) ? "__EMPTY_IP__" : claimIp;
-        ReentrantLock lock = INSTALL_IP_LOCKS[Math.floorMod(lockKey.hashCode(), INSTALL_IP_LOCK_STRIPES)];
-        lock.lock();
-        try {
+        // 在事务边界外按 IP 申请集群分布式锁（无 Redis 时降级本地分段锁）；空 IP 不再抢占全局共享锁
+        if (claimIp == null || claimIp.isBlank()) {
             return Result.ok(activityService.claimAppInstallBonus(clientMode, deviceFp, claimIp));
-        } finally {
-            lock.unlock();
         }
+        return distributedLockHelper.executeWithLock(
+                "act:install_ip:" + claimIp,
+                15_000L,
+                3_000L,
+                () -> Result.ok(activityService.claimAppInstallBonus(clientMode, deviceFp, claimIp))
+        );
     }
 
     @GetMapping("/first-recharge/info")

@@ -6,7 +6,7 @@
 
 | 端 | 目录 | 核心技术栈 | 规模快照（截至 2026-12-31） | 默认端口 |
 | :--- | :--- | :--- | :--- | :---: |
-| **后端 API** | `backend/` | Java 21 + Spring Boot `3.4.2` + MyBatis-Plus `3.5.9` + Flyway `10.20.1` + MySQL 8.0 + Redis | 8 个 Maven 模块 · **47** 个 Flyway 迁移（`V1`–`V47`）· 约 **102** 张表 · **108** 个单测/集成测试 | `8810` |
+| **后端 API** | `backend/` | Java 21 + Spring Boot `3.4.2` + MyBatis-Plus `3.5.9` + Flyway `10.20.1` + MySQL 8.0 + Redis | 8 个 Maven 模块 · **48** 个 Flyway 迁移（`V1`–`V48`）· 约 **102** 张表 · **108** 个单测/集成测试 | `8810` |
 | **管理后台** | `admin-web/` | Vue `3.5.13` + TypeScript `5.7.3` + Vite `6.0.7` + Element Plus `2.9.3` + Tailwind CSS | **68** 个视图（7 Tab 站点白标与合规配置中心、9 个流式 CSV 导出、6 大页批量操作、实时待办角标与提示音、高危配置快照回滚、动态协议与 KYC 审核） | `3335` |
 | **C 端 H5 / PWA / APK** | `h5-web/` | Vue `3.5.13` + TypeScript `5.7.2` + Vite `6.0.11` + Vant `4.9.15` + Capacitor `9.2.0` | **25** 个页面 · **4 套**语义化皮肤（含 `emerald-light` 浅色）· **5 语种 × 1,136 Key** 齐平 · 动态 PWA `manifest` · 负责任博彩与 KYC | `5175` |
 

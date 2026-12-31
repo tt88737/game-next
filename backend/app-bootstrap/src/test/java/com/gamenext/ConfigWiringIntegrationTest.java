@@ -143,7 +143,8 @@ class ConfigWiringIntegrationTest {
                 sysConfigQueryApi.getDecimal("lottery_fee_rate", new BigDecimal("0.02"))));
 
         // 验证 LotteryEngineService 下单按 0.05 抽水（100 * 0.05 = 5）
-        LotteryCurrentVO current = lotteryEngineService.getCurrentInfo("101");
+        // 开盘窗口守卫：若距封盘 <= 8 秒（或非开放下注态），轮询等待新期开启后再取 current，避免跨封盘窗口抖动
+        LotteryCurrentVO current = awaitBettableIssue("101");
         mockMvc.perform(post("/api/v1/h5/game/lottery/bet")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + h5Token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -175,6 +176,23 @@ class ConfigWiringIntegrationTest {
             updateConfig(adminToken, minWithdrawConfigId, "最低提现金额", "100", "finance");
             updateConfig(adminToken, lotteryFeeConfigId, "彩票抽水比例", "0.02", "game");
         }
+    }
+
+    private LotteryCurrentVO awaitBettableIssue(String roomCode) throws InterruptedException {
+        // 101 周期为 60s（默认封盘提前 5s），距封盘 <= 8s 时最多约 13s 切入新期，预留 16s 上限确保稳定
+        long deadlineMs = System.currentTimeMillis() + 16_000L;
+        LotteryCurrentVO current = lotteryEngineService.getCurrentInfo(roomCode);
+        while ((current.isClosed() || current.getCloseCountdownSeconds() <= 8)
+                && System.currentTimeMillis() < deadlineMs) {
+            Thread.sleep(1000L);
+            current = lotteryEngineService.getCurrentInfo(roomCode);
+        }
+        if (current.isClosed() || current.getCloseCountdownSeconds() <= 8) {
+            Assertions.fail("等待房间 " + roomCode + " 开启可下注新期超时: issueNo=" + current.getIssueNo()
+                    + ", closed=" + current.isClosed()
+                    + ", closeCountdownSeconds=" + current.getCloseCountdownSeconds());
+        }
+        return current;
     }
 
     private Long findConfigIdByKey(String adminToken, String key) throws Exception {

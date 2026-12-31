@@ -66,6 +66,8 @@ class CsvExportHelperTest {
 
         byte[] bytes = response.getContentAsByteArray();
         assertTrue(bytes.length > 3);
+        assertEquals(bytes.length, response.getContentLengthLong());
+        assertEquals(String.valueOf(bytes.length), response.getHeader("Content-Length"));
         // UTF-8 BOM: EF BB BF
         assertEquals((byte) 0xEF, bytes[0]);
         assertEquals((byte) 0xBB, bytes[1]);
@@ -76,6 +78,24 @@ class CsvExportHelperTest {
         String[] lines = content.split("\n");
         // 1 header + 10000 data rows
         assertEquals(10_001, lines.length);
+    }
+
+    @Test
+    void writeBatchedCsvShouldNotSetDownloadHeadersWhenFetcherFails() {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        assertThrows(IllegalStateException.class, () -> CsvExportHelper.writeBatchedCsv(
+                response,
+                "failed_export.csv",
+                List.of("ID"),
+                pageNo -> {
+                    throw new IllegalStateException("DB error");
+                },
+                List::of
+        ));
+        assertNull(response.getContentType());
+        assertNull(response.getHeader("Content-Disposition"));
+        assertNull(response.getHeader(CsvExportHelper.HEADER_TOTAL));
+        assertNull(response.getHeader(CsvExportHelper.HEADER_TRUNCATED));
     }
 
     @Test
