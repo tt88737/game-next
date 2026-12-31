@@ -37,7 +37,7 @@
         >
           <div class="entry-top">
             <span class="entry-badge">{{ item.badge }}</span>
-            <span v-if="activeTab === item.name" class="entry-current">当前</span>
+            <span v-if="activeTab === item.name" class="entry-current">{{ t('activity.currentBadge') }}</span>
           </div>
           <div class="entry-title">{{ t(item.titleKey) }}</div>
           <div class="entry-desc">{{ item.desc }}</div>
@@ -57,27 +57,27 @@
       <van-tab name="check-in" :title="t('activity.tabCheckIn')">
         <div class="tab-body">
           <div v-if="loadingCheckIn && !checkInInfo" class="loading-box">
-            <van-loading size="22px" color="#d4af37">加载签到活动...</van-loading>
+            <van-loading size="22px" color="var(--gold-primary)">{{ t('activity.loadingCheckIn') }}</van-loading>
           </div>
           <template v-else>
             <section class="hero-card gold-card">
               <div class="hero-top">
                 <div>
-                  <div class="hero-label">连续签到进度</div>
+                  <div class="hero-label">{{ t('activity.streakTitle') }}</div>
                   <div class="hero-value mono-num gold-text">
-                    第 {{ checkInInfo?.streakDays ?? 0 }} / 7 天
+                    {{ t('activity.streakDayProgress', { days: checkInInfo?.streakDays ?? 0 }) }}
                   </div>
                 </div>
                 <van-tag :type="checkInInfo?.claimedToday ? 'success' : 'warning'" plain round>
-                  {{ checkInInfo?.claimedToday ? '今日已签到' : '今日待签到' }}
+                  {{ checkInInfo?.claimedToday ? t('activity.checkedToday') : t('activity.pendingToday') }}
                 </van-tag>
               </div>
 
               <div class="threshold-row">
-                <span>今日已审充值：</span>
+                <span>{{ t('activity.todayApprovedRecharge') }}</span>
                 <span class="mono-num highlight-num">{{ currencySymbol }} {{ formatMoney(checkInInfo?.todayRecharge) }}</span>
                 <span class="divider-dot">·</span>
-                <span>门槛 ≥ <span class="mono-num">{{ currencySymbol }} {{ formatMoney(checkInMinRecharge) }}</span></span>
+                <span>{{ t('activity.minThresholdPrefix') }} <span class="mono-num">{{ currencySymbol }} {{ formatMoney(checkInMinRecharge) }}</span></span>
               </div>
 
               <div class="checkin-actions">
@@ -87,7 +87,7 @@
                   type="primary"
                   :loading="submittingCheckIn"
                   :disabled="submittingCheckIn || makingUpCheckIn || Boolean(checkInInfo?.claimedToday)"
-                  loading-text="签到领奖中..."
+                  :loading-text="t('activity.checkInSubmitting')"
                   @click="handleCheckInPrimaryAction"
                 >
                   {{ checkInButtonText }}
@@ -100,18 +100,18 @@
                   type="primary"
                   :loading="makingUpCheckIn"
                   :disabled="makingUpCheckIn || submittingCheckIn"
-                  loading-text="补签处理中..."
+                  :loading-text="t('activity.makeupSubmitting')"
                   @click="handleMakeupCheckIn"
                 >
-                  积分补签（{{ makeupCheckInCost }} 积分）
+                  {{ t('activity.makeupBtn', { cost: makeupCheckInCost }) }}
                 </van-button>
               </div>
             </section>
 
             <section class="gold-card">
               <div class="card-head">
-                <span class="card-title">7 天阶梯奖励</span>
-                <span class="card-sub">奖励直入主钱包 · 1x 打码</span>
+                <span class="card-title">{{ t('activity.sevenDayTitle') }}</span>
+                <span class="card-sub">{{ t('activity.sevenDaySub') }}</span>
               </div>
               <div class="checkin-grid">
                 <div
@@ -124,17 +124,17 @@
                     'is-day7': item.day === 7,
                   }"
                 >
-                  <div class="checkin-day">第 {{ item.day }} 天</div>
+                  <div class="checkin-day">{{ t('activity.dayN', { day: item.day }) }}</div>
                   <div class="checkin-amount mono-num">{{ currencySymbol }}{{ formatMoney(item.rewardAmount, 0) }}</div>
                   <div class="checkin-state">
                     {{
                       isCheckInDayClaimed(item.day)
-                        ? '已领取'
+                        ? t('common.claimed')
                         : isCheckInDayCurrent(item.day)
                           ? isCheckInRechargeEnough
-                            ? '可领取'
-                            : '待充值解锁'
-                          : '待解锁'
+                            ? t('common.claimable')
+                            : t('activity.rechargeToUnlock')
+                          : t('activity.lockedState')
                     }}
                   </div>
                 </div>

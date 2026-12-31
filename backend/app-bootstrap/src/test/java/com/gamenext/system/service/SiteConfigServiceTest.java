@@ -210,4 +210,62 @@ class SiteConfigServiceTest {
         assertEquals("lottery", afterLayout.homeLayout().get(0).key());
         assertEquals(8, afterLayout.homeLayout().size());
     }
+
+    @Test
+    void validatesAndUpdatesUsdtExchangeRateAndLocaleWhitelist() {
+        SiteConfigBundleVO defaults = service.getSiteConfigBundle();
+        assertEquals(new BigDecimal("7.25"), defaults.currency().usdtExchangeRate());
+        assertEquals("", defaults.currency().usdtRateUpdatedAt());
+
+        // 越界
+        SiteConfigSaveReq tooLow = new SiteConfigSaveReq();
+        SiteConfigSaveReq.CurrencyReq c1 = new SiteConfigSaveReq.CurrencyReq();
+        c1.setUsdtExchangeRate(new BigDecimal("0.00001"));
+        tooLow.setCurrency(c1);
+        assertThrows(BizException.class, () -> service.saveSiteConfigBundle(tooLow));
+
+        SiteConfigSaveReq tooHigh = new SiteConfigSaveReq();
+        SiteConfigSaveReq.CurrencyReq c2 = new SiteConfigSaveReq.CurrencyReq();
+        c2.setUsdtExchangeRate(new BigDecimal("1000001"));
+        tooHigh.setCurrency(c2);
+        assertThrows(BizException.class, () -> service.saveSiteConfigBundle(tooHigh));
+
+        // 超过 6 位小数
+        SiteConfigSaveReq tooPrecise = new SiteConfigSaveReq();
+        SiteConfigSaveReq.CurrencyReq c3 = new SiteConfigSaveReq.CurrencyReq();
+        c3.setUsdtExchangeRate(new BigDecimal("7.1234567"));
+        tooPrecise.setCurrency(c3);
+        assertThrows(BizException.class, () -> service.saveSiteConfigBundle(tooPrecise));
+
+        // 合法修改自动写入 UTC ISO-8601 时间戳
+        SiteConfigSaveReq validRate = new SiteConfigSaveReq();
+        SiteConfigSaveReq.CurrencyReq c4 = new SiteConfigSaveReq.CurrencyReq();
+        c4.setUsdtExchangeRate(new BigDecimal("7.3456"));
+        validRate.setCurrency(c4);
+        SiteConfigBundleVO saved = service.saveSiteConfigBundle(validRate);
+        assertEquals(new BigDecimal("7.3456"), saved.currency().usdtExchangeRate());
+        assertTrue(saved.currency().usdtRateUpdatedAt().matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"));
+
+        // 保存等值汇率不应刷新更新时间
+        store.put("site_usdt_rate_updated_at", "2020-01-01T00:00:00Z");
+        SiteConfigSaveReq sameRate = new SiteConfigSaveReq();
+        SiteConfigSaveReq.CurrencyReq cSame = new SiteConfigSaveReq.CurrencyReq();
+        cSame.setUsdtExchangeRate(new BigDecimal("7.34560"));
+        sameRate.setCurrency(cSame);
+        SiteConfigBundleVO afterSame = service.saveSiteConfigBundle(sameRate);
+        assertEquals("2020-01-01T00:00:00Z", afterSame.currency().usdtRateUpdatedAt());
+
+        // 语种白名单校验
+        SiteConfigSaveReq badLang = new SiteConfigSaveReq();
+        SiteConfigSaveReq.LocaleReq lBad = new SiteConfigSaveReq.LocaleReq();
+        lBad.setEnabledLangs(List.of("zh-CN", "th-TH"));
+        badLang.setLocale(lBad);
+        assertThrows(BizException.class, () -> service.saveSiteConfigBundle(badLang));
+
+        SiteConfigSaveReq okLang = new SiteConfigSaveReq();
+        SiteConfigSaveReq.LocaleReq lOk = new SiteConfigSaveReq.LocaleReq();
+        lOk.setEnabledLangs(List.of("zh-CN", "en-US", "pt-BR", "vi-VN", "hi-IN"));
+        okLang.setLocale(lOk);
+        assertEquals(5, service.saveSiteConfigBundle(okLang).locale().enabledLangs().size());
+    }
 }

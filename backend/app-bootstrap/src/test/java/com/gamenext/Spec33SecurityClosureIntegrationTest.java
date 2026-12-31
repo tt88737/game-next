@@ -73,8 +73,15 @@ class Spec33SecurityClosureIntegrationTest {
 
         MockHttpServletRequest trustedReq = new MockHttpServletRequest();
         trustedReq.setRemoteAddr("127.0.0.1");
+        // 未配置的代理节点 10.0.0.1 位于最右端，从右向左防伪造解析不会盲信其左侧伪造段
         trustedReq.addHeader("X-Forwarded-For", "198.51.100.99, 10.0.0.1");
-        Assertions.assertEquals("198.51.100.99", clientIpResolver.resolve(trustedReq));
+        Assertions.assertEquals("10.0.0.1", clientIpResolver.resolve(trustedReq));
+
+        MockHttpServletRequest realIpReq = new MockHttpServletRequest();
+        realIpReq.setRemoteAddr("127.0.0.1");
+        realIpReq.addHeader("X-Forwarded-For", "1.2.3.4, 198.51.100.99");
+        realIpReq.addHeader("X-Real-IP", "198.51.100.88");
+        Assertions.assertEquals("198.51.100.88", clientIpResolver.resolve(realIpReq));
 
         // 2. 三方无缝钱包无密钥回调必须被拒绝
         String adminToken = loginAdmin("admin", "Admin@123");

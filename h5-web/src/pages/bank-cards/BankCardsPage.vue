@@ -1,9 +1,9 @@
 <template>
   <div class="bank-cards-page">
     <van-nav-bar
-      title="提现账户管理"
+      :title="t('bankCards.navTitle')"
       left-arrow
-      right-text="添加"
+      :right-text="t('bankCards.addBtn')"
       fixed
       placeholder
       @click-left="router.back()"
@@ -13,15 +13,15 @@
     <div class="page-body">
       <div class="tips-banner">
         <van-icon name="shield-o" />
-        <span>支持绑定本人银行卡、USDT 钱包与电子钱包，提交后将锁定收款信息用于本次出款</span>
+        <span>{{ t('bankCards.tipsBanner') }}</span>
       </div>
 
       <van-empty
         v-if="!loading && cards.length === 0"
-        description="暂未绑定提现账户，点击右上角或下方按钮添加"
+        :description="t('bankCards.emptyDesc')"
       >
         <van-button round type="primary" size="small" @click="openPopup">
-          立即绑定提现账户
+          {{ t('bankCards.bindNowBtn') }}
         </van-button>
       </van-empty>
 
@@ -29,30 +29,44 @@
         <div v-for="card in cards" :key="card.id" class="bank-card">
           <div class="bank-card__top">
             <div class="bank-card__title-wrap">
-              <van-tag :type="getWithdrawAccountMeta(card.accountType).tagType" round>
-                {{ getWithdrawAccountMeta(card.accountType).label }}
+              <van-tag :type="resolveCardTagType(card)" round>
+                {{ resolveCardTypeLabel(card) }}
               </van-tag>
               <span class="bank-name">{{ card.bankName }}</span>
               <van-tag v-if="card.network" plain type="primary" round>
                 {{ card.network }}
               </van-tag>
+              <van-tag v-if="card.pixKeyType" plain type="success" round>
+                {{ card.pixKeyType }}
+              </van-tag>
             </div>
-            <van-tag v-if="isDefaultCard(card)" type="warning" round>默认</van-tag>
+            <van-tag v-if="isDefaultCard(card)" type="warning" round>{{ t('bankCards.defaultTag') }}</van-tag>
           </div>
-          <div class="bank-card__no mono-num">{{ maskCardNo(card.cardNo) }}</div>
+
+          <div class="bank-card__no mono-num">
+            {{ maskCardNo(card.walletAccount || card.cardNo) }}
+          </div>
+
           <div class="bank-card__bottom">
-            <span v-if="getWithdrawAccountMeta(card.accountType).type === 'USDT'">
-              链网络：{{ card.network || '--' }}
+            <span v-if="isUsdtCard(card)">
+              {{ t('bankCards.networkPrefix') }}{{ card.network || '--' }}
             </span>
             <span v-else>
-              {{ getWithdrawAccountMeta(card.accountType).type === 'EWALLET' ? '持有人' : '开户人' }}：{{ card.accountName }}
+              {{ t('bankCards.holderPrefix') }}{{ card.accountName }}
             </span>
-            <span v-if="card.ifscCode" class="mono-num">支行：{{ card.ifscCode }}</span>
+            <span v-if="card.ifscCode" class="mono-num">{{ t('bankCards.branchOrIfscPrefix') }}{{ card.ifscCode }}</span>
+          </div>
+
+          <div v-if="card.taxId || (card.walletAccount && card.walletAccount !== card.cardNo)" class="bank-card__extra">
+            <span v-if="card.taxId" class="mono-num">CPF: {{ card.taxId }}</span>
+            <span v-if="card.walletAccount && card.walletAccount !== card.cardNo" class="mono-num">
+              {{ t('bankCards.walletAccountPrefix') }}{{ card.walletAccount }}
+            </span>
           </div>
         </div>
 
         <van-button round block plain type="primary" class="add-btn" @click="openPopup">
-          + 绑定新提现账户
+          + {{ t('bankCards.addNewBtn') }}
         </van-button>
       </div>
     </div>
@@ -65,26 +79,27 @@
       class="bind-popup"
     >
       <div class="popup-inner">
-        <h3 class="popup-title gold-text">绑定提现账户</h3>
+        <h3 class="popup-title gold-text">{{ t('bankCards.popupTitle') }}</h3>
 
-        <div class="account-type-tabs" role="tablist" aria-label="账户类型">
+        <div class="account-type-tabs" role="tablist" :aria-label="t('bankCards.accountTypeLabel')">
           <button
-            v-for="tab in ACCOUNT_TYPE_OPTIONS"
+            v-for="tab in accountTypeOptions"
             :key="tab.value"
             type="button"
             class="type-tab-btn"
-            :class="{ active: form.accountType === tab.value }"
-            @click="switchAccountType(tab.value)"
+            :class="{ active: form.channelType === tab.value }"
+            @click="switchChannelType(tab.value)"
           >
             {{ tab.label }}
           </button>
         </div>
 
-        <van-form :key="form.accountType" @submit="handleCreateCard">
+        <van-form :key="form.channelType" @submit="handleCreateCard">
           <van-cell-group inset class="popup-form-group">
-            <template v-if="form.accountType === 'BANK'">
+            <!-- BANK_CARD -->
+            <template v-if="form.channelType === 'BANK_CARD'">
               <div class="quick-banks-wrap">
-                <span class="quick-banks-label">常用银行快捷选择</span>
+                <span class="quick-banks-label">{{ t('bankCards.quickBanksLabel') }}</span>
                 <div class="quick-banks-tags">
                   <button
                     v-for="bank in COMMON_BANKS"
@@ -100,38 +115,121 @@
               </div>
               <van-field
                 v-model.trim="form.bankName"
-                label="银行名称"
-                placeholder="如：中国工商银行 / 招商银行"
+                :label="t('bankCards.bankNameLabel')"
+                :placeholder="t('bankCards.bankNamePlaceholder')"
                 clearable
-                :rules="[{ required: true, message: '请输入银行名称' }]"
+                :rules="[{ required: true, message: t('bankCards.bankNamePlaceholder') }]"
               />
               <van-field
                 v-model.trim="form.accountName"
-                label="开户人姓名"
-                placeholder="请输入开户人真实姓名"
+                :label="t('bankCards.accountNameLabel')"
+                :placeholder="t('bankCards.accountNamePlaceholder')"
                 clearable
-                :rules="[{ required: true, message: '请输入开户人姓名' }]"
+                :rules="[{ required: true, message: t('bankCards.accountNamePlaceholder') }]"
               />
               <van-field
                 v-model.trim="form.cardNo"
-                label="银行卡号"
-                placeholder="请输入 10-24 位银行卡号"
+                :label="t('bankCards.cardNoLabel')"
+                :placeholder="t('bankCards.cardNoPlaceholder')"
                 clearable
-                :rules="[
-                  { required: true, message: '请输入银行卡号' },
-                  { pattern: /^[0-9]{10,24}$/, message: '银行卡号需为 10-24 位数字' },
-                ]"
+                :rules="[{ required: true, message: t('bankCards.errInvalidBankCard') }]"
               />
               <van-field
                 v-model.trim="form.ifscCode"
-                label="开户支行"
-                placeholder="选填：如北京朝阳支行"
+                :label="t('bankCards.branchLabel')"
+                :placeholder="t('bankCards.branchPlaceholder')"
                 clearable
               />
             </template>
 
-            <template v-else-if="form.accountType === 'USDT'">
-              <van-cell title="链网络" center>
+            <!-- PIX -->
+            <template v-else-if="form.channelType === 'PIX'">
+              <van-cell :title="t('bankCards.pixKeyTypeLabel')" center>
+                <template #right-icon>
+                  <div class="network-switch">
+                    <button
+                      v-for="kt in PIX_KEY_TYPES"
+                      :key="kt"
+                      type="button"
+                      class="net-btn"
+                      :class="{ active: form.pixKeyType === kt }"
+                      @click="form.pixKeyType = kt"
+                    >
+                      {{ kt }}
+                    </button>
+                  </div>
+                </template>
+              </van-cell>
+              <van-field
+                v-model.trim="form.accountName"
+                :label="t('bankCards.holderNameLabel')"
+                :placeholder="t('bankCards.holderNamePlaceholder')"
+                clearable
+                :rules="[{ required: true, message: t('bankCards.holderNamePlaceholder') }]"
+              />
+              <van-field
+                v-model.trim="form.taxId"
+                :label="t('bankCards.cpfLabel')"
+                :placeholder="t('bankCards.cpfPlaceholder')"
+                maxlength="14"
+                clearable
+                :rules="[{ required: true, message: t('bankCards.errInvalidCpf') }]"
+              />
+              <van-field
+                v-model.trim="form.walletAccount"
+                :label="t('bankCards.pixKeyValueLabel')"
+                :placeholder="pixKeyPlaceholder"
+                clearable
+                :rules="[{ required: true, message: t('bankCards.errWalletAccountRequired') }]"
+              />
+            </template>
+
+            <!-- UPI -->
+            <template v-else-if="form.channelType === 'UPI'">
+              <van-field
+                v-model.trim="form.accountName"
+                :label="t('bankCards.holderNameLabel')"
+                :placeholder="t('bankCards.holderNamePlaceholder')"
+                clearable
+                :rules="[{ required: true, message: t('bankCards.holderNamePlaceholder') }]"
+              />
+              <van-field
+                v-model.trim="form.walletAccount"
+                :label="t('bankCards.upiVpaLabel')"
+                :placeholder="t('bankCards.upiVpaPlaceholder')"
+                clearable
+                :rules="[{ required: true, message: t('bankCards.errInvalidUpi') }]"
+              />
+              <van-field
+                v-model.trim="form.ifscCode"
+                :label="t('bankCards.ifscLabel')"
+                :placeholder="t('bankCards.ifscPlaceholder')"
+                maxlength="11"
+                clearable
+              />
+            </template>
+
+            <!-- GCASH / PAYMAYA -->
+            <template v-else-if="form.channelType === 'GCASH' || form.channelType === 'PAYMAYA'">
+              <van-field
+                v-model.trim="form.accountName"
+                :label="t('bankCards.holderNameLabel')"
+                :placeholder="t('bankCards.holderNamePlaceholder')"
+                clearable
+                :rules="[{ required: true, message: t('bankCards.holderNamePlaceholder') }]"
+              />
+              <van-field
+                v-model.trim="form.walletAccount"
+                :label="t('bankCards.phMobileLabel')"
+                :placeholder="t('bankCards.phMobilePlaceholder')"
+                clearable
+                :rules="[{ required: true, message: t('bankCards.errInvalidPhMobile') }]"
+              />
+            </template>
+
+            <!-- USDT_TRC20 -->
+            <template v-else>
+              <van-cell :title="t('bankCards.chainNetworkLabel')" center>
                 <template #right-icon>
                   <div class="network-switch">
                     <button
@@ -149,53 +247,28 @@
               </van-cell>
               <van-field
                 v-model.trim="form.bankName"
-                label="钱包备注名"
-                placeholder="如：币安钱包 / OKX"
+                :label="t('bankCards.walletAliasLabel')"
+                :placeholder="t('bankCards.walletAliasPlaceholder')"
                 clearable
-                :rules="[{ required: true, message: '请输入钱包备注名' }]"
+                :rules="[{ required: true, message: t('bankCards.walletAliasPlaceholder') }]"
               />
               <van-field
-                v-model.trim="form.cardNo"
-                label="USDT 地址"
-                placeholder="请输入 USDT 收款钱包地址"
+                v-model.trim="form.walletAccount"
+                :label="t('bankCards.usdtAddressLabel')"
+                :placeholder="form.network === 'ERC20' ? t('bankCards.erc20Placeholder') : t('bankCards.trc20Placeholder')"
                 clearable
-                :rules="[
-                  { required: true, message: '请输入 USDT 钱包地址' },
-                  { pattern: /^[A-Za-z0-9]{16,64}$/, message: '请输入有效的钱包地址' },
-                ]"
+                :rules="[{ required: true, message: form.network === 'ERC20' ? t('bankCards.errInvalidErc20') : t('bankCards.errInvalidTrc20') }]"
               />
             </template>
 
-            <template v-else>
-              <van-field
-                v-model.trim="form.network"
-                label="钱包平台"
-                placeholder="如：支付宝 / 微信支付"
-                clearable
-                :rules="[{ required: true, message: '请输入钱包平台名称' }]"
-              />
-              <van-field
-                v-model.trim="form.accountName"
-                label="持有人姓名"
-                placeholder="请输入钱包持有人姓名"
-                clearable
-                :rules="[{ required: true, message: '请输入持有人姓名' }]"
-              />
-              <van-field
-                v-model.trim="form.cardNo"
-                label="钱包账号"
-                placeholder="请输入电子钱包收款账号"
-                clearable
-                :rules="[{ required: true, message: '请输入钱包账号' }]"
-              />
-            </template>
-
-            <van-cell title="设为默认提现账户">
+            <van-cell :title="t('bankCards.setDefaultLabel')">
               <template #right-icon>
                 <van-switch v-model="form.isDefault" size="20" />
               </template>
             </van-cell>
           </van-cell-group>
+
+          <div v-if="inlineErrorText" class="inline-error-tip">{{ inlineErrorText }}</div>
 
           <div class="popup-actions">
             <van-button
@@ -205,9 +278,9 @@
               native-type="submit"
               :loading="submitting"
               :disabled="submitting"
-              loading-text="正在绑定..."
+              :loading-text="t('bankCards.binding')"
             >
-              确认绑定
+              {{ t('bankCards.confirmBindBtn') }}
             </van-button>
           </div>
         </van-form>
@@ -221,42 +294,51 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { showSuccessToast, showToast } from 'vant';
 import { financeApi } from '@/api/finance';
-import type { BankCardItem, CreateBankCardReq, WithdrawAccountType } from '@/api/types';
+import type { BankCardItem, CreateBankCardReq } from '@/api/types';
 import { usePublicConfig } from '@/shared/config/publicConfig';
-import { getWithdrawAccountMeta, maskCardNo } from '@/shared/utils/format';
+import { useI18n } from '@/shared/i18n';
+import { maskCardNo } from '@/shared/utils/format';
+import {
+  type PixKeyType,
+  validateLocalPayAccount,
+} from '@/shared/utils/localPayValidator';
 import { useAuthStore } from '@/stores/auth';
 import { ApiError } from '@/utils/http';
 
-const { features } = usePublicConfig();
+type ChannelKey = 'BANK_CARD' | 'PIX' | 'UPI' | 'GCASH' | 'PAYMAYA' | 'USDT_TRC20';
 
-const ALL_ACCOUNT_TYPE_OPTIONS: Array<{ value: WithdrawAccountType; label: string }> = [
-  { value: 'BANK', label: '银行卡' },
-  { value: 'USDT', label: 'USDT 钱包' },
-  { value: 'EWALLET', label: '电子钱包' },
+const { features } = usePublicConfig();
+const { t } = useI18n();
+
+const ALL_CHANNEL_OPTIONS: Array<{ value: ChannelKey; label: string }> = [
+  { value: 'BANK_CARD', label: 'Bank Card' },
+  { value: 'PIX', label: 'PIX' },
+  { value: 'UPI', label: 'UPI' },
+  { value: 'GCASH', label: 'GCash' },
+  { value: 'PAYMAYA', label: 'PayMaya' },
+  { value: 'USDT_TRC20', label: 'USDT' },
 ];
 
-const ACCOUNT_TYPE_OPTIONS = computed(() => {
+const accountTypeOptions = computed(() => {
   const enabled = features.value.enabledWithdrawTypes;
-  if (!Array.isArray(enabled) || enabled.length === 0) return ALL_ACCOUNT_TYPE_OPTIONS;
-  const allowBank = enabled.includes('BANK_CARD');
-  const allowUsdt = enabled.includes('USDT_TRC20');
-  const allowEwallet = enabled.includes('UPI') || enabled.includes('PIX');
-  const filtered = ALL_ACCOUNT_TYPE_OPTIONS.filter((opt) => {
-    if (opt.value === 'BANK') return allowBank;
-    if (opt.value === 'USDT') return allowUsdt;
-    if (opt.value === 'EWALLET') return allowEwallet;
-    return true;
-  });
-  return filtered.length > 0 ? filtered : ALL_ACCOUNT_TYPE_OPTIONS;
+  const list = ALL_CHANNEL_OPTIONS.map((opt) => ({
+    value: opt.value,
+    label: opt.value === 'BANK_CARD' ? t('bankCards.typeBank') : opt.value === 'USDT_TRC20' ? t('bankCards.typeUsdt') : opt.label,
+  }));
+  if (!Array.isArray(enabled) || enabled.length === 0) return list;
+  const filtered = list.filter((opt) => enabled.includes(opt.value));
+  return filtered.length > 0 ? filtered : list;
 });
+
+const PIX_KEY_TYPES: PixKeyType[] = ['CPF', 'EMAIL', 'PHONE', 'RANDOM'];
 const USDT_NETWORKS = ['TRC20', 'ERC20'] as const;
 const COMMON_BANKS = [
-  '中国工商银行',
-  '中国建设银行',
-  '中国农业银行',
-  '招商银行',
-  '中国银行',
-  '交通银行',
+  'ICBC',
+  'CCB',
+  'ABC',
+  'CMB',
+  'BOC',
+  'Bocom',
 ] as const;
 
 const router = useRouter();
@@ -266,10 +348,14 @@ const cards = ref<BankCardItem[]>([]);
 const loading = ref(false);
 const showPopup = ref(false);
 const submitting = ref(false);
+const inlineErrorText = ref('');
 
 const form = reactive({
-  accountType: 'BANK' as WithdrawAccountType,
-  network: '',
+  channelType: 'BANK_CARD' as ChannelKey,
+  pixKeyType: 'CPF' as PixKeyType,
+  taxId: '',
+  walletAccount: '',
+  network: 'TRC20',
   bankName: '',
   accountName: '',
   cardNo: '',
@@ -277,61 +363,130 @@ const form = reactive({
   isDefault: true,
 });
 
+const pixKeyPlaceholder = computed(() => {
+  if (form.pixKeyType === 'CPF') return t('bankCards.cpfPlaceholder');
+  if (form.pixKeyType === 'EMAIL') return 'example@email.com';
+  if (form.pixKeyType === 'PHONE') return '+5511999999999';
+  return 'UUID (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)';
+});
+
 function isDefaultCard(card: BankCardItem): boolean {
   return card.isDefault === 1 || card.isDefault === true;
 }
 
-function resetFormFields(accountType: WithdrawAccountType): void {
-  form.accountType = accountType;
-  form.network = accountType === 'USDT' ? 'TRC20' : '';
+function isUsdtCard(card: BankCardItem): boolean {
+  const type = (card.accountType || '').toUpperCase();
+  return type === 'USDT' || type === 'USDT_TRC20';
+}
+
+function resolveCardTagType(card: BankCardItem): 'primary' | 'success' | 'warning' {
+  const type = (card.accountType || 'BANK').toUpperCase();
+  if (type === 'USDT' || type === 'USDT_TRC20') return 'success';
+  if (['EWALLET', 'PIX', 'UPI', 'GCASH', 'PAYMAYA'].includes(type)) return 'warning';
+  return 'primary';
+}
+
+function resolveCardTypeLabel(card: BankCardItem): string {
+  const type = (card.accountType || 'BANK').toUpperCase();
+  if (type === 'USDT' || type === 'USDT_TRC20') return 'USDT';
+  if (type === 'PIX') return 'PIX';
+  if (type === 'UPI') return 'UPI';
+  if (type === 'GCASH') return 'GCash';
+  if (type === 'PAYMAYA') return 'PayMaya';
+  if (type === 'EWALLET') return t('bankCards.typeEwallet');
+  return t('bankCards.typeBank');
+}
+
+function resetFormFields(channelType: ChannelKey): void {
+  form.channelType = channelType;
+  form.pixKeyType = 'CPF';
+  form.taxId = '';
+  form.walletAccount = '';
+  form.network = channelType === 'USDT_TRC20' ? 'TRC20' : '';
   form.bankName = '';
   form.accountName = '';
   form.cardNo = '';
   form.ifscCode = '';
+  inlineErrorText.value = '';
 }
 
-function switchAccountType(accountType: WithdrawAccountType): void {
-  if (form.accountType === accountType) return;
-  resetFormFields(accountType);
+function switchChannelType(channelType: ChannelKey): void {
+  if (form.channelType === channelType) return;
+  resetFormFields(channelType);
 }
 
 function openPopup(): void {
-  const allowed = ACCOUNT_TYPE_OPTIONS.value;
-  if (allowed.length > 0 && !allowed.some((opt) => opt.value === form.accountType)) {
+  const allowed = accountTypeOptions.value;
+  if (allowed.length > 0 && !allowed.some((opt) => opt.value === form.channelType)) {
     resetFormFields(allowed[0].value);
   }
+  inlineErrorText.value = '';
   showPopup.value = true;
 }
 
 function buildCreatePayload(): CreateBankCardReq {
   const isDefault = form.isDefault ? 1 : 0;
-  if (form.accountType === 'USDT') {
+  if (form.channelType === 'USDT_TRC20') {
     const network = form.network || 'TRC20';
+    const addr = form.walletAccount.trim();
     return {
-      accountType: 'USDT',
+      accountType: 'USDT_TRC20',
       network,
-      bankName: form.bankName,
-      accountName: form.bankName,
-      cardNo: form.cardNo,
+      bankName: form.bankName.trim(),
+      accountName: form.bankName.trim(),
+      cardNo: addr,
+      walletAccount: addr,
       isDefault,
     };
   }
-  if (form.accountType === 'EWALLET') {
+  if (form.channelType === 'PIX') {
+    const account = form.walletAccount.trim();
     return {
-      accountType: 'EWALLET',
-      network: form.network,
-      bankName: form.network,
-      accountName: form.accountName,
-      cardNo: form.cardNo,
+      accountType: 'PIX',
+      network: 'PIX',
+      bankName: 'PIX',
+      accountName: form.accountName.trim(),
+      cardNo: account,
+      walletAccount: account,
+      pixKeyType: form.pixKeyType,
+      taxId: form.taxId.replace(/\D/g, ''),
       isDefault,
     };
   }
+  if (form.channelType === 'UPI') {
+    const vpa = form.walletAccount.trim();
+    return {
+      accountType: 'UPI',
+      network: 'UPI',
+      bankName: 'UPI',
+      accountName: form.accountName.trim(),
+      cardNo: vpa,
+      walletAccount: vpa,
+      ifscCode: form.ifscCode.trim().toUpperCase() || undefined,
+      isDefault,
+    };
+  }
+  if (form.channelType === 'GCASH' || form.channelType === 'PAYMAYA') {
+    const mobile = form.walletAccount.trim();
+    const label = form.channelType === 'GCASH' ? 'GCash' : 'PayMaya';
+    return {
+      accountType: form.channelType,
+      network: form.channelType,
+      bankName: label,
+      accountName: form.accountName.trim(),
+      cardNo: mobile,
+      walletAccount: mobile,
+      isDefault,
+    };
+  }
+  const cardNo = form.cardNo.replace(/\s+/g, '');
   return {
-    accountType: 'BANK',
-    bankName: form.bankName,
-    accountName: form.accountName,
-    cardNo: form.cardNo,
-    ifscCode: form.ifscCode || undefined,
+    accountType: 'BANK_CARD',
+    bankName: form.bankName.trim(),
+    accountName: form.accountName.trim(),
+    cardNo,
+    walletAccount: cardNo,
+    ifscCode: form.ifscCode.trim() || undefined,
     isDefault,
   };
 }
@@ -346,7 +501,7 @@ async function fetchCards(): Promise<void> {
     if (epochSnapshot !== authStore.sessionEpoch) return;
     cards.value = data;
   } catch (error) {
-    const message = error instanceof ApiError ? error.message : '加载提现账户失败';
+    const message = error instanceof ApiError ? error.message : t('bankCards.loadFailed');
     showToast(message);
   } finally {
     loading.value = false;
@@ -355,16 +510,32 @@ async function fetchCards(): Promise<void> {
 
 async function handleCreateCard(): Promise<void> {
   if (submitting.value) return;
-  submitting.value = true;
+  inlineErrorText.value = '';
 
+  const validation = validateLocalPayAccount({
+    channelType: form.channelType,
+    cardNo: form.cardNo,
+    walletAccount: form.walletAccount,
+    pixKeyType: form.pixKeyType,
+    taxId: form.taxId,
+    ifscCode: form.ifscCode,
+    network: form.network,
+  });
+  if (!validation.valid) {
+    inlineErrorText.value = validation.errorKey ? t(validation.errorKey) : t('bankCards.bindFailed');
+    showToast(inlineErrorText.value);
+    return;
+  }
+
+  submitting.value = true;
   try {
     await financeApi.createBankCard(buildCreatePayload());
-    showSuccessToast('提现账户绑定成功');
+    showSuccessToast(t('bankCards.bindSuccess'));
     showPopup.value = false;
-    resetFormFields('BANK');
+    resetFormFields(accountTypeOptions.value[0]?.value || 'BANK_CARD');
     await fetchCards();
   } catch (error) {
-    const message = error instanceof ApiError ? error.message : '绑定失败';
+    const message = error instanceof ApiError ? error.message : t('bankCards.bindFailed');
     showToast(message);
   } finally {
     submitting.value = false;
@@ -388,7 +559,7 @@ onMounted(() => {
   padding: 10px 12px;
   margin-bottom: 14px;
   border-radius: 10px;
-  background: rgba(212, 175, 55, 0.1);
+  background: var(--surface-accent-soft);
   border: 1px solid var(--border-gold);
   color: var(--gold-light);
   font-size: 12px;
@@ -441,7 +612,7 @@ onMounted(() => {
   border: 1px solid var(--border-subtle);
   background: var(--bg-elevated);
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
   cursor: pointer;
   transition: all 0.2s ease;
@@ -449,13 +620,14 @@ onMounted(() => {
 
 .type-tab-btn.active {
   border-color: var(--gold-primary);
-  background: rgba(212, 175, 55, 0.16);
+  background: var(--surface-accent-soft);
   color: var(--gold-light);
   font-weight: 600;
 }
 
 .network-switch {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -465,38 +637,52 @@ onMounted(() => {
   border: 1px solid var(--border-subtle);
   background: var(--bg-elevated);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 11px;
   cursor: pointer;
 }
 
 .net-btn.active {
   border-color: var(--gold-primary);
-  background: rgba(212, 175, 55, 0.18);
+  background: var(--surface-accent-strong);
   color: var(--gold-light);
   font-weight: 600;
 }
 
 .bank-card__no {
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 600;
-  letter-spacing: 1px;
+  letter-spacing: 0.8px;
   color: var(--text-primary);
-  margin-bottom: 12px;
+  margin-bottom: 10px;
+  word-break: break-all;
 }
 
 .bank-card__bottom {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
   font-size: 12px;
   color: var(--text-secondary);
 }
 
+.bank-card__extra {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
 .add-btn {
   margin-top: 6px;
-  color: #f4dc8f !important;
-  border-color: rgba(212, 175, 55, 0.72) !important;
-  background: rgba(212, 175, 55, 0.1) !important;
+  color: var(--gold-light);
+  border-color: var(--border-gold);
+  background: var(--surface-accent-soft);
   font-weight: 600;
 }
 
@@ -530,13 +716,23 @@ onMounted(() => {
 
 .quick-bank-tag.active {
   border-color: var(--gold-primary);
-  background: rgba(212, 175, 55, 0.2);
-  color: #f8e7b0;
+  background: var(--surface-accent-strong);
+  color: var(--gold-light);
   font-weight: 600;
 }
 
+.inline-error-tip {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(229, 83, 83, 0.12);
+  border: 1px solid rgba(229, 83, 83, 0.35);
+  color: var(--status-danger);
+  font-size: 12px;
+}
+
 .popup-actions :deep(.van-button--primary) {
-  color: #140f05 !important;
+  color: var(--text-on-primary);
   font-weight: 700;
 }
 

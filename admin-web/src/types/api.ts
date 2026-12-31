@@ -1,3 +1,5 @@
+import type { BankSnapshot } from '@/utils/format'
+
 /**
  * 后端统一响应包装体
  */
@@ -299,6 +301,7 @@ export interface WithdrawOrder {
   memberAccount?: string
   bankCardId?: string | number
   bankSnapshotJson?: string
+  bankSnapshot?: BankSnapshot | null
   amount: string | number
   feeAmount?: string | number
   actualAmount?: string | number

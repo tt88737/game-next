@@ -169,14 +169,19 @@ class Spec39WaveCBackendIntegrationTest {
                 .andExpect(jsonPath("$.code").value(org.hamcrest.Matchers.not(0)));
 
         // 6. 客户端安装见面礼（幂等领取一次）
+        String installDeviceFp = "spec39-fp-" + suffix;
         mockMvc.perform(post("/api/v1/h5/activity/app-install-bonus/claim")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + parentToken))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + parentToken)
+                        .header("X-Client-Mode", "pwa-standalone")
+                        .header("X-Device-Fp", installDeviceFp))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.amount").value(8.0));
 
         mockMvc.perform(post("/api/v1/h5/activity/app-install-bonus/claim")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + parentToken))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + parentToken)
+                        .header("X-Client-Mode", "pwa-standalone")
+                        .header("X-Device-Fp", installDeviceFp))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(org.hamcrest.Matchers.not(0)));
     }

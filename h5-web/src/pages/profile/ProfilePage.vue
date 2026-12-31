@@ -2,7 +2,7 @@
   <div class="profile-page">
     <van-nav-bar
       :title="t('profile.navTitle')"
-      :right-text="isZh ? 'EN' : '中文'"
+      :right-text="currentLocaleShortLabel"
       fixed
       placeholder
       @click-right="handleToggleLocale"
@@ -43,7 +43,7 @@
             class="tap-press"
             @click="goPage('/recharge')"
           >
-            {{ isZh ? '立即充值' : 'Deposit' }}
+            {{ t('profile.depositNow') }}
           </van-button>
           <van-button
             round
@@ -55,7 +55,7 @@
             class="tap-press"
             @click="goPage('/withdraw')"
           >
-            {{ isZh ? '申请提现' : 'Withdraw' }}
+            {{ t('profile.withdrawNow') }}
           </van-button>
         </template>
       </wallet-summary-card>
@@ -76,20 +76,20 @@
         </button>
         <button type="button" class="kingkong-item tap-press" @click="goPage('/self-service')">
           <div class="kingkong-icon is-accent"><van-icon name="replay" /></div>
-          <span class="kingkong-label">{{ isZh ? '充值补单' : 'Deposit Claim' }}</span>
+          <span class="kingkong-label">{{ t('profile.depositClaim') }}</span>
         </button>
         <button type="button" class="kingkong-item tap-press" @click="goPage('/vip')">
           <div class="kingkong-icon"><van-icon name="vip-card-o" /></div>
-          <span class="kingkong-label">{{ isZh ? 'VIP 权益' : 'VIP Club' }}</span>
+          <span class="kingkong-label">{{ t('profile.vipClub') }}</span>
         </button>
         <button type="button" class="kingkong-item tap-press" @click="goPage('/wash')">
           <div class="kingkong-icon"><van-icon name="gold-coin-o" /></div>
-          <span class="kingkong-label">{{ isZh ? '洗码返水' : 'Cashback' }}</span>
+          <span class="kingkong-label">{{ t('profile.cashback') }}</span>
         </button>
       </div>
 
       <!-- 分组菜单 1：资产与记录 -->
-      <div class="menu-section-title">{{ isZh ? '资产与记录' : 'Assets & Records' }}</div>
+      <div class="menu-section-title">{{ t('profile.groupAssets') }}</div>
       <van-cell-group inset class="menu-group">
         <van-cell
           v-if="features.enableSafe"
@@ -121,7 +121,7 @@
       </van-cell-group>
 
       <!-- 分组菜单 2：福利与推广 -->
-      <div class="menu-section-title">{{ isZh ? '福利与推广' : 'Rewards & Affiliate' }}</div>
+      <div class="menu-section-title">{{ t('profile.groupRewards') }}</div>
       <van-cell-group inset class="menu-group">
         <van-cell
           v-if="features.enableAgentApply"
@@ -149,7 +149,7 @@
       </van-cell-group>
 
       <!-- 分组菜单 3：安全与客服 -->
-      <div class="menu-section-title">{{ isZh ? '安全与客服' : 'Security & Support' }}</div>
+      <div class="menu-section-title">{{ t('profile.groupSecurity') }}</div>
       <van-cell-group inset class="menu-group">
         <van-cell
           :title="t('profile.securityTitle')"
@@ -203,10 +203,10 @@
         />
         <van-cell
           v-if="!isNativeApp"
-          title="安装桌面版 (PWA)"
+          :title="t('profile.pwaTitle')"
           icon="upgrade"
           is-link
-          :value="isInstalled ? '已安装' : '免下载秒开'"
+          :value="isInstalled ? t('profile.pwaInstalled') : t('profile.pwaFastOpen')"
           @click="triggerPwaInstall"
         />
         <van-cell
@@ -715,7 +715,7 @@ const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
 const { serviceUrl, apkDownloadUrl, features, refreshPublicConfig } = usePublicConfig();
-const { isZh, toggleLocale, t } = useI18n();
+const { currentLocaleShortLabel, toggleLocale, t } = useI18n();
 const { isNativeApp, isInstalled, triggerPwaInstall } = usePwaInstall();
 
 function handleToggleLocale(): void {

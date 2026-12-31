@@ -3,18 +3,18 @@
     <section class="hero-card gold-card">
       <div class="hero-top">
         <div>
-          <div class="hero-label">客户端 / 桌面安装见面礼</div>
+          <div class="hero-label">{{ t('appInstall.heroLabel') }}</div>
           <div class="hero-value mono-num gold-text">
             {{ currencySymbol }} {{ formatMoney(reward) }}
           </div>
         </div>
         <van-tag :type="claimed ? 'success' : 'warning'" plain round>
-          {{ claimed ? '已领取见面礼' : '终身限领 1 次' }}
+          {{ claimed ? t('appInstall.claimedTag') : t('appInstall.onceTag') }}
         </van-tag>
       </div>
 
       <div class="threshold-row">
-        下载安装官方 Android APK 客户端，或将本站添加至手机桌面快捷方式（PWA），即可一键领取 {{ currencySymbol }} {{ formatMoney(reward) }} 见面礼金，实时入账主钱包。
+        {{ t('appInstall.desc', { symbol: currencySymbol, amount: formatMoney(reward) }) }}
       </div>
 
       <div class="app-install-actions">
@@ -24,38 +24,42 @@
           type="primary"
           :loading="claiming"
           :disabled="claiming || claimed"
-          loading-text="领取见面礼中..."
+          :loading-text="t('appInstall.claiming')"
           @click="emit('claim')"
         >
-          {{ claimed ? `已领取 ${currencySymbol}${formatMoney(reward, 0)} 安装见面礼` : `一键领取 ${currencySymbol}${formatMoney(reward, 0)} 见面礼` }}
+          {{
+            claimed
+              ? t('appInstall.claimedBtn', { symbol: currencySymbol, amount: formatMoney(reward, 0) })
+              : t('appInstall.claimBtn', { symbol: currencySymbol, amount: formatMoney(reward, 0) })
+          }}
         </van-button>
       </div>
     </section>
 
     <section class="gold-card">
       <div class="card-head">
-        <span class="card-title">安装与桌面添加指引</span>
-        <span class="card-sub">极速直达 · 稳定防丢</span>
+        <span class="card-title">{{ t('appInstall.guideTitle') }}</span>
+        <span class="card-sub">{{ t('appInstall.guideSub') }}</span>
       </div>
 
       <div class="install-guide-list">
         <div class="install-guide-item">
           <div class="install-guide-info">
-            <div class="install-guide-title">方式一：下载官方 Android APK</div>
-            <div class="install-guide-desc">原生壳封装、防劫持域名自动切换，支持指纹/快捷登录。</div>
+            <div class="install-guide-title">{{ t('appInstall.method1Title') }}</div>
+            <div class="install-guide-desc">{{ t('appInstall.method1Desc') }}</div>
           </div>
           <van-button size="small" round plain type="primary" @click="emit('downloadApk')">
-            下载 APK
+            {{ t('appInstall.downloadApkBtn') }}
           </van-button>
         </div>
 
         <div class="install-guide-item">
           <div class="install-guide-info">
-            <div class="install-guide-title">方式二：添加至手机桌面快捷方式</div>
-            <div class="install-guide-desc">iOS Safari 点击底部分享 →「添加到主屏幕」；Chrome 点击菜单 →「安装应用」。</div>
+            <div class="install-guide-title">{{ t('appInstall.method2Title') }}</div>
+            <div class="install-guide-desc">{{ t('appInstall.method2Desc') }}</div>
           </div>
           <van-button size="small" round plain type="primary" @click="emit('addHomeScreen')">
-            桌面指引
+            {{ t('appInstall.homeGuideBtn') }}
           </van-button>
         </div>
       </div>
@@ -64,8 +68,11 @@
 </template>
 
 <script setup lang="ts">
+import { useI18n } from '@/shared/i18n';
 import { currencySymbol } from '@/shared/utils/currency';
 import { formatMoney } from '@/shared/utils/decimal';
+
+const { t } = useI18n();
 
 defineProps<{
   reward: number | string;

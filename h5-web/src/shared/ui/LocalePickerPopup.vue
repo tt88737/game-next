@@ -7,7 +7,7 @@
     @update:show="emit('update:show', $event)"
   >
     <div class="locale-picker">
-      <div class="locale-picker__title">{{ t('common.selectLanguage') !== 'common.selectLanguage' ? t('common.selectLanguage') : 'Language / 语言' }}</div>
+      <div class="locale-picker__title">{{ t('common.selectLanguage') }}</div>
       <div class="locale-picker__list">
         <button
           v-for="item in enabledLocales"

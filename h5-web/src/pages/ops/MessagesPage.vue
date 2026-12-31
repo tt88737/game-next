@@ -1,9 +1,9 @@
 <template>
   <div class="messages-page">
     <van-nav-bar
-      title="站内信收件箱"
+      :title="t('messages.navTitle')"
       left-arrow
-      right-text="刷新"
+      :right-text="t('common.refresh')"
       fixed
       placeholder
       @click-left="router.back()"
@@ -12,12 +12,12 @@
 
     <div class="page-body">
       <div v-if="loading && records.length === 0" class="loading-box">
-        <van-loading size="22px" color="#d4af37">加载站内信...</van-loading>
+        <van-loading size="22px" color="var(--gold-primary)">{{ t('common.loading') }}</van-loading>
       </div>
 
       <van-empty
         v-else-if="records.length === 0"
-        description="暂无站内信消息"
+        :description="t('messages.empty')"
         image-size="68"
       />
 
@@ -40,7 +40,7 @@
               plain
               round
             >
-              {{ isUnread(item) ? '未读' : '已读' }}
+              {{ isUnread(item) ? t('messages.unread') : t('messages.read') }}
             </van-tag>
           </div>
 
@@ -48,7 +48,7 @@
 
           <div class="message-meta">
             <span class="scope-tag">
-              {{ isBroadcast(item) ? '全员通知' : '专属消息' }}
+              {{ isBroadcast(item) ? t('messages.broadcast') : t('messages.personal') }}
             </span>
             <span>{{ formatDateTime(item.createTime) }}</span>
           </div>
@@ -63,7 +63,7 @@
             :loading="loading"
             @click="loadMore"
           >
-            加载更多消息
+            {{ t('common.loadMore') }}
           </van-button>
         </div>
       </div>
@@ -85,7 +85,7 @@
 
         <div class="detail-meta">
           <van-tag type="warning" plain round>
-            {{ isBroadcast(activeMessage) ? '全员通知' : '专属消息' }}
+            {{ isBroadcast(activeMessage) ? t('messages.broadcast') : t('messages.personal') }}
           </van-tag>
           <span class="detail-time">{{ formatDateTime(activeMessage.createTime) }}</span>
         </div>
@@ -94,7 +94,7 @@
 
         <div class="detail-actions">
           <van-button round block type="primary" @click="detailVisible = false">
-            我知道了
+            {{ t('common.confirm') }}
           </van-button>
         </div>
       </div>
@@ -108,10 +108,12 @@ import { useRouter } from 'vue-router';
 import { showToast } from 'vant';
 import { opsApi } from '@/api/ops';
 import type { SiteMessageItem } from '@/api/types';
+import { useI18n } from '@/shared/i18n';
 import { formatDateTime } from '@/shared/utils/format';
 import { useAuthStore } from '@/stores/auth';
 import { ApiError } from '@/utils/http';
 
+const { t } = useI18n();
 const router = useRouter();
 const authStore = useAuthStore();
 

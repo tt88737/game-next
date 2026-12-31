@@ -1,9 +1,9 @@
 <template>
   <div class="self-service-page">
     <van-nav-bar
-      title="充值未到账自助补单"
+      :title="t('selfService.navTitle')"
       left-arrow
-      right-text="刷新"
+      :right-text="t('common.refresh')"
       fixed
       placeholder
       @click-left="router.back()"
@@ -13,7 +13,7 @@
     <div class="page-body">
       <!-- 常用自助指引 -->
       <section class="guide-card gold-card">
-        <div class="card-title">常用自助指引</div>
+        <div class="card-title">{{ t('selfService.guideTitle') }}</div>
         <div class="guide-grid">
           <button
             type="button"
@@ -21,8 +21,8 @@
             @click="goPage('/bank-cards')"
           >
             <van-icon name="credit-pay" class="guide-icon" />
-            <span class="guide-name">绑定提现卡</span>
-            <span class="guide-sub">银行卡 / USDT</span>
+            <span class="guide-name">{{ t('selfService.guideBindCard') }}</span>
+            <span class="guide-sub">{{ t('selfService.guideBindCardSub') }}</span>
           </button>
 
           <button
@@ -31,8 +31,8 @@
             @click="goPage('/profile?securityTab=password')"
           >
             <van-icon name="lock" class="guide-icon" />
-            <span class="guide-name">修改登录密码</span>
-            <span class="guide-sub">账号安全中心</span>
+            <span class="guide-name">{{ t('selfService.guidePwd') }}</span>
+            <span class="guide-sub">{{ t('selfService.guidePwdSub') }}</span>
           </button>
 
           <button
@@ -41,8 +41,8 @@
             @click="goPage('/work-orders')"
           >
             <van-icon name="service-o" class="guide-icon" />
-            <span class="guide-name">在线客服 / 工单</span>
-            <span class="guide-sub">人工核实跟进</span>
+            <span class="guide-name">{{ t('selfService.guideSupport') }}</span>
+            <span class="guide-sub">{{ t('selfService.guideSupportSub') }}</span>
           </button>
 
           <button
@@ -51,8 +51,8 @@
             @click="goPage('/recharge')"
           >
             <van-icon name="balance-o" class="guide-icon" />
-            <span class="guide-name">充值记录查询</span>
-            <span class="guide-sub">查看充值单号</span>
+            <span class="guide-name">{{ t('selfService.guideRecords') }}</span>
+            <span class="guide-sub">{{ t('selfService.guideRecordsSub') }}</span>
           </button>
         </div>
       </section>
@@ -60,8 +60,8 @@
       <!-- 充值未到账自助补单提交 -->
       <section class="form-card gold-card">
         <div class="card-head">
-          <div class="card-title">充值未到账自助补单</div>
-          <span class="card-tip">预计核对时效：5~15 分钟</span>
+          <div class="card-title">{{ t('selfService.formTitle') }}</div>
+          <span class="card-tip">{{ t('selfService.etaTip') }}</span>
         </div>
 
         <div v-if="pendingOrders.length > 0" class="pending-order-picker">
@@ -75,69 +75,69 @@
               <span>
                 {{
                   form.rechargeOrderNo
-                    ? `已关联单号：${form.rechargeOrderNo}`
-                    : `检测到 ${pendingOrders.length} 笔待确认充值订单，点击一键填充`
+                    ? t('selfService.linkedOrder', { orderNo: form.rechargeOrderNo })
+                    : t('selfService.detectedPending', { count: pendingOrders.length })
                 }}
               </span>
             </div>
-            <span class="pending-picker-action">选择订单 ›</span>
+            <span class="pending-picker-action">{{ t('selfService.chooseOrderBtn') }} ›</span>
           </button>
         </div>
 
         <van-form @submit="handleSubmit">
           <van-field
             v-model.trim="form.rechargeOrderNo"
-            label="充值单号"
-            placeholder="选填，点击上方选择订单"
+            :label="t('recharge.orderNo')"
+            :placeholder="t('selfService.orderNoPlaceholder')"
             clearable
             class="form-field"
           />
 
           <van-field
             v-model.trim="form.utrNo"
-            label="转账回单号"
-            placeholder="必填，银行流水号或 TxID"
+            :label="t('selfService.utrLabel')"
+            :placeholder="t('selfService.utrPlaceholder')"
             required
             clearable
             class="form-field"
-            :rules="[{ required: true, message: '请输入转账回单号或交易哈希 (TxID)' }]"
+            :rules="[{ required: true, message: t('selfService.utrRequired') }]"
           />
 
           <van-field
             v-model.trim="form.channelCode"
-            label="支付渠道"
-            placeholder="选填，如银行卡 / USDT"
+            :label="t('recharge.payChannel')"
+            :placeholder="t('selfService.channelPlaceholder')"
             clearable
             class="form-field"
           />
 
           <van-field
             v-model.trim="form.amount"
-            label="补单金额"
+            :label="t('selfService.amountLabel')"
             type="number"
-            placeholder="必填，请输入实际付款金额"
+            :placeholder="t('selfService.amountPlaceholder')"
             required
             clearable
             class="form-field"
             :rules="[
-              { required: true, message: '请输入补单金额' },
-              { validator: validateAmount, message: '请输入大于 0 的有效金额' },
+              { required: true, message: t('selfService.amountRequired') },
+              { validator: validateAmount, message: t('selfService.amountInvalid') },
             ]"
           />
 
           <div class="proof-upload-box">
             <div class="proof-upload-head">
-              <span class="proof-upload-label">付款截图凭证</span>
-              <span class="proof-upload-hint">支持 JPG/PNG/WEBP，最大 5MB</span>
+              <span class="proof-upload-label">{{ t('selfService.proofLabel') }}</span>
+              <span class="proof-upload-hint">{{ t('selfService.proofHint') }}</span>
             </div>
 
             <div class="proof-upload-body">
               <div v-if="form.proofUrl" class="proof-preview-wrap">
-                <img :src="form.proofUrl" alt="付款凭证预览" class="proof-preview-img" />
+                <img :src="form.proofUrl" :alt="t('selfService.proofLabel')" class="proof-preview-img" />
                 <button
                   type="button"
                   class="proof-remove-btn"
-                  aria-label="删除凭证"
+                  :aria-label="t('common.delete')"
                   @click="clearProofImage"
                 >
                   <van-icon name="cross" />
@@ -152,10 +152,10 @@
                   :disabled="uploadingProof"
                   @change="handleProofFileChange"
                 />
-                <van-loading v-if="uploadingProof" size="20px" color="#d4af37" />
+                <van-loading v-if="uploadingProof" size="20px" color="var(--gold-primary)" />
                 <van-icon v-else name="photograph" class="proof-upload-icon" />
                 <span class="proof-upload-text">
-                  {{ uploadingProof ? '正在上传截图...' : '点击上传付款截图' }}
+                  {{ uploadingProof ? t('selfService.uploadingProof') : t('selfService.uploadProofBtn') }}
                 </span>
               </label>
             </div>
@@ -163,7 +163,7 @@
 
           <div class="submit-eta-note">
             <van-icon name="clock-o" />
-            <span>提交后专员将在 5~15 分钟内完成核对并自动入账</span>
+            <span>{{ t('selfService.submitEtaNote') }}</span>
           </div>
 
           <div class="submit-wrap">
@@ -174,9 +174,9 @@
               native-type="submit"
               :loading="submitting"
               :disabled="submitting || uploadingProof"
-              loading-text="补单申请提交中..."
+              :loading-text="t('selfService.submitting')"
             >
-              提交自助补单
+              {{ t('selfService.submitBtn') }}
             </van-button>
           </div>
         </van-form>
@@ -185,17 +185,17 @@
       <!-- 我的自助补单进度列表 -->
       <section class="records-section">
         <div class="section-head">
-          <span class="section-title">我的自助补单进度</span>
-          <span class="section-sub">共 {{ total }} 条</span>
+          <span class="section-title">{{ t('selfService.listTitle') }}</span>
+          <span class="section-sub">{{ t('workOrders.totalCount', { count: total }) }}</span>
         </div>
 
         <div v-if="loading && records.length === 0" class="loading-box">
-          <van-loading size="22px" color="#d4af37">加载补单记录...</van-loading>
+          <van-loading size="22px" color="var(--gold-primary)">{{ t('common.loading') }}</van-loading>
         </div>
 
         <van-empty
           v-else-if="records.length === 0"
-          description="暂无自助补单记录"
+          :description="t('selfService.empty')"
           image-size="68"
         />
 
@@ -215,30 +215,30 @@
             </div>
 
             <div class="record-amount-row">
-              <span class="record-label">补单金额</span>
+              <span class="record-label">{{ t('selfService.amountLabel') }}</span>
               <span class="record-amount mono-num gold-text">
                 {{ currencySymbol }}{{ formatMoney(item.amount) }}
               </span>
             </div>
 
             <div class="record-info-row">
-              <span class="record-label">转账回单号</span>
+              <span class="record-label">{{ t('selfService.utrLabel') }}</span>
               <span class="record-val mono-num">{{ item.utrNo }}</span>
             </div>
 
             <div v-if="item.rechargeOrderNo" class="record-info-row">
-              <span class="record-label">关联充值单号</span>
+              <span class="record-label">{{ t('selfService.linkedOrderLabel') }}</span>
               <span class="record-val mono-num">{{ item.rechargeOrderNo }}</span>
             </div>
 
             <div v-if="item.channelCode" class="record-info-row">
-              <span class="record-label">支付渠道</span>
+              <span class="record-label">{{ t('recharge.payChannel') }}</span>
               <span class="record-val mono-num">{{ item.channelCode }}</span>
             </div>
 
             <div v-if="item.proofUrl" class="record-info-row">
-              <span class="record-label">付款凭证</span>
-              <img :src="item.proofUrl" alt="凭证" class="record-proof-thumb" />
+              <span class="record-label">{{ t('selfService.proofLabel') }}</span>
+              <img :src="item.proofUrl" :alt="t('selfService.proofLabel')" class="record-proof-thumb" />
             </div>
 
             <div
@@ -246,12 +246,12 @@
               class="record-remark"
               :class="{ 'is-rejected': String(item.status).toUpperCase() === 'REJECTED' }"
             >
-              审核备注：{{ item.auditRemark }}
+              {{ t('selfService.auditRemarkPrefix') }}{{ item.auditRemark }}
             </div>
 
             <div class="record-meta mono-num">
-              <span>提交：{{ formatDateTime(item.createTime) }}</span>
-              <span v-if="item.auditTime">审核：{{ formatDateTime(item.auditTime) }}</span>
+              <span>{{ t('selfService.submitTimePrefix') }}{{ formatDateTime(item.createTime) }}</span>
+              <span v-if="item.auditTime">{{ t('selfService.auditTimePrefix') }}{{ formatDateTime(item.auditTime) }}</span>
             </div>
           </div>
 
@@ -264,7 +264,7 @@
               :loading="loading"
               @click="loadMore"
             >
-              加载更多记录
+              {{ t('common.loadMore') }}
             </van-button>
           </div>
         </div>
@@ -280,7 +280,7 @@
       :style="{ maxHeight: '70vh' }"
     >
       <div class="order-picker-popup">
-        <div class="order-picker-title gold-text">选择待确认充值订单</div>
+        <div class="order-picker-title gold-text">{{ t('selfService.pickerTitle') }}</div>
         <div class="order-picker-list">
           <button
             v-for="order in pendingOrders"
@@ -294,7 +294,7 @@
               <span class="mono-num gold-text">{{ currencySymbol }} {{ formatMoney(order.amount) }}</span>
               <span class="order-picker-channel">{{ order.channelName }}</span>
             </div>
-            <div class="order-picker-no mono-num">单号：{{ order.orderNo }}</div>
+            <div class="order-picker-no mono-num">{{ t('recharge.orderNoPrefix') }}{{ order.orderNo }}</div>
             <div class="order-picker-time">{{ formatDateTime(order.createTime) }}</div>
           </button>
         </div>
@@ -313,11 +313,13 @@ import { financeApi } from '@/api/finance';
 import { opsApi } from '@/api/ops';
 import type { H5ReplenishmentItem, RechargeOrderItem } from '@/api/types';
 import { hapticLight } from '@/shared/native/capacitorBridge';
+import { useI18n } from '@/shared/i18n';
 import { formatMoney, isPositiveMoney, normalizeSubmitAmount } from '@/shared/utils/decimal';
 import { formatDateTime } from '@/shared/utils/format';
 import { useAuthStore } from '@/stores/auth';
 import { ApiError } from '@/utils/http';
 
+const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();

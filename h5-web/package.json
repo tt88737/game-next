@@ -8,6 +8,7 @@
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview --port 5175",
     "typecheck": "vue-tsc --noEmit",
+    "check:i18n": "node scripts/check-i18n.mjs",
     "cap:sync": "pnpm build && npx cap sync android",
     "cap:open": "npx cap open android"
   },

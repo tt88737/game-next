@@ -3,11 +3,11 @@
     <div class="wallet-card__top">
       <div class="wallet-card__label">
         <van-icon name="gold-coin-o" class="gold-icon" />
-        <span>可用余额 ({{ currencyCode }})</span>
+        <span>{{ t('wallet.availableBalance', { code: currencyCode }) }}</span>
       </div>
       <button type="button" class="refresh-btn" :disabled="loading" @click="$emit('refresh')">
         <van-icon name="replay" :class="{ spinning: loading }" />
-        <span>{{ loading ? '同步中' : '刷新' }}</span>
+        <span>{{ loading ? t('wallet.syncing') : t('common.refresh') }}</span>
       </button>
     </div>
 
@@ -17,12 +17,12 @@
 
     <div class="wallet-card__metrics">
       <div class="metric-item">
-        <span class="metric-item__label">提现冻结</span>
+        <span class="metric-item__label">{{ t('wallet.frozenBalance') }}</span>
         <span class="metric-item__value mono-num">{{ currencySymbol }} {{ formatMoney(wallet?.frozenBalance) }}</span>
       </div>
       <div class="metric-divider"></div>
       <div class="metric-item">
-        <span class="metric-item__label">剩余打码量</span>
+        <span class="metric-item__label">{{ t('wallet.requiredTurnover') }}</span>
         <span
           class="metric-item__value mono-num"
           :class="{ 'is-blocked': hasTurnoverBlock }"
@@ -42,7 +42,10 @@
 import { currencyCode, currencySymbol } from '@/shared/utils/currency';
 import { computed } from 'vue';
 import type { WalletInfo } from '@/api/types';
+import { useI18n } from '@/shared/i18n';
 import { formatMoney, isPositiveMoney } from '@/shared/utils/decimal';
+
+const { t } = useI18n();
 
 const props = defineProps<{
   wallet: WalletInfo | null;

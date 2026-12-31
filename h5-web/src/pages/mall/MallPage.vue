@@ -1,9 +1,9 @@
 <template>
   <div class="mall-page">
     <van-nav-bar
-      title="积分商城与夺宝"
+      :title="t('mall.navTitle')"
       left-arrow
-      right-text="刷新"
+      :right-text="t('common.refresh')"
       fixed
       placeholder
       @click-left="router.back()"
@@ -13,14 +13,14 @@
     <div class="page-head">
       <section class="score-hero gold-card">
         <div class="score-hero__left">
-          <div class="score-label">当前可用积分</div>
+          <div class="score-label">{{ t('mall.availableScore') }}</div>
           <div class="score-value mono-num gold-text">{{ formatScore(account?.score) }}</div>
-          <div class="score-tip">有效投注实时累计（1 元 = 1 积分）</div>
+          <div class="score-tip">{{ t('mall.scoreTip', { symbol: currencySymbol }) }}</div>
         </div>
         <div class="score-hero__right">
           <div class="score-hero__badge">
             <van-icon name="gem-o" />
-            <span>积分尊享</span>
+            <span>{{ t('mall.scoreBadge') }}</span>
           </div>
           <div class="score-hero__btns">
             <van-button
@@ -31,7 +31,7 @@
               icon="question-o"
               @click="earnScorePopupVisible = true"
             >
-              如何赚积分？
+              {{ t('mall.howToEarnBtn') }}
             </van-button>
             <van-button
               size="mini"
@@ -57,15 +57,15 @@
       @change="handleTabChange"
     >
       <!-- 1. 实物兑换 -->
-      <van-tab name="exchange" title="实物兑换">
+      <van-tab name="exchange" :title="t('mall.tabExchange')">
         <div class="tab-body">
           <div v-if="loadingProducts && exchangeProducts.length === 0" class="loading-box">
-            <van-loading size="22px" color="#d4af37">加载兑换商品...</van-loading>
+            <van-loading size="22px" color="var(--gold-primary)">{{ t('common.loading') }}</van-loading>
           </div>
 
           <van-empty
             v-else-if="exchangeProducts.length === 0"
-            description="暂无可兑换的实物商品"
+            :description="t('mall.emptyExchange')"
             image-size="64"
           />
 
@@ -79,18 +79,18 @@
                   class="cover-img"
                   @error="onCoverError(item.id)"
                 />
-                <div v-else class="cover-placeholder">礼</div>
+                <div v-else class="cover-placeholder">G</div>
               </div>
               <div class="product-info">
                 <div class="product-title" style="display: flex; align-items: center; gap: 6px">
                   <span>{{ item.title }}</span>
-                  <van-tag size="medium" plain :type="item.title.includes('券') ? 'primary' : 'warning'">
-                    {{ item.title.includes('券') ? '虚拟礼券' : '实物好礼' }}
+                  <van-tag size="medium" plain :type="item.kind === 2 ? 'primary' : 'warning'">
+                    {{ t('mall.physicalGiftTag') }}
                   </van-tag>
                 </div>
                 <div class="product-meta">
-                  <span class="price-score mono-num">{{ formatScore(item.scoreCost) }} 积分</span>
-                  <span class="stock-text mono-num">库存 {{ item.stock }}</span>
+                  <span class="price-score mono-num">{{ t('mall.scoreCostLabel', { score: formatScore(item.scoreCost) }) }}</span>
+                  <span class="stock-text mono-num">{{ t('mall.stockLabel', { stock: item.stock }) }}</span>
                 </div>
               </div>
               <van-button
@@ -102,10 +102,10 @@
               >
                 {{
                   item.stock <= 0
-                    ? '已售罄'
+                    ? t('mall.soldOutBtn')
                     : !isScoreEnough(item.scoreCost)
-                      ? `还差 ${scoreShortfall(item.scoreCost)} 积分`
-                      : '兑换'
+                      ? t('mall.shortfallBtn', { score: scoreShortfall(item.scoreCost) })
+                      : t('mall.exchangeBtn')
                 }}
               </van-button>
             </div>
@@ -114,15 +114,15 @@
       </van-tab>
 
       <!-- 2. 夺宝活动 -->
-      <van-tab name="raffle" title="幸运夺宝">
+      <van-tab name="raffle" :title="t('mall.tabRaffle')">
         <div class="tab-body">
           <div v-if="loadingProducts && raffleProducts.length === 0" class="loading-box">
-            <van-loading size="22px" color="#d4af37">加载夺宝活动...</van-loading>
+            <van-loading size="22px" color="var(--gold-primary)">{{ t('common.loading') }}</van-loading>
           </div>
 
           <van-empty
             v-else-if="raffleProducts.length === 0"
-            description="暂无进行中的夺宝活动"
+            :description="t('mall.emptyRaffle')"
             image-size="64"
           />
 
@@ -138,30 +138,30 @@
                       class="cover-img"
                       @error="onCoverError(item.id)"
                     />
-                    <div v-else class="cover-placeholder">宝</div>
+                    <div v-else class="cover-placeholder">R</div>
                   </div>
                   <div>
                     <div class="product-title">{{ item.title }}</div>
                     <div class="raffle-prize">
-                      夺宝奖金：<span class="mono-num highlight-num">{{ currencySymbol }} {{ formatMoney(item.prizeCash) }}</span>
+                      {{ t('mall.rafflePrizePrefix') }}<span class="mono-num highlight-num">{{ currencySymbol }} {{ formatMoney(item.prizeCash) }}</span>
                     </div>
                   </div>
                 </div>
                 <van-tag :type="item.status === 1 ? 'success' : 'warning'" plain round>
-                  {{ item.status === 1 ? '已开奖' : '进行中' }}
+                  {{ item.status === 1 ? t('mall.raffleDrawn') : t('mall.raffleActive') }}
                 </van-tag>
               </div>
 
               <div class="progress-wrap">
                 <div class="progress-labels">
-                  <span>夺宝进度：<span class="mono-num">{{ item.soldNum }} / {{ item.taskNum }}</span></span>
-                  <span>单票 <span class="mono-num highlight-num">{{ formatScore(item.scoreCost) }}</span> 积分</span>
+                  <span>{{ t('mall.raffleProgressPrefix') }}<span class="mono-num">{{ item.soldNum }} / {{ item.taskNum }}</span></span>
+                  <span>{{ t('mall.ticketPriceLabel', { score: formatScore(item.scoreCost) }) }}</span>
                 </div>
                 <van-progress
                   :percentage="calcProgress(item.soldNum, item.taskNum)"
                   stroke-width="8"
-                  color="linear-gradient(to right, #f4dc8f, #d4af37)"
-                  track-color="rgba(255,255,255,0.08)"
+                  color="var(--gold-gradient)"
+                  track-color="var(--surface-tint)"
                   :show-pivot="false"
                 />
               </div>
@@ -169,19 +169,19 @@
               <!-- 已开奖结果展示 -->
               <div v-if="item.status === 1" class="raffle-result-box">
                 <div class="result-row">
-                  <span>开奖幸运票号：</span>
+                  <span>{{ t('mall.winCodeLabel') }}</span>
                   <span class="mono-num gold-text">{{ item.winCode || '--' }}</span>
                 </div>
                 <div v-if="item.winnerUserId" class="result-row">
-                  <span>中奖会员ID：</span>
-                  <span class="mono-num">会员 {{ item.winnerUserId }}</span>
+                  <span>{{ t('mall.winnerIdLabel') }}</span>
+                  <span class="mono-num">#{{ item.winnerUserId }}</span>
                 </div>
               </div>
 
               <!-- 进行中购票操作 -->
               <div v-else class="raffle-buy-row">
                 <div class="stepper-wrap">
-                  <span class="stepper-label">购票数</span>
+                  <span class="stepper-label">{{ t('mall.ticketQtyLabel') }}</span>
                   <van-stepper
                     v-model="ticketCounts[item.id]"
                     :min="1"
@@ -205,10 +205,10 @@
                 >
                   {{
                     item.soldNum >= item.taskNum
-                      ? '已满额'
+                      ? t('mall.raffleFullBtn')
                       : !isScoreEnough(getRaffleTotalCost(item))
-                        ? `还差 ${scoreShortfall(getRaffleTotalCost(item))} 积分`
-                        : '立即购票'
+                        ? t('mall.shortfallBtn', { score: scoreShortfall(getRaffleTotalCost(item)) })
+                        : t('mall.buyTicketBtn')
                   }}
                 </van-button>
               </div>
@@ -218,39 +218,39 @@
       </van-tab>
 
       <!-- 3. 我的订单 -->
-      <van-tab name="orders" title="我的订单">
+      <van-tab name="orders" :title="t('mall.tabOrders')">
         <div class="tab-body">
           <div v-if="loadingOrders && orders.length === 0" class="loading-box">
-            <van-loading size="22px" color="#d4af37">加载订单记录...</van-loading>
+            <van-loading size="22px" color="var(--gold-primary)">{{ t('common.loading') }}</van-loading>
           </div>
 
           <van-empty
             v-else-if="orders.length === 0"
-            description="暂无兑换或夺宝订单"
+            :description="t('mall.emptyOrders')"
             image-size="64"
           />
 
           <div v-else class="order-list">
             <div v-for="order in orders" :key="order.id || order.orderNo" class="order-card gold-card">
               <div class="order-head">
-                <span class="order-kind">{{ order.kind === 2 ? '幸运夺宝' : '实物兑换' }}</span>
+                <span class="order-kind">{{ order.kind === 2 ? t('mall.tabRaffle') : t('mall.tabExchange') }}</span>
                 <van-tag :type="formatOrderStatus(order).tagType" plain round>
                   {{ formatOrderStatus(order).label }}
                 </van-tag>
               </div>
 
-              <div class="order-title">{{ order.productTitle || `商品 #${order.productId}` }}</div>
+              <div class="order-title">{{ order.productTitle || `#${order.productId}` }}</div>
               <div class="order-meta mono-num">
-                单号：{{ order.orderNo }} · 消耗 {{ formatScore(order.scoreSpent) }} 积分
+                {{ t('mall.orderMeta', { orderNo: order.orderNo, score: formatScore(order.scoreSpent) }) }}
               </div>
 
               <div v-if="order.kind === 1" class="order-extra">
-                <div>收货信息：{{ order.receiverInfo || '--' }}</div>
+                <div>{{ t('mall.receiverInfoPrefix') }}{{ order.receiverInfo || '--' }}</div>
               </div>
 
               <div v-else class="order-extra">
                 <div v-if="order.ticketCodes">
-                  夺宝票号：<span class="mono-num highlight-num">{{ order.ticketCodes }}</span>
+                  {{ t('mall.ticketCodesPrefix') }}<span class="mono-num highlight-num">{{ order.ticketCodes }}</span>
                 </div>
               </div>
 
@@ -264,7 +264,7 @@
       <van-tab name="points-records" :title="t('mall.tabPointsRecords')">
         <div class="tab-body">
           <div v-if="loadingPoints && pointsRecords.length === 0" class="loading-box">
-            <van-loading size="22px" color="#d4af37">{{ t('mall.loadingPoints') }}</van-loading>
+            <van-loading size="22px" color="var(--gold-primary)">{{ t('mall.loadingPoints') }}</van-loading>
           </div>
 
           <van-empty
@@ -281,7 +281,7 @@
             >
               <div class="points-card__top">
                 <div class="points-card__title">
-                  {{ rec.remark || rec.reason || rec.bizType || rec.type || '积分变动' }}
+                  {{ rec.remark || rec.reason || rec.bizType || rec.type || t('mall.pointsChangeDefault') }}
                 </div>
                 <div
                   class="points-card__delta mono-num"
@@ -331,9 +331,9 @@
       class="exchange-popup"
     >
       <div class="popup-inner">
-        <div class="popup-title gold-text">兑换 {{ currentProduct?.title }}</div>
+        <div class="popup-title gold-text">{{ t('mall.exchangePopupTitle', { title: currentProduct?.title || '' }) }}</div>
         <div class="popup-sub">
-          需消耗 <span class="mono-num highlight-num">{{ formatScore(currentProduct?.scoreCost) }}</span> 积分/件
+          {{ t('mall.exchangePopupSub', { score: formatScore(currentProduct?.scoreCost) }) }}
         </div>
 
         <!-- 快捷选择常用地址 -->
@@ -365,25 +365,25 @@
           <van-cell-group inset class="form-group">
             <van-field
               v-model.trim="exchangeForm.receiverName"
-              label="收货人"
-              placeholder="请输入收货人姓名"
-              :rules="[{ required: true, message: '请输入收货人姓名' }]"
+              :label="t('mall.addressNameLabel')"
+              :placeholder="t('mall.addressNamePlaceholder')"
+              :rules="[{ required: true, message: t('mall.addressNamePlaceholder') }]"
             />
             <van-field
               v-model.trim="exchangeForm.receiverPhone"
-              label="联系电话"
+              :label="t('mall.addressPhoneLabel')"
               type="tel"
-              placeholder="请输入收货人手机号"
-              :rules="[{ required: true, message: '请输入联系电话' }]"
+              :placeholder="t('mall.addressPhonePlaceholder')"
+              :rules="[{ required: true, message: t('mall.addressPhonePlaceholder') }]"
             />
             <van-field
               v-model.trim="exchangeForm.receiverAddress"
-              label="收货地址"
+              :label="t('mall.addressDetailLabel')"
               type="textarea"
               rows="2"
               autosize
-              placeholder="请输入详细省市区及街道门牌号"
-              :rules="[{ required: true, message: '请输入详细收货地址' }]"
+              :placeholder="t('mall.addressDetailPlaceholder')"
+              :rules="[{ required: true, message: t('mall.addressDetailPlaceholder') }]"
             />
           </van-cell-group>
 
@@ -395,9 +395,9 @@
               native-type="submit"
               :loading="submittingExchange"
               :disabled="submittingExchange"
-              loading-text="提交兑换中..."
+              :loading-text="t('mall.submittingExchange')"
             >
-              确认兑换
+              {{ t('mall.confirmExchangeBtn') }}
             </van-button>
           </div>
         </van-form>
@@ -522,39 +522,39 @@
       class="exchange-popup"
     >
       <div class="popup-inner">
-        <div class="popup-title gold-text">如何赚取商城积分？</div>
-        <div class="popup-sub">多种途径轻松累计积分，畅兑好礼与幸运夺宝</div>
+        <div class="popup-title gold-text">{{ t('mall.earnTitle') }}</div>
+        <div class="popup-sub">{{ t('mall.earnSub') }}</div>
 
         <div class="earn-rules-list">
           <div class="earn-rule-item">
             <div class="earn-rule-item__badge">01</div>
             <div class="earn-rule-item__body">
-              <div class="earn-rule-item__title">有效投注实时累计</div>
-              <div class="earn-rule-item__desc">自研彩票与三方游戏每有效投注 {{ currencySymbol }}1.00 自动累计 1 积分。</div>
+              <div class="earn-rule-item__title">{{ t('mall.earnRule1Title') }}</div>
+              <div class="earn-rule-item__desc">{{ t('mall.earnRule1Desc', { symbol: currencySymbol }) }}</div>
             </div>
           </div>
           <div class="earn-rule-item">
             <div class="earn-rule-item__badge">02</div>
             <div class="earn-rule-item__body">
-              <div class="earn-rule-item__title">每日签到 & 活跃任务</div>
-              <div class="earn-rule-item__desc">前往活动中心完成每日签到或日常打码任务，可额外获赠丰厚积分与彩金。</div>
+              <div class="earn-rule-item__title">{{ t('mall.earnRule2Title') }}</div>
+              <div class="earn-rule-item__desc">{{ t('mall.earnRule2Desc') }}</div>
             </div>
           </div>
           <div class="earn-rule-item">
             <div class="earn-rule-item__badge">03</div>
             <div class="earn-rule-item__body">
-              <div class="earn-rule-item__title">幸运夺宝以小博大</div>
-              <div class="earn-rule-item__desc">低至 10 积分即可参与百元现金夺宝，满额自动开奖并派发至主钱包。</div>
+              <div class="earn-rule-item__title">{{ t('mall.earnRule3Title') }}</div>
+              <div class="earn-rule-item__desc">{{ t('mall.earnRule3Desc') }}</div>
             </div>
           </div>
         </div>
 
         <div class="earn-actions">
           <van-button round block plain type="warning" @click="goActivityPage">
-            去签到 / 做任务
+            {{ t('mall.goCheckInBtn') }}
           </van-button>
           <van-button round block type="primary" @click="goHomePage">
-            去投注赚积分
+            {{ t('mall.goBetEarnBtn') }}
           </van-button>
         </div>
       </div>
@@ -1083,7 +1083,7 @@ onMounted(() => {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  background: rgba(15, 18, 28, 0.9);
+  background: var(--bg-elevated);
 }
 
 .cover-placeholder {
@@ -1481,7 +1481,7 @@ onMounted(() => {
   height: 26px;
   border-radius: 8px;
   background: rgba(212, 175, 55, 0.18);
-  color: #f4dc8f;
+  color: var(--gold-light);
   font-weight: 800;
   font-size: 12px;
   display: flex;

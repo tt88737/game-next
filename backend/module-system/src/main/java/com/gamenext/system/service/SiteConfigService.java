@@ -29,7 +29,9 @@ import org.springframework.util.StringUtils;
 import java.math.BigDecimal;
 import java.net.InetAddress;
 import java.net.URI;
+import java.time.Instant;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -55,7 +57,10 @@ public class SiteConfigService {
             "ALL", "PHONE_ONLY", "EMAIL_ONLY", "USERNAME_ONLY"
     );
     public static final Set<String> ALLOWED_WITHDRAW_TYPES = Set.of(
-            "BANK_CARD", "UPI", "PIX", "USDT_TRC20"
+            "BANK_CARD", "UPI", "PIX", "GCASH", "PAYMAYA", "USDT_TRC20"
+    );
+    public static final Set<String> ALLOWED_LOCALES = Set.of(
+            "zh-CN", "en-US", "pt-BR", "vi-VN", "hi-IN"
     );
     public static final Set<String> ALLOWED_STORAGE_PROVIDERS = Set.of("LOCAL", "S3");
     private static final List<HomeSectionConfig> DEFAULT_HOME_LAYOUT = List.of(
@@ -77,6 +82,9 @@ public class SiteConfigService {
     private static final BigDecimal DEFAULT_CHECKIN_MIN_RECHARGE = new BigDecimal("100");
     private static final BigDecimal DEFAULT_LOTTERY_FEE_RATE = new BigDecimal("0.02");
     private static final BigDecimal MAX_RATE = new BigDecimal("0.5");
+    private static final BigDecimal DEFAULT_USDT_EXCHANGE_RATE = new BigDecimal("7.25");
+    private static final BigDecimal MIN_USDT_EXCHANGE_RATE = new BigDecimal("0.0001");
+    private static final BigDecimal MAX_USDT_EXCHANGE_RATE = new BigDecimal("1000000");
 
     private static final List<BigDecimal> DEFAULT_QUICK_RECHARGE = List.of(
             new BigDecimal("100"),
@@ -92,7 +100,7 @@ public class SiteConfigService {
             new BigDecimal("1000")
     );
     private static final List<String> DEFAULT_WITHDRAW_TYPES = List.of(
-            "BANK_CARD", "UPI", "PIX", "USDT_TRC20"
+            "BANK_CARD", "UPI", "PIX", "GCASH", "PAYMAYA", "USDT_TRC20"
     );
 
     private final SysConfigQueryApi sysConfigQueryApi;
@@ -131,8 +139,16 @@ public class SiteConfigService {
                 sysConfigQueryApi.getString("site_quick_bet_amounts", null),
                 DEFAULT_QUICK_BET
         );
+        BigDecimal usdtExchangeRate = sysConfigQueryApi.getDecimal("site_usdt_exchange_rate", DEFAULT_USDT_EXCHANGE_RATE);
+        if (usdtExchangeRate == null
+                || usdtExchangeRate.compareTo(MIN_USDT_EXCHANGE_RATE) < 0
+                || usdtExchangeRate.compareTo(MAX_USDT_EXCHANGE_RATE) > 0) {
+            usdtExchangeRate = DEFAULT_USDT_EXCHANGE_RATE;
+        }
+        String usdtRateUpdatedAt = sysConfigQueryApi.getString("site_usdt_rate_updated_at", "");
         CurrencyConfig currency = new CurrencyConfig(
-                currencyCode, currencySymbol, decimals, position, quickRecharge, quickBet
+                currencyCode, currencySymbol, decimals, position, quickRecharge, quickBet,
+                usdtExchangeRate, usdtRateUpdatedAt == null ? "" : usdtRateUpdatedAt.trim()
         );
 
         String preset = sysConfigQueryApi.getString("site_theme_preset", "black-gold").toLowerCase(Locale.ROOT);
@@ -431,6 +447,31 @@ public class SiteConfigService {
         if (c.getQuickBetAmounts() != null) {
             String csv = validateAndJoinAmounts(c.getQuickBetAmounts(), "投注快捷筹码");
             upsert("site_quick_bet_amounts", "投注快捷筹码", csv, "currency", "英文逗号分隔的数字列表");
+        }
+        if (c.getUsdtExchangeRate() != null) {
+            BigDecimal rate = c.getUsdtExchangeRate();
+            if (rate.compareTo(MIN_USDT_EXCHANGE_RATE) < 0 || rate.compareTo(MAX_USDT_EXCHANGE_RATE) > 0) {
+                throw new BizException(ErrorCode.PARAM_ERROR, "USDT 兑换汇率必须在 0.0001 ~ 1000000 之间");
+            }
+            if (rate.stripTrailingZeros().scale() > 6) {
+                throw new BizException(ErrorCode.PARAM_ERROR, "USDT 兑换汇率最多支持 6 位小数");
+            }
+            String existingRaw = sysConfigQueryApi.getString("site_usdt_exchange_rate", null);
+            String existingUpdatedAt = sysConfigQueryApi.getString("site_usdt_rate_updated_at", "");
+            BigDecimal existingRate = null;
+            if (StringUtils.hasText(existingRaw)) {
+                try {
+                    existingRate = new BigDecimal(existingRaw.trim());
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            boolean rateChanged = (existingRate == null || existingRate.compareTo(rate) != 0);
+            String formatted = rate.stripTrailingZeros().toPlainString();
+            upsert("site_usdt_exchange_rate", "USDT兑换本位币参考汇率", formatted, "currency", "1 USDT 等于多少站点本位币，范围 0.0001~1000000");
+            if (rateChanged || !StringUtils.hasText(existingUpdatedAt)) {
+                String updatedAt = Instant.now().truncatedTo(ChronoUnit.SECONDS).toString();
+                upsert("site_usdt_rate_updated_at", "USDT汇率最后更新时间", updatedAt, "currency", "UTC ISO-8601 时间戳，后台修改汇率时自动更新");
+            }
         }
     }
 
@@ -808,6 +849,9 @@ public class SiteConfigService {
                 String t = lang.trim();
                 if (!SysI18nMessageService.LOCALE_PATTERN.matcher(t).matches()) {
                     throw new BizException(ErrorCode.PARAM_ERROR, "非法语种代码：" + t);
+                }
+                if (!ALLOWED_LOCALES.contains(t)) {
+                    throw new BizException(ErrorCode.PARAM_ERROR, "当前版本仅支持语种：zh-CN / en-US / pt-BR / vi-VN / hi-IN，不支持：" + t);
                 }
                 if (!clean.contains(t)) {
                     clean.add(t);

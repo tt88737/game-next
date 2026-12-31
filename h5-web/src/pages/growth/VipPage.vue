@@ -1,9 +1,9 @@
 <template>
   <div class="vip-page">
     <van-nav-bar
-      title="VIP 成长中心"
+      :title="t('vip.navTitle')"
       left-arrow
-      right-text="刷新"
+      :right-text="t('common.refresh')"
       fixed
       placeholder
       @click-left="router.back()"
@@ -12,7 +12,7 @@
 
     <div class="page-body">
       <div v-if="loading && !overview" class="loading-box">
-        <van-loading size="24px" color="#d4af37">加载 VIP 成长数据...</van-loading>
+        <van-loading size="24px" color="var(--gold-primary)">{{ t('vip.loading') }}</van-loading>
       </div>
 
       <template v-else>
@@ -25,15 +25,15 @@
                   {{ currentLevelConfig?.levelName || overview?.vipName || `VIP ${currentLevel}` }}
                 </div>
                 <div class="vip-wash-tag">
-                  当前洗码比例：<span class="mono-num">{{ formatRate(currentLevelConfig?.washRate) }}</span>
+                  {{ t('vip.currentWashRate') }}<span class="mono-num">{{ formatRate(currentLevelConfig?.washRate) }}</span>
                 </div>
               </div>
             </div>
-            <van-tag type="warning" plain round>只升不降</van-tag>
+            <van-tag type="warning" plain round>{{ t('vip.neverDropTag') }}</van-tag>
           </div>
 
           <div class="exp-row">
-            <span class="exp-label">当前经验值</span>
+            <span class="exp-label">{{ t('vip.currentExpLabel') }}</span>
             <span class="exp-value mono-num">
               {{ overview?.vipExp ?? 0 }}
               <template v-if="nextLevelConfig"> / {{ nextLevelConfig.requiredExp }}</template>
@@ -486,7 +486,7 @@ onMounted(() => {
 }
 
 .vip1-boost-card {
-  background: linear-gradient(145deg, rgba(212, 175, 55, 0.18), rgba(24, 22, 18, 0.96));
+  background: var(--gold-card-gradient);
   border: 1px solid var(--border-gold);
 }
 
@@ -519,7 +519,7 @@ onMounted(() => {
 .compare-cell {
   padding: 10px 6px;
   border-radius: 10px;
-  background: rgba(0, 0, 0, 0.28);
+  background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
   text-align: center;
 }

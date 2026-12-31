@@ -11,16 +11,16 @@
       <div class="sim-header">
         <div class="sim-badge">{{ game.providerCode }}</div>
         <h3 class="sim-title">{{ game.gameName }}</h3>
-        <p class="sim-subtitle">本地 GameSim 试玩引擎 · 固定赔率 1.80x · 实时入账</p>
+        <p class="sim-subtitle">{{ t('sim.subtitle') }}</p>
       </div>
 
       <div class="sim-balance-bar">
-        <span class="balance-label">可用余额</span>
+        <span class="balance-label">{{ t('wallet.available') }}</span>
         <span class="balance-val mono-num gold-text">{{ currencySymbol }} {{ formatMoney(walletBalance) }}</span>
       </div>
 
       <div class="sim-section">
-        <div class="section-label">结果模式</div>
+        <div class="section-label">{{ t('sim.resultMode') }}</div>
         <div class="mode-grid">
           <button
             v-for="mode in outcomeOptions"
@@ -37,7 +37,7 @@
       </div>
 
       <div class="sim-section">
-        <div class="section-label">下注筹码 (CNY)</div>
+        <div class="section-label">{{ t('sim.betChips', { code: currencyCode }) }}</div>
         <div class="chip-row">
           <button
             v-for="chip in quickChips"
@@ -53,8 +53,8 @@
         <van-field
           v-model="betAmount"
           type="number"
-          label="自定义金额"
-          placeholder="请输入试玩下注金额"
+          :label="t('sim.customAmount')"
+          :placeholder="t('sim.customAmountPlaceholder')"
           class="amount-field"
         />
       </div>
@@ -64,31 +64,31 @@
         block
         round
         :loading="submitting"
-        loading-text="结算中..."
+        :loading-text="t('sim.settling')"
         class="submit-btn"
         @click="handleSubmit"
       >
-        立即试玩结算（{{ currencySymbol }} {{ formatMoney(betAmount) }}）
+        {{ t('sim.submitBtn', { symbol: currencySymbol, amount: formatMoney(betAmount) }) }}
       </van-button>
 
       <div v-if="lastResult" class="result-banner" :class="isWinResult(lastResult) ? 'is-win' : 'is-lose'">
         <div class="result-banner__title">
-          {{ isWinResult(lastResult) ? '试玩中奖！' : '本次未中奖' }}
+          {{ isWinResult(lastResult) ? t('sim.winTitle') : t('sim.loseTitle') }}
         </div>
         <div class="result-banner__meta mono-num">
-          派奖 {{ currencySymbol }} {{ formatMoney(lastResult.winAmount) }} · 单号 {{ lastResult.roundOrderNo }}
+          {{ t('sim.payoutMeta', { symbol: currencySymbol, amount: formatMoney(lastResult.winAmount), orderNo: lastResult.roundOrderNo }) }}
         </div>
       </div>
 
       <div class="sim-section rounds-section">
         <div class="rounds-head">
-          <span class="section-label">最近试玩战绩</span>
+          <span class="section-label">{{ t('sim.recentRounds') }}</span>
           <button type="button" class="mini-refresh" :disabled="loadingRounds" @click="loadRounds">
-            {{ loadingRounds ? '刷新中' : '刷新' }}
+            {{ loadingRounds ? t('common.loading') : t('common.refresh') }}
           </button>
         </div>
 
-        <div v-if="myRounds.length === 0 && !loadingRounds" class="empty-tip">暂无试玩记录</div>
+        <div v-if="myRounds.length === 0 && !loadingRounds" class="empty-tip">{{ t('sim.emptyRounds') }}</div>
         <div v-else class="rounds-list">
           <div v-for="item in myRounds" :key="item.id || item.roundOrderNo" class="round-row">
             <div class="round-row__left">
@@ -96,7 +96,7 @@
               <div class="round-time">{{ formatDateTime(item.createTime) }}</div>
             </div>
             <div class="round-row__right mono-num">
-              <div class="round-bet">投 {{ currencySymbol }}{{ formatMoney(item.betAmount) }}</div>
+              <div class="round-bet">{{ t('sim.betPrefix', { symbol: currencySymbol, amount: formatMoney(item.betAmount) }) }}</div>
               <div :class="isWinResult(item) ? 'win-text' : 'lose-text'">
                 {{ isWinResult(item) ? `+${currencySymbol}${formatMoney(item.winAmount)}` : `${currencySymbol}0.00` }}
               </div>
@@ -109,14 +109,17 @@
 </template>
 
 <script setup lang="ts">
-import { currencySymbol } from '@/shared/utils/currency';
-import { ref, watch } from 'vue';
+import { currencyCode, currencySymbol } from '@/shared/utils/currency';
+import { computed, ref, watch } from 'vue';
 import { showToast } from 'vant';
 import { gameApi } from '@/api/game';
 import type { SimOutcome, ThirdGameItem, ThirdRoundItem } from '@/api/types';
+import { useI18n } from '@/shared/i18n';
 import { compareMoney, formatMoney, isPositiveMoney, normalizeSubmitAmount } from '@/shared/utils/decimal';
 import { formatDateTime } from '@/shared/utils/format';
 import { ApiError } from '@/utils/http';
+
+const { t } = useI18n();
 
 const props = defineProps<{
   show: boolean;
@@ -129,11 +132,11 @@ const emit = defineEmits<{
   settled: [];
 }>();
 
-const outcomeOptions: Array<{ value: SimOutcome; label: string; desc: string }> = [
-  { value: 'RANDOM', label: 'RANDOM', desc: '随机开奖' },
-  { value: 'WIN', label: 'WIN', desc: '模拟中奖' },
-  { value: 'LOSE', label: 'LOSE', desc: '模拟未中' },
-];
+const outcomeOptions = computed<Array<{ value: SimOutcome; label: string; desc: string }>>(() => [
+  { value: 'RANDOM', label: 'RANDOM', desc: t('sim.outcomeRandom') },
+  { value: 'WIN', label: 'WIN', desc: t('sim.outcomeWin') },
+  { value: 'LOSE', label: 'LOSE', desc: t('sim.outcomeLose') },
+]);
 
 const quickChips = [10, 50, 100, 500];
 

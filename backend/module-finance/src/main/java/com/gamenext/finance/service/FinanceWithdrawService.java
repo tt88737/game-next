@@ -31,6 +31,7 @@ import com.gamenext.finance.gateway.model.GatewayPayoutResult;
 import com.gamenext.finance.mapper.FinanceWalletMapper;
 import com.gamenext.finance.mapper.FinanceWithdrawOrderMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -44,6 +45,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class FinanceWithdrawService {
@@ -512,11 +514,16 @@ public class FinanceWithdrawService {
                     .filter(String.class::isInstance)
                     .map(s -> ((String) s).trim().toUpperCase())
                     .toList();
-            String norm = accountType.trim().toUpperCase();
+            String norm = accountType.trim().toUpperCase(java.util.Locale.ROOT);
             boolean allowed = switch (norm) {
-                case "BANK" -> enabled.contains("BANK_CARD");
-                case "USDT" -> enabled.contains("USDT_TRC20");
-                case "EWALLET" -> enabled.contains("UPI") || enabled.contains("PIX");
+                case "BANK", "BANK_CARD" -> enabled.contains("BANK_CARD");
+                case "USDT", "USDT_TRC20" -> enabled.contains("USDT_TRC20");
+                case "PIX" -> enabled.contains("PIX");
+                case "UPI" -> enabled.contains("UPI");
+                case "GCASH" -> enabled.contains("GCASH");
+                case "PAYMAYA" -> enabled.contains("PAYMAYA");
+                case "EWALLET" -> enabled.contains("UPI") || enabled.contains("PIX")
+                        || enabled.contains("GCASH") || enabled.contains("PAYMAYA");
                 default -> true;
             };
             if (!allowed) {
@@ -537,6 +544,7 @@ public class FinanceWithdrawService {
         vo.setMemberAccount(memberAccount);
         vo.setBankCardId(o.getBankCardId());
         vo.setBankSnapshotJson(o.getBankSnapshotJson());
+        vo.setBankSnapshot(parseBankSnapshot(o.getBankSnapshotJson()));
         vo.setAmount(o.getAmount());
         vo.setFeeAmount(o.getFeeAmount());
         vo.setActualAmount(o.getActualAmount());
@@ -555,5 +563,17 @@ public class FinanceWithdrawService {
         vo.setRemark(o.getRemark());
         vo.setCreateTime(o.getCreateTime());
         return vo;
+    }
+
+    private BankCardSnapshotDTO parseBankSnapshot(String json) {
+        if (!StringUtils.hasText(json)) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(json, BankCardSnapshotDTO.class);
+        } catch (Exception ex) {
+            log.warn("提现订单银行卡快照反序列化失败: err={}", ex.getMessage());
+            return null;
+        }
     }
 }

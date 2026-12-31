@@ -1,9 +1,9 @@
 <template>
   <div class="ledger-page">
     <van-nav-bar
-      title="账变明细"
+      :title="t('ledger.navTitle')"
       left-arrow
-      right-text="刷新"
+      :right-text="t('common.refresh')"
       fixed
       placeholder
       @click-left="router.back()"
@@ -13,7 +13,7 @@
     <div class="page-body">
       <van-empty
         v-if="!loading && records.length === 0"
-        description="暂无钱包账变记录"
+        :description="t('ledger.empty')"
       />
 
       <div v-else class="ledger-list">
@@ -29,21 +29,21 @@
           </div>
 
           <div class="ledger-card__balance mono-num">
-            <span>变动前：{{ currencySymbol }} {{ formatMoney(item.balanceBefore) }}</span>
+            <span>{{ t('ledger.beforePrefix') }}{{ currencySymbol }} {{ formatMoney(item.balanceBefore) }}</span>
             <span>→</span>
-            <span>变动后：{{ currencySymbol }} {{ formatMoney(item.balanceAfter) }}</span>
+            <span>{{ t('ledger.afterPrefix') }}{{ currencySymbol }} {{ formatMoney(item.balanceAfter) }}</span>
           </div>
 
           <div class="ledger-card__meta">
-            <span class="mono-num">流水号：{{ item.ledgerNo }}</span>
+            <span class="mono-num">{{ t('ledger.noPrefix') }}{{ item.ledgerNo }}</span>
             <span>{{ formatDateTime(item.createTime) }}</span>
           </div>
 
           <div v-if="item.bizOrderNo" class="ledger-card__sub mono-num">
-            关联单号：{{ item.bizOrderNo }}
+            {{ t('ledger.bizOrderPrefix') }}{{ item.bizOrderNo }}
           </div>
           <div v-if="item.remark" class="ledger-card__sub">
-            备注：{{ item.remark }}
+            {{ t('recharge.remarkPrefix') }}{{ item.remark }}
           </div>
         </div>
 
@@ -56,7 +56,7 @@
             :loading="loading"
             @click="loadMore"
           >
-            加载更多
+            {{ t('common.loadMore') }}
           </van-button>
         </div>
       </div>
@@ -71,11 +71,13 @@ import { useRouter } from 'vue-router';
 import { showToast } from 'vant';
 import { financeApi } from '@/api/finance';
 import type { WalletLedgerItem } from '@/api/types';
+import { useI18n } from '@/shared/i18n';
 import { formatMoney, formatSignedMoney, toDecimal } from '@/shared/utils/decimal';
 import { formatBizType, formatDateTime } from '@/shared/utils/format';
 import { useAuthStore } from '@/stores/auth';
 import { ApiError } from '@/utils/http';
 
+const { t } = useI18n();
 const router = useRouter();
 const authStore = useAuthStore();
 

@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { getPublicSiteBrand, type SiteConfigBundle } from '@/api/siteConfig'
+import { setSiteTimezone } from '@/utils/datetime'
 
 export const useSiteBrandStore = defineStore('siteBrand', () => {
   const siteName = ref('Game Next')
@@ -10,6 +11,7 @@ export const useSiteBrandStore = defineStore('siteBrand', () => {
   const currencyCode = ref('CNY')
   const currencySymbol = ref('¥')
   const themePreset = ref('black-gold')
+  const timezone = ref('Asia/Shanghai')
   const h5BaseUrl = ref('')
   const enabledLangs = ref<string[]>(['zh-CN', 'en-US'])
   const loaded = ref(false)
@@ -44,11 +46,15 @@ export const useSiteBrandStore = defineStore('siteBrand', () => {
     currencySymbol.value = bundle.currency.symbol || '¥'
     themePreset.value = bundle.theme.preset || 'black-gold'
     if (bundle.locale) {
+      timezone.value = bundle.locale.timezone || 'Asia/Shanghai'
       h5BaseUrl.value = bundle.locale.h5BaseUrl || ''
       if (Array.isArray(bundle.locale.enabledLangs) && bundle.locale.enabledLangs.length > 0) {
         enabledLangs.value = [...bundle.locale.enabledLangs]
       }
+    } else {
+      timezone.value = 'Asia/Shanghai'
     }
+    setSiteTimezone(timezone.value)
     loaded.value = true
     applyFavicon(siteFaviconUrl.value)
   }
@@ -72,6 +78,8 @@ export const useSiteBrandStore = defineStore('siteBrand', () => {
       if (data.locale?.enabledLangs && data.locale.enabledLangs.length > 0) {
         enabledLangs.value = [...data.locale.enabledLangs]
       }
+      timezone.value = data.locale?.timezone || 'Asia/Shanghai'
+      setSiteTimezone(timezone.value)
       loaded.value = true
     } catch {
       // 网络异常时保留默认品牌名，避免阻塞后台启动
@@ -86,6 +94,7 @@ export const useSiteBrandStore = defineStore('siteBrand', () => {
     currencyCode,
     currencySymbol,
     themePreset,
+    timezone,
     h5BaseUrl,
     enabledLangs,
     badgeText,

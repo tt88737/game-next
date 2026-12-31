@@ -3,7 +3,7 @@
     <header class="play-toolbar">
       <button type="button" class="toolbar-btn tap-press" :disabled="exiting" @click="handleExit">
         <van-icon name="arrow-left" />
-        <span>退出游戏</span>
+        <span>{{ t('gamePlay.exitBtn') }}</span>
       </button>
 
       <div class="toolbar-title">
@@ -12,14 +12,14 @@
       </div>
 
       <div class="toolbar-actions">
-        <button type="button" class="icon-btn tap-press" title="重新加载" @click="reloadFrame">
+        <button type="button" class="icon-btn tap-press" :title="t('gamePlay.reloadTitle')" @click="reloadFrame">
           <van-icon name="replay" />
         </button>
         <button
           v-if="launchUrl"
           type="button"
           class="icon-btn tap-press"
-          title="外部浏览器打开"
+          :title="t('gamePlay.openExternalTitle')"
           @click="openExternal"
         >
           <van-icon name="share-o" />
@@ -29,18 +29,18 @@
 
     <div class="play-stage">
       <div v-if="loading" class="stage-overlay">
-        <van-loading size="28px" color="#d4af37" vertical>正在进入游戏...</van-loading>
+        <van-loading size="28px" color="var(--gold-primary)" vertical>{{ t('gamePlay.loadingGame') }}</van-loading>
       </div>
 
       <div v-else-if="errorMsg || !launchUrl" class="stage-error">
-        <van-icon name="warning-o" size="36" color="#f59e0b" />
-        <p class="error-text">{{ errorMsg || '未获取到有效的游戏启动地址' }}</p>
+        <van-icon name="warning-o" size="36" color="var(--status-warning)" />
+        <p class="error-text">{{ errorMsg || t('gamePlay.missingUrl') }}</p>
         <div class="error-actions">
           <van-button v-if="gameCode" size="small" round type="primary" @click="fetchLaunchUrl">
-            重新连接
+            {{ t('gamePlay.reconnectBtn') }}
           </van-button>
           <van-button size="small" round plain type="primary" @click="handleExit">
-            返回大厅
+            {{ t('gamePlay.backLobbyBtn') }}
           </van-button>
         </div>
       </div>
@@ -65,10 +65,12 @@ import { useRoute, useRouter } from 'vue-router';
 import { showToast } from 'vant';
 import { financeApi } from '@/api/finance';
 import { gameApi } from '@/api/game';
+import { useI18n } from '@/shared/i18n';
 import { hapticLight } from '@/shared/native/capacitorBridge';
 import { openExternalUrl } from '@/utils/externalUrl';
 import { ApiError } from '@/utils/http';
 
+const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 
@@ -180,7 +182,7 @@ onMounted(() => {
   inset: 0;
   display: flex;
   flex-direction: column;
-  background: #08090c;
+  background: var(--bg-canvas);
   padding-top: env(safe-area-inset-top, 0px);
   padding-bottom: env(safe-area-inset-bottom, 0px);
   z-index: 20;
@@ -194,8 +196,8 @@ onMounted(() => {
   justify-content: space-between;
   gap: 8px;
   padding: 0 10px;
-  background: rgba(17, 20, 28, 0.96);
-  border-bottom: 1px solid rgba(212, 175, 55, 0.25);
+  background: var(--header-bg);
+  border-bottom: 1px solid var(--border-gold);
 }
 
 .toolbar-btn {
@@ -204,9 +206,9 @@ onMounted(() => {
   gap: 4px;
   padding: 5px 10px;
   border-radius: 999px;
-  border: 1px solid rgba(212, 175, 55, 0.4);
-  background: rgba(212, 175, 55, 0.12);
-  color: #f4dc8f;
+  border: 1px solid var(--border-gold);
+  background: var(--surface-accent-soft);
+  color: var(--gold-light);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -225,7 +227,7 @@ onMounted(() => {
 .game-title {
   font-size: 14px;
   font-weight: 600;
-  color: #f5f5f5;
+  color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -235,9 +237,9 @@ onMounted(() => {
   font-size: 10px;
   padding: 1px 6px;
   border-radius: 999px;
-  background: rgba(212, 175, 55, 0.15);
-  color: #d4af37;
-  border: 1px solid rgba(212, 175, 55, 0.35);
+  background: var(--surface-accent-soft);
+  color: var(--gold-primary);
+  border: 1px solid var(--border-gold);
   flex-shrink: 0;
 }
 
@@ -252,9 +254,9 @@ onMounted(() => {
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.06);
-  color: #e5e7eb;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-tint);
+  color: var(--text-primary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -266,7 +268,7 @@ onMounted(() => {
   flex: 1;
   width: 100%;
   overflow: hidden;
-  background: #000;
+  background: var(--bg-canvas);
 }
 
 .game-iframe {
@@ -274,7 +276,7 @@ onMounted(() => {
   height: 100%;
   border: none;
   display: block;
-  background: #000;
+  background: var(--bg-canvas);
 }
 
 .stage-overlay,
@@ -287,14 +289,14 @@ onMounted(() => {
   justify-content: center;
   gap: 14px;
   padding: 24px;
-  background: #08090c;
+  background: var(--bg-shell);
   z-index: 2;
 }
 
 .error-text {
   margin: 0;
   font-size: 13px;
-  color: #c5cad6;
+  color: var(--text-secondary);
   text-align: center;
 }
 

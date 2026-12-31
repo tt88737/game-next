@@ -12,6 +12,8 @@
 .van-theme-dark {
   /* 语义化背景层级 */
   --bg-canvas: #07080b;
+  --bg-glow-1: rgba(212, 175, 55, 0.1);
+  --bg-glow-2: rgba(156, 122, 28, 0.06);
   --bg-shell: #0d0f14;
   --bg-card: #151821;
   --bg-elevated: #1c202c;
@@ -22,6 +24,23 @@
   --text-primary: #f6efe0;
   --text-secondary: #a89f8c;
   --text-muted: #6e6759;
+  --text-on-primary: #120f08;
+
+  /* 浮层与骨架屏 */
+  --overlay-bg: rgba(7, 8, 11, 0.72);
+  --skeleton-bg: #171a24;
+  --skeleton-shimmer: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(244, 220, 143, 0.08) 45%,
+    rgba(212, 175, 55, 0.14) 50%,
+    rgba(244, 220, 143, 0.08) 55%,
+    transparent 100%
+  );
+  --surface-tint: rgba(255, 255, 255, 0.04);
+  --surface-accent-soft: rgba(212, 175, 55, 0.12);
+  --surface-accent-strong: rgba(212, 175, 55, 0.22);
+  --header-bg: linear-gradient(180deg, rgba(13, 15, 20, 0.96) 0%, rgba(13, 15, 20, 0.88) 100%);
 
   /* 黑金品牌色 */
   --gold-primary: #d4af37;
@@ -91,6 +110,8 @@
 :root[data-theme='emerald-light'],
 :root[data-theme='emerald-light'] .van-theme-light {
   --bg-canvas: #e6efea;
+  --bg-glow-1: rgba(16, 185, 129, 0.08);
+  --bg-glow-2: rgba(5, 150, 105, 0.05);
   --bg-shell: #f4f7f5;
   --bg-card: #ffffff;
   --bg-elevated: #ebf2ee;
@@ -99,12 +120,28 @@
   --text-primary: #111827;
   --text-secondary: #4b5563;
   --text-muted: #6b7280;
+  --text-on-primary: #ffffff;
+
+  --overlay-bg: rgba(15, 23, 42, 0.45);
+  --skeleton-bg: #e2ebe6;
+  --skeleton-shimmer: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.55) 45%,
+    rgba(16, 185, 129, 0.14) 50%,
+    rgba(255, 255, 255, 0.55) 55%,
+    transparent 100%
+  );
+  --surface-tint: rgba(15, 23, 42, 0.04);
+  --surface-accent-soft: rgba(5, 150, 105, 0.1);
+  --surface-accent-strong: rgba(5, 150, 105, 0.18);
+  --header-bg: rgba(255, 255, 255, 0.94);
 
   --gold-primary: #059669;
   --gold-light: #047857;
   --gold-dark: #065f46;
   --brand-accent: #10b981;
-  --gold-gradient: linear-gradient(135deg, #10b981 0%, #059669 55%, #047857 100%);
+  --gold-gradient: linear-gradient(135deg, #059669 0%, #047857 100%);
   --gold-card-gradient: linear-gradient(145deg, #ecfdf5 0%, #ffffff 65%, #f0fdf4 100%);
   --border-gold: rgba(5, 150, 105, 0.24);
   --border-subtle: rgba(15, 23, 42, 0.08);
@@ -136,7 +173,7 @@
   --van-field-label-color: #4b5563;
   --van-field-input-text-color: #111827;
   --van-field-placeholder-text-color: #9ca3af;
-  --van-button-primary-background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  --van-button-primary-background: linear-gradient(135deg, #059669 0%, #047857 100%);
   --van-button-primary-border-color: #059669;
   --van-button-primary-color: #ffffff;
   --van-dialog-background: #ffffff;
@@ -147,44 +184,17 @@
   --van-toast-text-color: #ffffff;
 }
 
-:root[data-theme='emerald-light'] .gold-card,
-:root[data-theme='emerald-light'] .home-header,
-:root[data-theme='emerald-light'] .quick-item,
-:root[data-theme='emerald-light'] .lottery-card,
-:root[data-theme='emerald-light'] .kingkong-card,
-:root[data-theme='emerald-light'] .wallet-card,
-:root[data-theme='emerald-light'] .game-card,
-:root[data-theme='emerald-light'] .pwa-home-banner {
-  background: #ffffff !important;
-  color: #111827 !important;
-  border-color: rgba(5, 150, 105, 0.2) !important;
+/* 翡翠浅色卡片阴影增强（无 !important 补丁，全部依赖语义变量） */
+:root[data-theme='emerald-light'] .gold-card {
   box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
-}
-
-:root[data-theme='emerald-light'] .brand-tag,
-:root[data-theme='emerald-light'] .quick-desc,
-:root[data-theme='emerald-light'] .lottery-card__desc,
-:root[data-theme='emerald-light'] .section-tip,
-:root[data-theme='emerald-light'] .profile-time,
-:root[data-theme='emerald-light'] .profile-account,
-:root[data-theme='emerald-light'] .menu-section-title,
-:root[data-theme='emerald-light'] .pwa-home-banner__sub {
-  color: #4b5563 !important;
-}
-
-:root[data-theme='emerald-light'] .quick-title,
-:root[data-theme='emerald-light'] .lottery-card__title,
-:root[data-theme='emerald-light'] .section-title,
-:root[data-theme='emerald-light'] .profile-name,
-:root[data-theme='emerald-light'] .kingkong-label,
-:root[data-theme='emerald-light'] .pwa-home-banner__title {
-  color: #111827 !important;
 }
 
 /* 预设皮肤 3：皇家深蓝（适合巴西 / 欧美体育风） */
 :root[data-theme='royal-blue'],
 :root[data-theme='royal-blue'] .van-theme-dark {
   --bg-canvas: #040814;
+  --bg-glow-1: rgba(59, 130, 246, 0.12);
+  --bg-glow-2: rgba(29, 78, 216, 0.06);
   --bg-shell: #070d1f;
   --bg-card: #111c36;
   --bg-elevated: #172546;
@@ -193,6 +203,22 @@
   --text-primary: #f1f5f9;
   --text-secondary: #94a3b8;
   --text-muted: #64748b;
+  --text-on-primary: #ffffff;
+
+  --overlay-bg: rgba(4, 8, 20, 0.72);
+  --skeleton-bg: #152242;
+  --skeleton-shimmer: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(125, 211, 252, 0.1) 45%,
+    rgba(59, 130, 246, 0.18) 50%,
+    rgba(125, 211, 252, 0.1) 55%,
+    transparent 100%
+  );
+  --surface-tint: rgba(148, 163, 184, 0.08);
+  --surface-accent-soft: rgba(56, 189, 248, 0.12);
+  --surface-accent-strong: rgba(56, 189, 248, 0.22);
+  --header-bg: rgba(7, 13, 31, 0.94);
 
   --gold-primary: #3b82f6;
   --gold-light: #7dd3fc;
@@ -238,6 +264,8 @@
 :root[data-theme='crimson-vip'],
 :root[data-theme='crimson-vip'] .van-theme-dark {
   --bg-canvas: #0d0407;
+  --bg-glow-1: rgba(225, 29, 72, 0.1);
+  --bg-glow-2: rgba(251, 191, 36, 0.06);
   --bg-shell: #14070a;
   --bg-card: #220e14;
   --bg-elevated: #2f141c;
@@ -246,6 +274,22 @@
   --text-primary: #fff1f2;
   --text-secondary: #fda4af;
   --text-muted: #9f5a67;
+  --text-on-primary: #ffffff;
+
+  --overlay-bg: rgba(13, 4, 7, 0.72);
+  --skeleton-bg: #291118;
+  --skeleton-shimmer: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(251, 191, 36, 0.09) 45%,
+    rgba(225, 29, 72, 0.18) 50%,
+    rgba(251, 191, 36, 0.09) 55%,
+    transparent 100%
+  );
+  --surface-tint: rgba(255, 241, 242, 0.06);
+  --surface-accent-soft: rgba(251, 191, 36, 0.12);
+  --surface-accent-strong: rgba(251, 191, 36, 0.22);
+  --header-bg: rgba(20, 7, 10, 0.94);
 
   --gold-primary: #e11d48;
   --gold-light: #fbbf24;
@@ -312,8 +356,8 @@ body {
   color: var(--text-primary);
   background-color: var(--bg-canvas);
   background-image:
-    radial-gradient(circle at 50% 0%, rgba(212, 175, 55, 0.1) 0%, transparent 48%),
-    radial-gradient(circle at 80% 90%, rgba(156, 122, 28, 0.06) 0%, transparent 40%);
+    radial-gradient(circle at 50% 0%, var(--bg-glow-1) 0%, transparent 48%),
+    radial-gradient(circle at 80% 90%, var(--bg-glow-2) 0%, transparent 40%);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;

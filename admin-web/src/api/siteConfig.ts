@@ -3,7 +3,7 @@ import { http } from '@/utils/http'
 export type ThemePreset = 'black-gold' | 'emerald-light' | 'royal-blue' | 'crimson-vip'
 export type CurrencyPosition = 'PREFIX' | 'SUFFIX'
 export type RegisterMode = 'ALL' | 'PHONE_ONLY' | 'EMAIL_ONLY' | 'USERNAME_ONLY'
-export type WithdrawTypeCode = 'BANK_CARD' | 'UPI' | 'PIX' | 'USDT_TRC20'
+export type WithdrawTypeCode = 'BANK_CARD' | 'UPI' | 'PIX' | 'GCASH' | 'PAYMAYA' | 'USDT_TRC20'
 export type StorageProviderType = 'LOCAL' | 'S3'
 
 export interface SiteBrandConfig {
@@ -27,6 +27,8 @@ export interface SiteCurrencyConfig {
   position: CurrencyPosition
   quickRechargeAmounts: number[]
   quickBetAmounts: number[]
+  usdtExchangeRate?: number
+  usdtRateUpdatedAt?: string
 }
 
 export interface SiteThemeTokens {

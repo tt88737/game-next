@@ -1,8 +1,8 @@
 <template>
   <div class="lottery-page">
     <van-nav-bar
-      title="自研极速彩票"
-      left-text="大厅"
+      :title="t('lottery.navTitle')"
+      :left-text="t('lottery.lobbyBtn')"
       left-arrow
       fixed
       placeholder
@@ -1620,7 +1620,7 @@ onUnmounted(() => {
   position: sticky;
   top: var(--van-nav-bar-height, 46px);
   z-index: 20;
-  background: var(--bg-page, #0b0d13);
+  background: var(--bg-shell);
   margin: 0 -14px 12px;
   padding: 6px 14px 2px;
   box-shadow: 0 6px 14px rgba(0, 0, 0, 0.28);

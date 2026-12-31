@@ -7,6 +7,7 @@ import {
   type SiteCurrencyConfig,
 } from '@/shared/utils/currency';
 import { applySiteTheme, type SiteThemeConfig } from '@/shared/theme/themeEngine';
+import { setSiteTimezone } from '@/shared/utils/datetime';
 
 export interface AreaCodeItem {
   id: string | number;
@@ -152,7 +153,7 @@ export const DEFAULT_FEATURE_FLAGS: SiteFeatureFlagsConfig = {
   enableLiveChat: true,
   registerMode: 'ALL',
   requireInviteCode: false,
-  enabledWithdrawTypes: ['BANK_CARD', 'UPI', 'PIX', 'USDT_TRC20'],
+  enabledWithdrawTypes: ['BANK_CARD', 'UPI', 'PIX', 'GCASH', 'PAYMAYA', 'USDT_TRC20'],
 };
 
 export const DEFAULT_THEME_CONFIG: SiteThemeConfig = {
@@ -314,6 +315,14 @@ function normalizeConfig(raw?: RawPublicConfig | null): PublicConfig {
         Array.isArray(raw.currency?.quickBetAmounts) && raw.currency!.quickBetAmounts.length > 0
           ? raw.currency!.quickBetAmounts.map(Number).filter((n) => Number.isFinite(n) && n > 0)
           : [...DEFAULT_CURRENCY_CONFIG.quickBetAmounts],
+      usdtExchangeRate: normalizeDecimalText(
+        raw.currency?.usdtExchangeRate,
+        DEFAULT_CURRENCY_CONFIG.usdtExchangeRate,
+      ),
+      usdtRateUpdatedAt: normalizeOptionalString(
+        raw.currency?.usdtRateUpdatedAt,
+        DEFAULT_CURRENCY_CONFIG.usdtRateUpdatedAt,
+      ),
     },
     theme: {
       preset: raw.theme?.preset || 'black-gold',
@@ -396,6 +405,7 @@ export async function refreshPublicConfig(force = false): Promise<PublicConfig> 
     .then((data) => {
       const normalized = normalizeConfig(data);
       publicConfig.value = normalized;
+      setSiteTimezone(normalized.locale.timezone);
       updateSiteCurrency(normalized.currency);
       applySiteTheme(normalized.theme);
       applyBrandIdentity(normalized);

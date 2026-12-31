@@ -34,6 +34,7 @@ public class SysConfigService {
             "pwa_icon_192_url", "pwa_icon_512_url",
             "site_currency_code", "site_currency_symbol", "site_currency_decimals", "site_currency_position",
             "site_quick_recharge_amounts", "site_quick_bet_amounts",
+            "site_usdt_exchange_rate", "site_usdt_rate_updated_at",
             "site_theme_preset", "site_theme_tokens_json", "site_feature_flags_json",
             "site_default_lang", "site_enabled_langs", "site_timezone", "site_h5_base_url",
             "storage_provider", "storage_s3_endpoint", "storage_s3_bucket", "storage_s3_region",

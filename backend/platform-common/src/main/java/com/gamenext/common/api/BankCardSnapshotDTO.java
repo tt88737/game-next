@@ -20,4 +20,7 @@ public class BankCardSnapshotDTO {
     private String ifscCode;
     private String accountType;
     private String network;
+    private String pixKeyType;
+    private String taxId;
+    private String walletAccount;
 }

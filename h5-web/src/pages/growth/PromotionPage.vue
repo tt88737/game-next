@@ -105,7 +105,7 @@
       <section class="partner-card gold-card">
         <div class="partner-head">
           <div>
-            <div class="section-title">团队合伙人阶梯进度</div>
+            <div class="section-title">{{ t('promotion.partnerTitle') }}</div>
             <div class="partner-sub">
               {{ currentPartnerTierText }}
             </div>
@@ -123,28 +123,28 @@
 
         <div v-if="agentAppStatus" class="agent-app-banner" :class="`is-${agentAppStatus.toLowerCase()}`">
           <div class="agent-app-banner__row">
-            <span class="agent-app-banner__label">高级代理申请状态：</span>
+            <span class="agent-app-banner__label">{{ t('promotion.agentAppStatusLabel') }}</span>
             <van-tag :type="agentAppTagType" round plain>{{ agentAppStatusLabel }}</van-tag>
           </div>
           <div v-if="latestAgentApp?.auditRemark" class="agent-app-banner__remark">
-            审核备注：{{ latestAgentApp.auditRemark }}
+            {{ t('selfService.auditRemarkPrefix') }}{{ latestAgentApp.auditRemark }}
           </div>
         </div>
 
         <div class="partner-summary">
           <div class="partner-summary__item">
-            <span class="partner-summary__label">直属活跃人数</span>
-            <span class="partner-summary__val mono-num gold-text">{{ partnerActiveMembers }} 人</span>
+            <span class="partner-summary__label">{{ t('promotion.activeDirectMembers') }}</span>
+            <span class="partner-summary__val mono-num gold-text">{{ partnerActiveMembers }}</span>
           </div>
           <div class="partner-summary__divider" />
           <div class="partner-summary__item">
-            <span class="partner-summary__label">团队有效投注</span>
+            <span class="partner-summary__label">{{ t('promotion.teamValidBet') }}</span>
             <span class="partner-summary__val mono-num gold-text">{{ currencySymbol }} {{ formatMoney(partnerTeamBet) }}</span>
           </div>
         </div>
 
         <div v-if="loadingPartner && partnerTiers.length === 0" class="loading-box">
-          <van-loading size="20px" color="#d4af37">{{ t('common.loading') }}</van-loading>
+          <van-loading size="20px" color="var(--gold-primary)">{{ t('common.loading') }}</van-loading>
         </div>
 
         <div v-else class="partner-tiers">
@@ -161,19 +161,19 @@
               <div class="partner-tier__title-wrap">
                 <span class="tier-medal">{{ getTierMedal(idx) }}</span>
                 <span class="partner-tier__name">{{ tier.tierName }}</span>
-                <van-tag v-if="isTierAchieved(tier)" type="success" round>已达标</van-tag>
-                <van-tag v-else type="default" plain round>进行中</van-tag>
+                <van-tag v-if="isTierAchieved(tier)" type="success" round>{{ t('promotion.achievedTag') }}</van-tag>
+                <van-tag v-else type="default" plain round>{{ t('promotion.inProgressTag') }}</van-tag>
               </div>
               <span class="partner-tier__bonus mono-num">
-                奖励 {{ currencySymbol }}{{ formatMoney(tier.bonusAmount) }}
+                {{ t('promotion.tierBonusPrefix', { symbol: currencySymbol, amount: formatMoney(tier.bonusAmount) }) }}
               </span>
             </div>
 
             <div class="partner-progress-row">
               <div class="partner-progress-meta">
-                <span>直属活跃成员</span>
+                <span>{{ t('promotion.activeDirectMembers') }}</span>
                 <span class="mono-num">
-                  {{ partnerActiveMembers }} / {{ tier.minActiveMembers }} 人
+                  {{ partnerActiveMembers }} / {{ tier.minActiveMembers }}
                 </span>
               </div>
               <div class="partner-bar-track">
@@ -186,7 +186,7 @@
 
             <div class="partner-progress-row">
               <div class="partner-progress-meta">
-                <span>团队有效投注</span>
+                <span>{{ t('promotion.teamValidBet') }}</span>
                 <span class="mono-num">
                   {{ currencySymbol }}{{ formatMoney(partnerTeamBet) }} / {{ currencySymbol }}{{ formatMoney(tier.minTeamBet) }}
                 </span>
@@ -246,7 +246,7 @@
                     :disabled="!overview?.inviteCode"
                     @click="openCanvasPosterPopup"
                   >
-                    二维码海报
+                    {{ t('promotion.qrPosterBtn') }}
                   </van-button>
                   <van-button
                     size="small"
@@ -286,8 +286,8 @@
         </div>
 
         <div class="gift-rule-notice">
-          <div>• <strong>扣款说明：</strong>生成礼包码时，礼包总额将从您当前<strong>主钱包可用余额</strong>中实时扣除冻结；未领取完的余款可联系客服或等待过期退回。</div>
-          <div>• <strong>新客裂变提示：</strong>将礼包码发给受邀好友，新客注册后前往「个人中心 → 礼包码兑换」输入即可立领现金彩金，助力提升首充转化。</div>
+          <div>• {{ t('promotion.giftRuleLine1') }}</div>
+          <div>• {{ t('promotion.giftRuleLine2') }}</div>
         </div>
 
         <van-form class="gift-code-form" @submit="handleCreateGiftCode">
@@ -398,12 +398,12 @@
             :class="{ 'is-active': filterMode === 'unrecharged' }"
             @click="switchTeamFilter('unrecharged')"
           >
-            未首充待催单
+            {{ t('promotion.filterUnrecharged') }}
           </button>
         </div>
 
         <div v-if="loadingTeam && teamRecords.length === 0" class="loading-box">
-          <van-loading size="22px" color="#d4af37">{{ t('promotion.loadingTeam') }}</van-loading>
+          <van-loading size="22px" color="var(--gold-primary)">{{ t('promotion.loadingTeam') }}</van-loading>
         </div>
 
         <van-empty
@@ -539,20 +539,20 @@
       class="canvas-poster-popup"
     >
       <div class="canvas-poster-sheet">
-        <div class="canvas-poster-title gold-text">专属推广裂变海报</div>
-        <div class="canvas-poster-sub">扫码直达注册页 · 自动绑定您的专属邀请码</div>
+        <div class="canvas-poster-title gold-text">{{ t('promotion.canvasPosterTitle') }}</div>
+        <div class="canvas-poster-sub">{{ t('promotion.canvasPosterSub') }}</div>
 
         <div class="canvas-preview-wrap">
           <canvas ref="posterCanvasRef" class="poster-canvas" width="600" height="880" />
-          <img v-if="posterDataUrl" :src="posterDataUrl" alt="推广裂变海报" class="poster-preview-img" />
+          <img v-if="posterDataUrl" :src="posterDataUrl" :alt="t('promotion.canvasPosterTitle')" class="poster-preview-img" />
         </div>
 
         <div class="canvas-poster-actions">
           <van-button round block plain type="warning" @click="copyInviteLink">
-            复制邀请链接
+            {{ t('promotion.copyLink') }}
           </van-button>
           <van-button round block type="primary" @click="saveCanvasPoster">
-            一键保存海报图片
+            {{ t('promotion.savePosterBtn') }}
           </van-button>
         </div>
       </div>
@@ -567,15 +567,15 @@
       class="agent-apply-popup"
     >
       <div class="agent-apply-sheet">
-        <div class="agent-apply-title gold-text">申请成为高级代理</div>
+        <div class="agent-apply-title gold-text">{{ t('promotion.agentApplyTitle') }}</div>
         <div class="agent-apply-sub">
-          享更高团队净负盈利分成、专属代理扶持礼金与一对一运营对接
+          {{ t('promotion.agentApplySub') }}
         </div>
 
         <div class="agent-apply-benefits">
-          <div class="benefit-chip">高达 50% 负盈利分成</div>
-          <div class="benefit-chip">六级无限裂变返佣</div>
-          <div class="benefit-chip">专属招商素材支持</div>
+          <div class="benefit-chip">{{ t('promotion.agentBenefit1') }}</div>
+          <div class="benefit-chip">{{ t('promotion.agentBenefit2') }}</div>
+          <div class="benefit-chip">{{ t('promotion.agentBenefit3') }}</div>
         </div>
 
         <van-form class="agent-apply-form" @submit="handleSubmitAgentApply">
@@ -583,23 +583,23 @@
             <van-field
               v-model.trim="agentApplyForm.contactInfo"
               name="contactInfo"
-              label="联系方式"
+              :label="t('promotion.contactLabel')"
               maxlength="128"
               clearable
-              placeholder="请输入 Telegram / WhatsApp / 手机号"
-              :rules="[{ required: true, message: '请填写联系方式' }]"
+              :placeholder="t('promotion.contactPlaceholder')"
+              :rules="[{ required: true, message: t('promotion.contactPlaceholder') }]"
             />
             <van-field
               v-model.trim="agentApplyForm.promoPlan"
               name="promoPlan"
-              label="推广计划"
+              :label="t('promotion.promoPlanLabel')"
               type="textarea"
               rows="4"
               autosize
               maxlength="500"
               show-word-limit
-              placeholder="请简述您的推广渠道（社群/短视频/SEO/线下等）与预计月引流规模"
-              :rules="[{ required: true, message: '请填写推广渠道与计划说明' }]"
+              :placeholder="t('promotion.promoPlanPlaceholder')"
+              :rules="[{ required: true, message: t('promotion.promoPlanPlaceholder') }]"
             />
           </van-cell-group>
 
@@ -611,14 +611,14 @@
               native-type="submit"
               :loading="submittingAgentApply"
               :disabled="submittingAgentApply || agentAppStatus === 'PENDING' || agentAppStatus === 'APPROVED'"
-              loading-text="提交审核中..."
+              :loading-text="t('promotion.submittingAudit')"
             >
               {{
                 agentAppStatus === 'PENDING'
-                  ? '申请已提交，等待审核'
+                  ? t('promotion.agentStatusPendingBtn')
                   : agentAppStatus === 'APPROVED'
-                    ? '您已是高级代理'
-                    : '提交高级代理申请'
+                    ? t('promotion.agentStatusApprovedBtn')
+                    : t('promotion.agentSubmitBtn')
               }}
             </van-button>
           </div>
@@ -1431,7 +1431,7 @@ onMounted(() => {
   border-radius: 10px;
   overflow: hidden;
   border: 1px solid var(--border-gold);
-  background: linear-gradient(135deg, #1b1812 0%, #0e1017 100%);
+  background: var(--gold-card-gradient);
   min-height: 128px;
   display: flex;
   align-items: center;
@@ -1714,7 +1714,7 @@ onMounted(() => {
 
 .canvas-poster-popup {
   width: min(92vw, 380px);
-  background: var(--bg-card, #141720);
+  background: var(--bg-card);
   border: 1px solid rgba(212, 175, 55, 0.35);
 }
 
@@ -1881,7 +1881,7 @@ onMounted(() => {
 
 .partner-tier-item.tier-style-2 {
   border-color: rgba(212, 175, 55, 0.38);
-  background: linear-gradient(135deg, rgba(212, 175, 55, 0.08) 0%, rgba(21, 24, 33, 0.7) 100%);
+  background: var(--gold-card-gradient);
 }
 
 .partner-tier-item.is-achieved {
@@ -1955,7 +1955,7 @@ onMounted(() => {
 }
 
 .agent-apply-popup {
-  background: var(--bg-card, #151821);
+  background: var(--bg-card);
   border-top: 1px solid rgba(212, 175, 55, 0.35);
 }
 

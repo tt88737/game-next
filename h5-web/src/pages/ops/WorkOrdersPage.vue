@@ -1,9 +1,9 @@
 <template>
   <div class="work-orders-page">
     <van-nav-bar
-      title="自助客服工单"
+      :title="t('workOrders.navTitle')"
       left-arrow
-      right-text="刷新"
+      :right-text="t('common.refresh')"
       fixed
       placeholder
       @click-left="router.back()"
@@ -13,8 +13,8 @@
     <div class="page-body">
       <section class="self-service-banner gold-card">
         <div class="self-service-banner__info">
-          <div class="self-service-banner__title">充值未到账 / 常用自助服务</div>
-          <div class="self-service-banner__sub">支持 UTR 掉单自助补单提交与进度查询</div>
+          <div class="self-service-banner__title">{{ t('workOrders.bannerTitle') }}</div>
+          <div class="self-service-banner__sub">{{ t('workOrders.bannerSub') }}</div>
         </div>
         <van-button
           size="small"
@@ -23,14 +23,14 @@
           class="self-service-banner__btn"
           @click="router.push('/self-service')"
         >
-          自助补单 / 自助服务
+          {{ t('workOrders.bannerBtn') }}
         </van-button>
       </section>
 
       <section class="submit-card gold-card">
-        <div class="card-title">提交新工单</div>
+        <div class="card-title">{{ t('workOrders.submitCardTitle') }}</div>
 
-        <div class="field-label">问题类型</div>
+        <div class="field-label">{{ t('workOrders.categoryLabel') }}</div>
         <div class="category-grid">
           <button
             v-for="cat in categoryOptions"
@@ -44,7 +44,7 @@
           </button>
         </div>
 
-        <div class="field-label">问题描述</div>
+        <div class="field-label">{{ t('workOrders.descLabel') }}</div>
         <van-field
           v-model="contentInput"
           type="textarea"
@@ -52,7 +52,7 @@
           autosize
           maxlength="500"
           show-word-limit
-          placeholder="请详细描述您遇到的问题（如订单号、金额或异常现象），客服将尽快为您核实处理"
+          :placeholder="t('workOrders.descPlaceholder')"
           class="desc-field"
         />
 
@@ -63,27 +63,27 @@
             type="primary"
             :loading="submitting"
             :disabled="submitting"
-            loading-text="工单提交中..."
+            :loading-text="t('workOrders.submitting')"
             @click="handleSubmit"
           >
-            提交工单
+            {{ t('workOrders.submitBtn') }}
           </van-button>
         </div>
       </section>
 
       <section class="orders-section">
         <div class="section-head">
-          <span class="section-title">我的工单列表</span>
-          <span class="section-sub">共 {{ total }} 条</span>
+          <span class="section-title">{{ t('workOrders.listTitle') }}</span>
+          <span class="section-sub">{{ t('workOrders.totalCount', { count: total }) }}</span>
         </div>
 
         <div v-if="loading && records.length === 0" class="loading-box">
-          <van-loading size="22px" color="#d4af37">加载工单记录...</van-loading>
+          <van-loading size="22px" color="var(--gold-primary)">{{ t('common.loading') }}</van-loading>
         </div>
 
         <van-empty
           v-else-if="records.length === 0"
-          description="暂无工单记录，如有疑问可在上方提交"
+          :description="t('workOrders.empty')"
           image-size="68"
         />
 
@@ -102,18 +102,18 @@
                 plain
                 round
               >
-                {{ item.status === 1 ? '已回复' : '待处理' }}
+                {{ item.status === 1 ? t('workOrders.statusReplied') : t('workOrders.statusPending') }}
               </van-tag>
             </div>
 
             <div class="order-content">{{ item.content }}</div>
 
             <div v-if="item.status === 1 && item.replyContent" class="order-reply-preview">
-              客服回复：{{ item.replyContent }}
+              {{ t('workOrders.replyPrefix') }}{{ item.replyContent }}
             </div>
 
             <div class="order-meta mono-num">
-              <span>单号：{{ item.orderNo }}</span>
+              <span>{{ t('recharge.orderNoPrefix') }}{{ item.orderNo }}</span>
               <span>{{ formatDateTime(item.createTime) }}</span>
             </div>
           </button>
@@ -127,7 +127,7 @@
               :loading="loading"
               @click="loadMore"
             >
-              加载更多工单
+              {{ t('common.loadMore') }}
             </van-button>
           </div>
         </div>
@@ -144,7 +144,7 @@
         <div class="detail-head">
           <div>
             <div class="detail-title">{{ activeOrder.category }}</div>
-            <div class="detail-order-no mono-num">工单号：{{ activeOrder.orderNo }}</div>
+            <div class="detail-order-no mono-num">{{ t('workOrders.orderNoPrefix') }}{{ activeOrder.orderNo }}</div>
           </div>
           <button type="button" class="close-btn" @click="detailVisible = false">
             <van-icon name="cross" />
@@ -157,37 +157,37 @@
             plain
             round
           >
-            {{ activeOrder.status === 1 ? '已回复' : '待处理' }}
+            {{ activeOrder.status === 1 ? t('workOrders.statusReplied') : t('workOrders.statusPending') }}
           </van-tag>
-          <span class="detail-time">提交时间：{{ formatDateTime(activeOrder.createTime) }}</span>
+          <span class="detail-time">{{ t('workOrders.submitTimePrefix') }}{{ formatDateTime(activeOrder.createTime) }}</span>
         </div>
 
         <div v-if="loadingDetail" class="detail-loading">
-          <van-loading size="18px" color="#d4af37">同步最新处理进度...</van-loading>
+          <van-loading size="18px" color="var(--gold-primary)">{{ t('common.loading') }}</van-loading>
         </div>
 
         <div class="detail-block">
-          <div class="detail-block-label">我的提问</div>
+          <div class="detail-block-label">{{ t('workOrders.myQuestion') }}</div>
           <div class="detail-block-text">{{ activeOrder.content }}</div>
         </div>
 
         <div class="detail-block is-reply">
-          <div class="detail-block-label">客服回复</div>
+          <div class="detail-block-label">{{ t('workOrders.supportReply') }}</div>
           <template v-if="activeOrder.status === 1 && activeOrder.replyContent">
             <div class="detail-block-text">{{ activeOrder.replyContent }}</div>
             <div class="reply-meta">
-              <span v-if="activeOrder.replyBy">处理人：{{ activeOrder.replyBy }}</span>
-              <span v-if="activeOrder.replyTime">回复时间：{{ formatDateTime(activeOrder.replyTime) }}</span>
+              <span v-if="activeOrder.replyBy">{{ t('workOrders.replyByPrefix') }}{{ activeOrder.replyBy }}</span>
+              <span v-if="activeOrder.replyTime">{{ t('workOrders.replyTimePrefix') }}{{ formatDateTime(activeOrder.replyTime) }}</span>
             </div>
           </template>
           <div v-else class="reply-pending">
-            客服正在加紧处理中，请耐心等待或稍后刷新查看。
+            {{ t('workOrders.replyPendingTip') }}
           </div>
         </div>
 
         <div class="detail-actions">
           <van-button round block type="primary" @click="detailVisible = false">
-            关闭
+            {{ t('common.close') }}
           </van-button>
         </div>
       </div>
@@ -201,10 +201,12 @@ import { useRouter } from 'vue-router';
 import { showSuccessToast, showToast } from 'vant';
 import { opsApi } from '@/api/ops';
 import type { WorkOrderItem } from '@/api/types';
+import { useI18n } from '@/shared/i18n';
 import { formatDateTime } from '@/shared/utils/format';
 import { useAuthStore } from '@/stores/auth';
 import { ApiError } from '@/utils/http';
 
+const { t } = useI18n();
 const router = useRouter();
 const authStore = useAuthStore();
 

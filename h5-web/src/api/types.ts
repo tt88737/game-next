@@ -108,7 +108,16 @@ export interface WalletLedgerItem {
 }
 
 /** 提现账户类型 */
-export type WithdrawAccountType = 'BANK' | 'USDT' | 'EWALLET';
+export type WithdrawAccountType =
+  | 'BANK'
+  | 'USDT'
+  | 'EWALLET'
+  | 'BANK_CARD'
+  | 'PIX'
+  | 'UPI'
+  | 'GCASH'
+  | 'PAYMAYA'
+  | 'USDT_TRC20';
 
 /** 银行卡/提现账户信息 */
 export interface BankCardItem {
@@ -120,17 +129,23 @@ export interface BankCardItem {
   accountName: string;
   cardNo: string;
   ifscCode?: string;
+  pixKeyType?: string;
+  taxId?: string;
+  walletAccount?: string;
   isDefault: number | boolean;
 }
 
 /** 绑定提现账户请求 */
 export interface CreateBankCardPayload {
-  accountType?: WithdrawAccountType;
+  accountType?: WithdrawAccountType | string;
   network?: string;
   bankName: string;
   accountName: string;
   cardNo: string;
   ifscCode?: string;
+  pixKeyType?: string;
+  taxId?: string;
+  walletAccount?: string;
   isDefault?: number;
 }
 

@@ -1,5 +1,6 @@
 package com.gamenext.finance.dto;
 
+import com.gamenext.common.api.BankCardSnapshotDTO;
 import lombok.Data;
 
 import java.math.BigDecimal;
@@ -14,6 +15,7 @@ public class WithdrawOrderVO {
     private String memberAccount;
     private Long bankCardId;
     private String bankSnapshotJson;
+    private BankCardSnapshotDTO bankSnapshot;
     private BigDecimal amount;
     private BigDecimal feeAmount;
     private BigDecimal actualAmount;

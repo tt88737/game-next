@@ -50,6 +50,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
@@ -70,6 +71,11 @@ public class ActivityService {
     private static final BigDecimal DEFAULT_RETURN_BONUS = new BigDecimal("18.00");
     private static final long DEFAULT_CHECKIN_MAKEUP_SCORE_COST = 50L;
     private static final BigDecimal DEFAULT_APP_INSTALL_BONUS = new BigDecimal("8.00");
+    private static final Set<String> ALLOWED_INSTALL_CLIENT_MODES = Set.of(
+            "pwa-standalone", "capacitor-android", "capacitor-ios"
+    );
+    private static final Pattern DEVICE_FP_PATTERN = Pattern.compile("^[A-Za-z0-9._-]{8,128}$");
+    private static final long MAX_INSTALL_BONUS_PER_IP = 3L;
 
     private static final BigDecimal DEFAULT_CHECK_IN_MIN_RECHARGE = new BigDecimal("100");
     private static final List<BigDecimal> CHECK_IN_REWARDS = List.of(
@@ -316,9 +322,11 @@ public class ActivityService {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public Map<String, Object> claimAppInstallBonus() {
+    public Map<String, Object> claimAppInstallBonus(String clientMode, String deviceFp, String claimIp) {
         Long userId = SecurityUtils.getCurrentUserId();
+        // 1. 黑名单校验
         memberQueryApi.checkNotBlacklisted(userId, "ACTIVITY", "您已被限制参与活动领奖");
+        // 2. 账号级幂等校验
         boolean alreadyClaimed = rewardClaimMapper.selectCount(
                 new LambdaQueryWrapper<ActRewardClaim>()
                         .eq(ActRewardClaim::getUserId, userId)
@@ -329,6 +337,57 @@ public class ActivityService {
             throw new BizException(ErrorCode.ORDER_ALREADY_HANDLED, "客户端安装见面礼已领取，请勿重复领取");
         }
 
+        // 3. 客户端运行模式校验（缺省或 '1' 时强制校验独立客户端白名单）
+        String requireClientMode = sysConfigQueryApi.getString("app_install_bonus_require_client_mode", "1");
+        boolean enforceClientMode = !StringUtils.hasText(requireClientMode) || !"0".equals(requireClientMode.trim());
+        String normClientMode = clientMode == null ? "" : clientMode.trim().toLowerCase(Locale.ROOT);
+        if (enforceClientMode && !ALLOWED_INSTALL_CLIENT_MODES.contains(normClientMode)) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "请在安装后的独立客户端（PWA 或 App）内领取见面礼");
+        }
+
+        // 4. 设备指纹格式校验
+        String normDeviceFp = deviceFp == null ? "" : deviceFp.trim();
+        if (!StringUtils.hasText(normDeviceFp) || !DEVICE_FP_PATTERN.matcher(normDeviceFp).matches()) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "设备指纹无效或缺失，请从客户端重新发起领取");
+        }
+
+        // 5. 同设备唯一性校验
+        Long sameDeviceCount = rewardClaimMapper.selectCount(
+                new LambdaQueryWrapper<ActRewardClaim>()
+                        .eq(ActRewardClaim::getActType, ACT_APP_INSTALL_BONUS)
+                        .eq(ActRewardClaim::getDeviceFp, normDeviceFp)
+        );
+        if (sameDeviceCount != null && sameDeviceCount > 0) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "该设备已领取过安装见面礼，请勿重复领取");
+        }
+
+        // 6. 同 IP 限频校验（最多 3 个账号）
+        String normIp = claimIp == null ? "" : claimIp.trim();
+        if (normIp.length() > 64) {
+            normIp = normIp.substring(0, 64);
+        }
+        if (StringUtils.hasText(normIp)) {
+            Long sameIpCount = rewardClaimMapper.selectCount(
+                    new LambdaQueryWrapper<ActRewardClaim>()
+                            .eq(ActRewardClaim::getActType, ACT_APP_INSTALL_BONUS)
+                            .eq(ActRewardClaim::getClaimIp, normIp)
+            );
+            if (sameIpCount != null && sameIpCount >= MAX_INSTALL_BONUS_PER_IP) {
+                throw new BizException(ErrorCode.PARAM_ERROR, "当前网络领取次数已达上限，请联系客服核实");
+            }
+        }
+
+        // 7. 可选首充门槛校验
+        String requireFirstRecharge = sysConfigQueryApi.getString("app_install_bonus_require_first_recharge", "0");
+        if (StringUtils.hasText(requireFirstRecharge) && "1".equals(requireFirstRecharge.trim())) {
+            RechargeStatsDTO stats = getTodayStats(userId, LocalDate.now(ZoneOffset.UTC));
+            BigDecimal firstAmount = stats != null ? stats.getFirstApprovedAmount() : BigDecimal.ZERO;
+            if (firstAmount == null || firstAmount.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new BizException(ErrorCode.PARAM_ERROR, "需完成首充审核通过后方可领取安装见面礼");
+            }
+        }
+
+        // 8. 持久化并派发礼金
         BigDecimal bonus = getPositiveConfigDecimal("app_install_bonus_amount", DEFAULT_APP_INSTALL_BONUS);
         String orderNo = ActivityNoGenerator.nextNo("APP");
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
@@ -341,11 +400,23 @@ public class ActivityService {
         claim.setRewardAmount(bonus);
         claim.setRewardDesc("客户端安装见面礼");
         claim.setOrderNo(orderNo);
+        claim.setDeviceFp(normDeviceFp);
+        claim.setClaimIp(StringUtils.hasText(normIp) ? normIp : null);
+        claim.setDeviceUniqueKey(ACT_APP_INSTALL_BONUS + ":" + normDeviceFp);
         claim.setCreateTime(now);
         try {
             rewardClaimMapper.insert(claim);
         } catch (DuplicateKeyException e) {
-            throw new BizException(ErrorCode.ORDER_ALREADY_HANDLED, "客户端安装见面礼已领取，请勿重复领取");
+            boolean accountClaimed = rewardClaimMapper.selectCount(
+                    new LambdaQueryWrapper<ActRewardClaim>()
+                            .eq(ActRewardClaim::getUserId, userId)
+                            .eq(ActRewardClaim::getActType, ACT_APP_INSTALL_BONUS)
+                            .eq(ActRewardClaim::getPeriodKey, "ALL")
+            ) > 0;
+            if (accountClaimed) {
+                throw new BizException(ErrorCode.ORDER_ALREADY_HANDLED, "客户端安装见面礼已领取，请勿重复领取");
+            }
+            throw new BizException(ErrorCode.PARAM_ERROR, "该设备已领取过安装见面礼，请勿重复领取");
         }
 
         walletMutationApi.creditBonus(userId, ACT_APP_INSTALL_BONUS, orderNo, bonus, BigDecimal.ONE, "客户端安装见面礼");

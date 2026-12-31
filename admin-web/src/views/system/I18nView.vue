@@ -11,6 +11,10 @@ import {
 } from '@/api/system'
 import type { PageResult, SysI18nMessageRecord } from '@/types/api'
 import { extractPageList, formatDateTime } from '@/utils/format'
+import { useSiteBrandStore } from '@/stores/siteBrand'
+import { getTimezoneBadge } from '@/utils/datetime'
+
+const siteBrandStore = useSiteBrandStore()
 
 interface ExtraLangMeta {
   code: string
@@ -20,9 +24,7 @@ interface ExtraLangMeta {
 const EXTRA_LANGS: ExtraLangMeta[] = [
   { code: 'pt-BR', label: '巴西葡语 (pt-BR)' },
   { code: 'vi-VN', label: '越南语 (vi-VN)' },
-  { code: 'th-TH', label: '泰语 (th-TH)' },
-  { code: 'hi-IN', label: '印地语 (hi-IN)' },
-  { code: 'es-ES', label: '西班牙语 (es-ES)' }
+  { code: 'hi-IN', label: '印地语 (hi-IN)' }
 ]
 
 const ALL_LOCALES = [
@@ -69,9 +71,7 @@ const form = reactive({
   translations: {
     'pt-BR': '',
     'vi-VN': '',
-    'th-TH': '',
-    'hi-IN': '',
-    'es-ES': ''
+    'hi-IN': ''
   } as Record<string, string>
 })
 
@@ -328,7 +328,15 @@ onMounted(() => {
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="更新时间" width="165">
+      <el-table-column width="180">
+        <template #header>
+          <span class="inline-flex items-center gap-1">
+            更新时间
+            <el-tag size="small" type="info" effect="plain">
+              {{ getTimezoneBadge(siteBrandStore.timezone) }}
+            </el-tag>
+          </span>
+        </template>
         <template #default="{ row }">
           {{ formatDateTime(row.updateTime || row.updatedAt || row.createTime || row.createdAt) }}
         </template>

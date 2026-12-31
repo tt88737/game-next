@@ -1,7 +1,7 @@
 <template>
   <div class="landing-root" :class="`tpl-${normalizedTemplate.toLowerCase()}`">
     <div v-if="loading" class="landing-loading">
-      <van-loading size="28px" color="#d4af37">正在加载官方页面...</van-loading>
+      <van-loading size="28px" color="var(--gold-primary)">{{ t('landing.loading') }}</van-loading>
     </div>
 
     <!-- ==================== 模板 1：仿应用商店下载页（APP_STORE_IMITATION） ==================== -->
@@ -11,11 +11,11 @@
         <div class="store-brand">
           <span class="store-brand-badge">▶</span>
           <span class="store-brand-text">Google Play</span>
-          <span class="store-brand-verified">官方认证</span>
+          <span class="store-brand-verified">{{ t('landing.storeVerified') }}</span>
         </div>
         <div class="store-topbar-right">
           <van-icon name="shield-o" class="store-shield-ico" />
-          <span>安全检测通过</span>
+          <span>{{ t('landing.securityPassed') }}</span>
         </div>
       </header>
 
@@ -35,9 +35,9 @@
             <h1 class="store-app-title">{{ pageData.title }}</h1>
             <div class="store-dev-name">{{ pageData.developerName || 'Game Next Entertainment' }}</div>
             <div class="store-app-tags">
-              <span class="store-mini-tag is-green">官方正版</span>
-              <span class="store-mini-tag">含奖励福利</span>
-              <span class="store-mini-tag">极速出款</span>
+              <span class="store-mini-tag is-green">{{ t('landing.tagOfficial') }}</span>
+              <span class="store-mini-tag">{{ t('landing.tagRewards') }}</span>
+              <span class="store-mini-tag">{{ t('landing.tagFastPayout') }}</span>
             </div>
           </div>
         </div>
@@ -46,17 +46,17 @@
         <div class="store-metrics-bar">
           <div class="store-metric">
             <div class="store-metric-val">{{ formattedRating }} ★</div>
-            <div class="store-metric-label">12.8万条评价</div>
+            <div class="store-metric-label">{{ t('landing.reviewsCount') }}</div>
           </div>
           <div class="store-metric-divider" />
           <div class="store-metric">
-            <div class="store-metric-val">{{ pageData.downloadText || '500K+ 下载' }}</div>
-            <div class="store-metric-label">总下载量</div>
+            <div class="store-metric-val">{{ pageData.downloadText || t('landing.defaultDownloads') }}</div>
+            <div class="store-metric-label">{{ t('landing.totalDownloads') }}</div>
           </div>
           <div class="store-metric-divider" />
           <div class="store-metric">
             <div class="store-metric-val age-badge">18+</div>
-            <div class="store-metric-label">适合年龄</div>
+            <div class="store-metric-label">{{ t('landing.ageRating') }}</div>
           </div>
         </div>
 
@@ -67,7 +67,7 @@
           :disabled="clicking"
           @click="handleCtaClick"
         >
-          <span>{{ clicking ? '正在跳转...' : pageData.ctaText || '免费安装 · 立即注册领礼金' }}</span>
+          <span>{{ clicking ? t('landing.redirecting') : pageData.ctaText || t('landing.defaultInstallCta') }}</span>
         </button>
 
         <button
@@ -77,22 +77,22 @@
           @click="triggerPwaInstall"
         >
           <van-icon name="upgrade" />
-          <span>免下载 · 一键安装桌面版 (PWA)</span>
+          <span>{{ t('landing.pwaBtn') }}</span>
         </button>
 
         <!-- 安全认证徽标栏 -->
         <div class="store-trust-strip">
           <div class="trust-pill">
             <van-icon name="passed" class="trust-ico" />
-            <span>Play 安全保护</span>
+            <span>{{ t('landing.trustPlay') }}</span>
           </div>
           <div class="trust-pill">
             <van-icon name="lock" class="trust-ico" />
-            <span>SSL 加密传输</span>
+            <span>{{ t('landing.trustSsl') }}</span>
           </div>
           <div class="trust-pill">
             <van-icon name="certificate" class="trust-ico" />
-            <span>无病毒验证</span>
+            <span>{{ t('landing.trustVirus') }}</span>
           </div>
         </div>
       </section>
@@ -100,8 +100,8 @@
       <!-- 横滑游戏截图预览 -->
       <section class="store-section">
         <div class="store-section-head">
-          <h2 class="store-section-title">应用截图预览</h2>
-          <span class="store-section-hint">点击放大 · 横滑查看</span>
+          <h2 class="store-section-title">{{ t('landing.screenshotsTitle') }}</h2>
+          <span class="store-section-hint">{{ t('landing.screenshotsHint') }}</span>
         </div>
         <div class="store-screenshots">
           <button
@@ -111,7 +111,7 @@
             class="store-shot-card tap-press"
             @click="previewScreenshot(idx)"
           >
-            <img :src="shot" :alt="`截图 ${idx + 1}`" class="store-shot-img" @error="onImgFallback" />
+            <img :src="shot" :alt="t('landing.shotAlt', { index: idx + 1 })" class="store-shot-img" @error="onImgFallback" />
             <span class="store-shot-badge">HD {{ idx + 1 }}</span>
           </button>
         </div>
@@ -119,29 +119,29 @@
 
       <!-- 关于此应用 -->
       <section class="store-section">
-        <h2 class="store-section-title">关于此应用</h2>
+        <h2 class="store-section-title">{{ t('landing.aboutTitle') }}</h2>
         <p class="store-about-desc">
-          {{ pageData.subtitle || '安全合规 · 极速出款 · 20+热门场馆，新会员注册即可领首充翻倍彩金与专属礼遇。' }}
+          {{ pageData.subtitle || t('landing.aboutDefaultSub') }}
         </p>
         <div class="store-feature-chips">
-          <span class="store-chip">极速开奖透明</span>
-          <span class="store-chip">24H 在线客服</span>
-          <span class="store-chip">USDT / 银联秒提</span>
-          <span class="store-chip">VIP 高额洗码</span>
+          <span class="store-chip">{{ t('landing.chipFair') }}</span>
+          <span class="store-chip">{{ t('landing.chipSupport') }}</span>
+          <span class="store-chip">{{ t('landing.chipPayout') }}</span>
+          <span class="store-chip">{{ t('landing.chipVip') }}</span>
         </div>
       </section>
 
       <!-- 评分与分布 -->
       <section class="store-section">
         <div class="store-section-head">
-          <h2 class="store-section-title">评分及评论</h2>
-          <span class="store-section-hint">来自真实注册玩家</span>
+          <h2 class="store-section-title">{{ t('landing.ratingsTitle') }}</h2>
+          <span class="store-section-hint">{{ t('landing.ratingsHint') }}</span>
         </div>
         <div class="store-rating-summary">
           <div class="store-rating-left">
             <div class="store-rating-big">{{ formattedRating }}</div>
             <div class="store-stars">★★★★★</div>
-            <div class="store-rating-count">128,450 人评分</div>
+            <div class="store-rating-count">{{ t('landing.ratingsTotal') }}</div>
           </div>
           <div class="store-rating-bars">
             <div v-for="bar in ratingBars" :key="bar.star" class="rating-bar-row">
@@ -168,21 +168,21 @@
                 <div class="review-user">{{ rev.user }}</div>
                 <div class="review-sub">
                   <span class="review-stars">{{ '★'.repeat(Math.min(5, Math.max(1, rev.score))) }}</span>
-                  <span class="review-time">{{ rev.time || '近期评价' }}</span>
+                  <span class="review-time">{{ rev.time || t('landing.recentReview') }}</span>
                 </div>
               </div>
-              <span class="review-verified-badge">已验证玩家</span>
+              <span class="review-verified-badge">{{ t('landing.verifiedPlayer') }}</span>
             </div>
             <p class="review-content">{{ rev.content }}</p>
-            <div class="review-foot">有 {{ 18 + idx * 17 }} 人觉得这条评价有帮助</div>
+            <div class="review-foot">{{ t('landing.helpfulCount', { count: 18 + idx * 17 }) }}</div>
           </article>
         </div>
       </section>
 
       <!-- 合规声明底部留白 -->
       <footer class="store-footer">
-        <div>安全合规娱乐平台 · 仅供 18 岁以上成年人使用</div>
-        <div class="store-footer-ch">官方来源：{{ effectiveChannel === 'default' ? '官方直营渠道' : effectiveChannel }}</div>
+        <div>{{ t('landing.complianceNotice') }}</div>
+        <div class="store-footer-ch">{{ t('landing.sourcePrefix') }}{{ effectiveChannel === 'default' ? t('landing.officialChannel') : effectiveChannel }}</div>
       </footer>
 
       <!-- 吸底主按钮 -->
@@ -191,7 +191,7 @@
           <img :src="resolvedIcon" :alt="pageData.title" class="store-sticky-icon" @error="onImgFallback" />
           <div class="store-sticky-text">
             <div class="store-sticky-name">{{ pageData.title }}</div>
-            <div class="store-sticky-sub">{{ formattedRating }} ★ · {{ pageData.downloadText || '500K+ 下载' }}</div>
+            <div class="store-sticky-sub">{{ formattedRating }} ★ · {{ pageData.downloadText || t('landing.defaultDownloads') }}</div>
           </div>
         </div>
         <button
@@ -200,7 +200,7 @@
           :disabled="clicking"
           @click="handleCtaClick"
         >
-          {{ clicking ? '跳转中...' : pageData.ctaText || '免费安装' }}
+          {{ clicking ? t('landing.redirecting') : pageData.ctaText || t('landing.installFree') }}
         </button>
       </div>
     </div>
@@ -209,16 +209,16 @@
     <div v-else-if="normalizedTemplate === 'BONUS_CLAIM'" class="bonus-page">
       <div class="bonus-hero">
         <div class="bonus-hero-glow" />
-        <div class="bonus-badge">限时新人专享 · 渠道特权</div>
+        <div class="bonus-badge">{{ t('landing.bonusBadge') }}</div>
         <h1 class="bonus-title gold-text">{{ pageData.title }}</h1>
         <p class="bonus-subtitle">
-          {{ pageData.subtitle || '注册即享首充包赔兜底 + 每日签到豪礼' }}
+          {{ pageData.subtitle || t('landing.bonusDefaultSub') }}
         </p>
 
         <div class="bonus-highlight-box">
-          <div class="bonus-rate-label">最高首充加赠</div>
+          <div class="bonus-rate-label">{{ t('landing.bonusRateLabel') }}</div>
           <div class="bonus-rate-val mono-num gold-text">100%</div>
-          <div class="bonus-rate-desc">首充即送 · 彩金自动派发 · 极速提现</div>
+          <div class="bonus-rate-desc">{{ t('landing.bonusRateDesc') }}</div>
         </div>
 
         <button
@@ -227,13 +227,13 @@
           :disabled="clicking"
           @click="handleCtaClick"
         >
-          {{ clicking ? '正在前往注册...' : pageData.ctaText || '立即注册 · 领取首充礼金' }}
+          {{ clicking ? t('landing.redirecting') : pageData.ctaText || t('landing.bonusCta') }}
         </button>
       </div>
 
       <!-- 核心福利卡片 -->
       <section class="bonus-section">
-        <h2 class="bg-section-title">四大新人核心福利</h2>
+        <h2 class="bg-section-title">{{ t('landing.bonusPerksTitle') }}</h2>
         <div class="bonus-grid">
           <div v-for="perk in bonusPerks" :key="perk.title" class="bonus-perk-card gold-card">
             <div class="perk-icon">{{ perk.icon }}</div>
@@ -245,27 +245,27 @@
 
       <!-- 三步领奖流程 -->
       <section class="bonus-section">
-        <h2 class="bg-section-title">三步极速领彩金</h2>
+        <h2 class="bg-section-title">{{ t('landing.bonusStepsTitle') }}</h2>
         <div class="bonus-steps gold-card">
           <div class="bonus-step">
             <span class="step-num mono-num">01</span>
             <div class="step-text">
-              <strong>30秒完成注册</strong>
-              <span>自动锁定当前专属福利渠道</span>
+              <strong>{{ t('landing.step1Title') }}</strong>
+              <span>{{ t('landing.step1Sub') }}</span>
             </div>
           </div>
           <div class="bonus-step">
             <span class="step-num mono-num">02</span>
             <div class="step-text">
-              <strong>首充任意档位</strong>
-              <span>支持银行卡 / USDT / 电子钱包</span>
+              <strong>{{ t('landing.step2Title') }}</strong>
+              <span>{{ t('landing.step2Sub') }}</span>
             </div>
           </div>
           <div class="bonus-step">
             <span class="step-num mono-num">03</span>
             <div class="step-text">
-              <strong>彩金秒速到账</strong>
-              <span>首充礼金 + 包赔特权同步开启</span>
+              <strong>{{ t('landing.step3Title') }}</strong>
+              <span>{{ t('landing.step3Sub') }}</span>
             </div>
           </div>
         </div>
@@ -273,13 +273,13 @@
 
       <!-- 活动展示图 -->
       <section v-if="screenshotList.length > 0" class="bonus-section">
-        <h2 class="bg-section-title">热门活动预览</h2>
+        <h2 class="bg-section-title">{{ t('landing.eventsPreviewTitle') }}</h2>
         <div class="bonus-shots">
           <img
             v-for="(shot, idx) in screenshotList"
             :key="`${shot}-${idx}`"
             :src="shot"
-            :alt="`活动预览 ${idx + 1}`"
+            :alt="t('landing.shotAlt', { index: idx + 1 })"
             class="bonus-shot-img"
             @error="onImgFallback"
             @click="previewScreenshot(idx)"
@@ -289,7 +289,7 @@
 
       <!-- 玩家反馈 -->
       <section v-if="reviewList.length > 0" class="bonus-section">
-        <h2 class="bg-section-title">玩家真实领奖反馈</h2>
+        <h2 class="bg-section-title">{{ t('landing.playerFeedbackTitle') }}</h2>
         <div class="bg-review-list">
           <div v-for="(rev, idx) in reviewList" :key="`${rev.user}-${idx}`" class="bg-review-card gold-card">
             <div class="bg-review-head">
@@ -302,7 +302,7 @@
       </section>
 
       <footer class="store-footer" style="padding-bottom: 84px">
-        <div class="store-footer-ch">18+ 理性娱乐 · 仅限年满 18 周岁成年人参与</div>
+        <div class="store-footer-ch">{{ t('landing.adultNotice') }}</div>
       </footer>
 
       <div class="sticky-cta bg-sticky-cta">
@@ -312,7 +312,7 @@
           :disabled="clicking"
           @click="handleCtaClick"
         >
-          {{ clicking ? '正在跳转...' : pageData.ctaText || '立即注册 · 领取首充礼金' }}
+          {{ clicking ? t('landing.redirecting') : pageData.ctaText || t('landing.bonusCta') }}
         </button>
       </div>
     </div>
@@ -321,31 +321,31 @@
     <div v-else class="vip-page">
       <div class="vip-hero">
         <div class="vip-crown">♛</div>
-        <div class="vip-club-tag">黑金尊享俱乐部 · VIP CLUB</div>
+        <div class="vip-club-tag">{{ t('landing.vipClubTag') }}</div>
         <h1 class="vip-title gold-text">{{ pageData.title }}</h1>
         <p class="vip-subtitle">
-          {{ pageData.subtitle || 'VIP 0~10 高达 1.00% 实时洗码 · 专属周月俸禄' }}
+          {{ pageData.subtitle || t('landing.vipDefaultSub') }}
         </p>
 
         <div class="vip-hero-stats">
           <div class="vip-stat">
             <div class="vip-stat-val mono-num gold-text">1.00%</div>
-            <div class="vip-stat-label">最高实时洗码</div>
+            <div class="vip-stat-label">{{ t('landing.vipStatWash') }}</div>
           </div>
           <div class="vip-stat">
             <div class="vip-stat-val mono-num gold-text">VIP 0~10</div>
-            <div class="vip-stat-label">专属等级阶梯</div>
+            <div class="vip-stat-label">{{ t('landing.vipStatTiers') }}</div>
           </div>
           <div class="vip-stat">
             <div class="vip-stat-val mono-num gold-text">24H</div>
-            <div class="vip-stat-label">专属管家通道</div>
+            <div class="vip-stat-label">{{ t('landing.vipStatButler') }}</div>
           </div>
         </div>
       </div>
 
       <!-- VIP 核心权益 -->
       <section class="vip-section">
-        <h2 class="bg-section-title">尊享俱乐部四大特权</h2>
+        <h2 class="bg-section-title">{{ t('landing.vipPrivilegesTitle') }}</h2>
         <div class="vip-privilege-list">
           <div v-for="item in vipPrivileges" :key="item.title" class="vip-priv-card gold-card">
             <div class="vip-priv-icon">{{ item.icon }}</div>
@@ -359,12 +359,12 @@
 
       <!-- VIP 0~10 等级阶梯亮点 -->
       <section class="vip-section">
-        <h2 class="bg-section-title">VIP 0~10 成长权益一览</h2>
+        <h2 class="bg-section-title">{{ t('landing.vipGrowthTitle') }}</h2>
         <div class="vip-tier-grid">
           <div v-for="tier in vipTierHighlights" :key="tier.range" class="vip-tier-card">
             <div class="vip-tier-range mono-num gold-text">{{ tier.range }}</div>
             <div class="vip-tier-name">{{ tier.name }}</div>
-            <div class="vip-tier-wash">洗码 {{ tier.washRate }}</div>
+            <div class="vip-tier-wash">{{ t('landing.vipWashPrefix') }}{{ tier.washRate }}</div>
             <div class="vip-tier-perk">{{ tier.perk }}</div>
           </div>
         </div>
@@ -377,7 +377,7 @@
             v-for="(shot, idx) in screenshotList"
             :key="`${shot}-${idx}`"
             :src="shot"
-            :alt="`VIP 权益 ${idx + 1}`"
+            :alt="t('landing.shotAlt', { index: idx + 1 })"
             class="bonus-shot-img"
             @error="onImgFallback"
             @click="previewScreenshot(idx)"
@@ -387,7 +387,7 @@
 
       <!-- 会员证言 -->
       <section v-if="reviewList.length > 0" class="vip-section">
-        <h2 class="bg-section-title">尊享会员口碑</h2>
+        <h2 class="bg-section-title">{{ t('landing.vipReviewsTitle') }}</h2>
         <div class="bg-review-list">
           <div v-for="(rev, idx) in reviewList" :key="`${rev.user}-${idx}`" class="bg-review-card gold-card">
             <div class="bg-review-head">
@@ -400,7 +400,7 @@
       </section>
 
       <footer class="store-footer" style="padding-bottom: 84px">
-        <div class="store-footer-ch">18+ 理性娱乐 · 仅限年满 18 周岁成年人参与</div>
+        <div class="store-footer-ch">{{ t('landing.adultNotice') }}</div>
       </footer>
 
       <div class="sticky-cta bg-sticky-cta">
@@ -410,7 +410,7 @@
           :disabled="clicking"
           @click="handleCtaClick"
         >
-          {{ clicking ? '正在进入俱乐部...' : pageData.ctaText || '加入黑金俱乐部' }}
+          {{ clicking ? t('landing.redirecting') : pageData.ctaText || t('landing.vipJoinCta') }}
         </button>
       </div>
     </div>
@@ -423,8 +423,10 @@ import { useRoute, useRouter } from 'vue-router';
 import { showImagePreview } from 'vant';
 import { commonApi } from '@/api/common';
 import type { LandingPageConfig, LandingReviewItem } from '@/api/types';
+import { useI18n } from '@/shared/i18n';
 import { usePwaInstall } from '@/shared/pwa/usePwaInstall';
 
+const { t } = useI18n();
 const { shouldShowInstallEntry, triggerPwaInstall } = usePwaInstall();
 
 const route = useRoute();
@@ -696,7 +698,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #0d0f14;
+  background: var(--bg-shell);
 }
 
 /* ==================== 模板 1：仿 Google Play 应用商店下载页 ==================== */
@@ -792,7 +794,7 @@ onMounted(() => {
   border-radius: 16px;
   object-fit: cover;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
-  background: #141720;
+  background: var(--bg-elevated);
 }
 
 .store-icon-check {
@@ -973,7 +975,7 @@ onMounted(() => {
   border: 1px solid #e8eaed;
   border-radius: 12px;
   overflow: hidden;
-  background: #141720;
+  background: var(--bg-elevated);
   cursor: pointer;
 }
 
@@ -981,7 +983,7 @@ onMounted(() => {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  background: #0d1018;
+  background: var(--bg-card);
   display: block;
 }
 
@@ -991,7 +993,7 @@ onMounted(() => {
   bottom: 6px;
   padding: 2px 6px;
   border-radius: 4px;
-  background: rgba(0, 0, 0, 0.58);
+  background: var(--overlay-bg);
   color: #ffffff;
   font-size: 10px;
 }
@@ -1259,7 +1261,7 @@ onMounted(() => {
 /* ==================== 模板 2：首充领彩金页（BONUS_CLAIM） ==================== */
 .bonus-page {
   min-height: 100vh;
-  background: radial-gradient(circle at 50% 0%, #2a2110 0%, #0d0f14 55%, #07080b 100%);
+  background: var(--gold-card-gradient);
   padding-bottom: calc(92px + var(--safe-bottom));
 }
 
@@ -1314,7 +1316,7 @@ onMounted(() => {
   margin: 22px auto 20px;
   padding: 20px 16px;
   border-radius: 18px;
-  background: linear-gradient(145deg, rgba(212, 175, 55, 0.18) 0%, rgba(21, 24, 33, 0.92) 100%);
+  background: var(--gold-card-gradient);
   border: 1px solid rgba(212, 175, 55, 0.45);
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
 }
@@ -1486,7 +1488,7 @@ onMounted(() => {
 
 .bg-sticky-cta {
   padding: 12px 16px calc(12px + var(--safe-bottom));
-  background: rgba(13, 15, 20, 0.94);
+  background: var(--header-bg);
   border-top: 1px solid rgba(212, 175, 55, 0.28);
   backdrop-filter: blur(8px);
 }
@@ -1494,7 +1496,7 @@ onMounted(() => {
 /* ==================== 模板 3：黑金尊享 VIP 品牌页（VIP_PROMO） ==================== */
 .vip-page {
   min-height: 100vh;
-  background: linear-gradient(180deg, #1b150c 0%, #0d0f14 38%, #07080b 100%);
+  background: var(--bg-shell);
   padding-bottom: calc(92px + var(--safe-bottom));
 }
 
@@ -1610,7 +1612,7 @@ onMounted(() => {
 .vip-tier-card {
   padding: 12px;
   border-radius: 12px;
-  background: linear-gradient(145deg, rgba(36, 31, 20, 0.9) 0%, rgba(17, 19, 25, 0.95) 100%);
+  background: var(--gold-card-gradient);
   border: 1px solid rgba(212, 175, 55, 0.25);
   display: flex;
   flex-direction: column;

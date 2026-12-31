@@ -26,6 +26,7 @@ import {
 } from '@/api/siteConfig'
 import { useAuthStore } from '@/stores/auth'
 import { useSiteBrandStore } from '@/stores/siteBrand'
+import { formatDateTimeInSiteTz, getTimezoneBadge } from '@/utils/datetime'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -63,7 +64,9 @@ const form = reactive<SiteConfigBundle>({
     decimals: 2,
     position: 'PREFIX',
     quickRechargeAmounts: [100, 500, 1000, 5000, 10000],
-    quickBetAmounts: [1, 10, 100, 1000]
+    quickBetAmounts: [1, 10, 100, 1000],
+    usdtExchangeRate: 7.25,
+    usdtRateUpdatedAt: ''
   },
   theme: {
     preset: 'black-gold',
@@ -184,6 +187,8 @@ const WITHDRAW_OPTIONS: { code: WithdrawTypeCode; label: string }[] = [
   { code: 'BANK_CARD', label: '银行卡转账' },
   { code: 'UPI', label: 'UPI (印度)' },
   { code: 'PIX', label: 'PIX (巴西)' },
+  { code: 'GCASH', label: 'GCash (菲律宾)' },
+  { code: 'PAYMAYA', label: 'PayMaya (菲律宾)' },
   { code: 'USDT_TRC20', label: 'USDT (TRC20)' }
 ]
 
@@ -241,10 +246,10 @@ const LANG_OPTIONS = [
   { code: 'en-US', label: 'English (en-US)' },
   { code: 'pt-BR', label: 'Português (pt-BR)' },
   { code: 'vi-VN', label: 'Tiếng Việt (vi-VN)' },
-  { code: 'th-TH', label: 'ไทย (th-TH)' },
-  { code: 'hi-IN', label: 'हिन्दी (hi-IN)' },
-  { code: 'es-ES', label: 'Español (es-ES)' }
+  { code: 'hi-IN', label: 'हिन्दी (hi-IN)' }
 ]
+
+const ALLOWED_LANG_CODES = new Set(LANG_OPTIONS.map((item) => item.code))
 
 const TIMEZONE_OPTIONS = [
   { value: 'Asia/Shanghai', label: 'UTC+8 北京/新加坡 (Asia/Shanghai)' },
@@ -296,6 +301,11 @@ function resetHomeLayout(): void {
 function applyBundle(data: SiteConfigBundle): void {
   Object.assign(form.brand, data.brand)
   Object.assign(form.currency, data.currency)
+  form.currency.usdtExchangeRate =
+    data.currency.usdtExchangeRate !== undefined && data.currency.usdtExchangeRate !== null
+      ? Number(data.currency.usdtExchangeRate)
+      : 7.25
+  form.currency.usdtRateUpdatedAt = data.currency.usdtRateUpdatedAt || ''
   form.theme.preset = data.theme.preset || 'black-gold'
   form.theme.tokens = {
     primaryColor: data.theme.tokens?.primaryColor || '',
@@ -304,10 +314,13 @@ function applyBundle(data: SiteConfigBundle): void {
   }
   Object.assign(form.features, data.features)
   if (data.locale) {
-    localeForm.defaultLang = data.locale.defaultLang || 'zh-CN'
-    localeForm.enabledLangs = Array.isArray(data.locale.enabledLangs) && data.locale.enabledLangs.length > 0
-      ? [...data.locale.enabledLangs]
-      : ['zh-CN', 'en-US']
+    localeForm.defaultLang = ALLOWED_LANG_CODES.has(data.locale.defaultLang)
+      ? data.locale.defaultLang
+      : 'zh-CN'
+    const filteredLangs = Array.isArray(data.locale.enabledLangs)
+      ? data.locale.enabledLangs.filter((code) => ALLOWED_LANG_CODES.has(code))
+      : []
+    localeForm.enabledLangs = filteredLangs.length > 0 ? filteredLangs : ['zh-CN', 'en-US']
     localeForm.timezone = data.locale.timezone || 'Asia/Shanghai'
     localeForm.h5BaseUrl = data.locale.h5BaseUrl || ''
   }
@@ -396,11 +409,20 @@ async function handleSave(): Promise<void> {
     return
   }
 
-  if (!localeForm.enabledLangs.length) {
+  const rate = Number(form.currency.usdtExchangeRate)
+  if (form.currency.usdtExchangeRate !== undefined && (!Number.isFinite(rate) || rate < 0.0001 || rate > 1000000)) {
+    ElMessage.warning('USDT 参考汇率须在 0.0001 ~ 1000000 之间')
+    activeTab.value = 'currency'
+    return
+  }
+
+  const normalizedLangs = localeForm.enabledLangs.filter((code) => ALLOWED_LANG_CODES.has(code))
+  if (!normalizedLangs.length) {
     ElMessage.warning('请至少启用 1 种语言')
     activeTab.value = 'locale-storage'
     return
   }
+  localeForm.enabledLangs = normalizedLangs
   if (!localeForm.enabledLangs.includes(localeForm.defaultLang)) {
     localeForm.defaultLang = localeForm.enabledLangs[0]
   }
@@ -409,6 +431,7 @@ async function handleSave(): Promise<void> {
     brand: { ...form.brand },
     currency: {
       ...form.currency,
+      usdtExchangeRate: Number.isFinite(rate) && rate > 0 ? rate : undefined,
       quickRechargeAmounts: rechargeAmounts,
       quickBetAmounts: betAmounts
     },
@@ -768,6 +791,39 @@ onMounted(() => {
                     placeholder="英文逗号分隔，如 1,10,100,1000"
                   />
                 </el-form-item>
+                <el-divider content-position="left">USDT 动态参考汇率</el-divider>
+                <div class="grid grid-cols-1 gap-2 md:grid-cols-2">
+                  <el-form-item label="USDT 兑换本位币参考汇率" label-width="175px">
+                    <div class="flex flex-col gap-1">
+                      <el-input-number
+                        v-model="form.currency.usdtExchangeRate"
+                        :min="0.0001"
+                        :max="1000000"
+                        :precision="6"
+                        :step="0.01"
+                        controls-position="right"
+                        style="width: 210px"
+                      />
+                      <span class="text-xs text-slate-500">
+                        1 USDT ≈ {{ form.currency.usdtExchangeRate ?? '-' }} {{ form.currency.code }}
+                      </span>
+                    </div>
+                  </el-form-item>
+                  <el-form-item label="最后更新时间">
+                    <div class="flex flex-wrap items-center gap-2 text-sm text-slate-600">
+                      <span>
+                        {{
+                          form.currency.usdtRateUpdatedAt
+                            ? formatDateTimeInSiteTz(form.currency.usdtRateUpdatedAt, localeForm.timezone)
+                            : '尚未记录'
+                        }}
+                      </span>
+                      <el-tag size="small" type="info" effect="plain">
+                        {{ getTimezoneBadge(localeForm.timezone) }}
+                      </el-tag>
+                    </div>
+                  </el-form-item>
+                </div>
                 <el-alert
                   type="info"
                   :closable="false"
@@ -903,9 +959,14 @@ onMounted(() => {
                   </el-select>
                 </el-form-item>
                 <el-form-item label="站点展示时区">
-                  <el-select v-model="localeForm.timezone" filterable style="width: 320px">
-                    <el-option v-for="tz in TIMEZONE_OPTIONS" :key="tz.value" :label="tz.label" :value="tz.value" />
-                  </el-select>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <el-select v-model="localeForm.timezone" filterable style="width: 320px">
+                      <el-option v-for="tz in TIMEZONE_OPTIONS" :key="tz.value" :label="tz.label" :value="tz.value" />
+                    </el-select>
+                    <el-tag size="small" type="primary" effect="plain">
+                      {{ getTimezoneBadge(localeForm.timezone) }}
+                    </el-tag>
+                  </div>
                 </el-form-item>
                 <el-form-item label="H5 预览基准域名">
                   <el-input

@@ -50,6 +50,7 @@ public class SiteConfigSaveReq {
         private String position;
         private List<BigDecimal> quickRechargeAmounts;
         private List<BigDecimal> quickBetAmounts;
+        private BigDecimal usdtExchangeRate;
     }
 
     @Data

@@ -1,5 +1,5 @@
 <template>
-  <div class="app-skeleton" aria-busy="true" aria-label="内容加载中">
+  <div class="app-skeleton" aria-busy="true" :aria-label="t('common.loading')">
     <!-- 首页大厅骨架 -->
     <template v-if="variant === 'home'">
       <div class="sk-row-between">
@@ -68,6 +68,10 @@
 </template>
 
 <script setup lang="ts">
+import { useI18n } from '@/shared/i18n';
+
+const { t } = useI18n();
+
 withDefaults(
   defineProps<{
     variant?: 'home' | 'lottery' | 'finance' | 'profile' | 'card' | 'list';
@@ -92,8 +96,8 @@ withDefaults(
   position: relative;
   overflow: hidden;
   border-radius: 12px;
-  background: #171a24;
-  border: 1px solid rgba(212, 175, 55, 0.1);
+  background: var(--skeleton-bg);
+  border: 1px solid var(--border-subtle);
 }
 
 .sk-block::after {
@@ -101,14 +105,7 @@ withDefaults(
   position: absolute;
   inset: 0;
   transform: translateX(-100%);
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(244, 220, 143, 0.08) 45%,
-    rgba(212, 175, 55, 0.14) 50%,
-    rgba(244, 220, 143, 0.08) 55%,
-    transparent 100%
-  );
+  background: var(--skeleton-shimmer);
   animation: sk-shimmer 1.5s infinite ease-in-out;
 }
 

@@ -43,7 +43,7 @@
         >
           <div class="cs-item__main">
             <div class="cs-item__tags">
-              <span class="cs-tag cs-tag--group">{{ item.groupName || 'VIP客服' }}</span>
+              <span class="cs-tag cs-tag--group">{{ item.groupName || t('profile.defaultServiceGroup') }}</span>
               <span class="cs-tag cs-tag--channel">{{ item.channelType || 'ONLINE' }}</span>
             </div>
             <div class="cs-item__name">{{ item.serviceName }}</div>
@@ -108,7 +108,7 @@ const displayList = computed<CustomerServiceItem[]>(() => {
     return [
       {
         id: 'fallback-default',
-        groupName: '默认客服',
+        groupName: t('profile.defaultServiceGroup'),
         serviceName: t('profile.serviceTitle'),
         channelType: 'ONLINE',
         contactUrl: fallback,

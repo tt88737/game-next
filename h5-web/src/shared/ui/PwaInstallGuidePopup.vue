@@ -12,74 +12,64 @@
       <div class="pwa-guide__head">
         <img :src="brand.pwaIcon192Url || '/icons/icon-192.png'" :alt="siteName" class="pwa-guide__icon" />
         <div>
-          <div class="pwa-guide__title gold-text">安装 {{ siteName }} 桌面版</div>
-          <div class="pwa-guide__sub">免下载安装包 · 全屏秒开 · 图标直达大厅</div>
+          <div class="pwa-guide__title gold-text">{{ t('pwa.title', { name: siteName }) }}</div>
+          <div class="pwa-guide__sub">{{ t('pwa.sub') }}</div>
         </div>
       </div>
 
       <div class="pwa-guide__mode-tag">
-        {{ isIos ? '检测到 iOS 设备（请使用 Safari 浏览器）' : 'Android / 桌面端浏览器安装步骤' }}
+        {{ isIos ? t('pwa.modeIos') : t('pwa.modeOther') }}
       </div>
 
       <ol v-if="isIos" class="pwa-steps">
         <li class="pwa-step">
           <span class="pwa-step__num">1</span>
-          <div class="pwa-step__text">
-            点击 Safari 底部导航栏的 <strong>「分享」</strong> 图标（方框带向上箭头）。
-          </div>
+          <div class="pwa-step__text">{{ t('pwa.iosStep1') }}</div>
         </li>
         <li class="pwa-step">
           <span class="pwa-step__num">2</span>
-          <div class="pwa-step__text">
-            在弹出菜单中向下滑动，选择 <strong>「添加到主屏幕」</strong>。
-          </div>
+          <div class="pwa-step__text">{{ t('pwa.iosStep2') }}</div>
         </li>
         <li class="pwa-step">
           <span class="pwa-step__num">3</span>
-          <div class="pwa-step__text">
-            点击右上角 <strong>「添加」</strong>，即可在手机桌面全屏启动 {{ siteName }}。
-          </div>
+          <div class="pwa-step__text">{{ t('pwa.iosStep3', { name: siteName }) }}</div>
         </li>
       </ol>
 
       <ol v-else class="pwa-steps">
         <li class="pwa-step">
           <span class="pwa-step__num">1</span>
-          <div class="pwa-step__text">
-            点击浏览器右上角菜单按钮 <strong>「⋮」</strong>（Chrome / Edge 浏览器）。
-          </div>
+          <div class="pwa-step__text">{{ t('pwa.androidStep1') }}</div>
         </li>
         <li class="pwa-step">
           <span class="pwa-step__num">2</span>
-          <div class="pwa-step__text">
-            选择 <strong>「安装应用」</strong> 或 <strong>「添加到主屏幕」</strong>。
-          </div>
+          <div class="pwa-step__text">{{ t('pwa.androidStep2') }}</div>
         </li>
         <li class="pwa-step">
           <span class="pwa-step__num">3</span>
-          <div class="pwa-step__text">
-            在弹窗中点击 <strong>「安装 / 添加」</strong>，桌面即刻生成专属黑金图标。
-          </div>
+          <div class="pwa-step__text">{{ t('pwa.androidStep3') }}</div>
         </li>
       </ol>
 
       <div class="pwa-guide__tip">
-        提示：若浏览器地址栏已显示安装图标，也可直接点击一键安装。
+        {{ t('pwa.tip') }}
       </div>
 
       <van-button type="primary" round block @click="installGuideVisible = false">
-        我知道了
+        {{ t('pwa.confirmBtn') }}
       </van-button>
     </div>
   </van-popup>
 </template>
 
 <script setup lang="ts">
-import { usePwaInstall } from '@/shared/pwa/usePwaInstall';
 import { usePublicConfig } from '@/shared/config/publicConfig';
+import { useI18n } from '@/shared/i18n';
+import { usePwaInstall } from '@/shared/pwa/usePwaInstall';
 
 const { installGuideVisible, isIos } = usePwaInstall();
 const { siteName, brand } = usePublicConfig();
+const { t } = useI18n();
 </script>
 
 <style scoped>
@@ -150,7 +140,7 @@ const { siteName, brand } = usePublicConfig();
   height: 22px;
   border-radius: 999px;
   background: var(--gold-gradient);
-  color: var(--van-button-primary-color);
+  color: var(--text-on-primary);
   font-size: 12px;
   font-weight: 800;
   display: inline-flex;
@@ -164,10 +154,6 @@ const { siteName, brand } = usePublicConfig();
   font-size: 13px;
   line-height: 1.55;
   color: var(--text-primary);
-}
-
-.pwa-step__text strong {
-  color: var(--gold-light);
 }
 
 .pwa-guide__tip {

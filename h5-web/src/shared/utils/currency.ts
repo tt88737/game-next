@@ -9,6 +9,8 @@ export interface SiteCurrencyConfig {
   position: CurrencyPosition;
   quickRechargeAmounts: number[];
   quickBetAmounts: number[];
+  usdtExchangeRate: string;
+  usdtRateUpdatedAt: string;
 }
 
 export const DEFAULT_CURRENCY_CONFIG: SiteCurrencyConfig = {
@@ -18,6 +20,8 @@ export const DEFAULT_CURRENCY_CONFIG: SiteCurrencyConfig = {
   position: 'PREFIX',
   quickRechargeAmounts: [100, 500, 1000, 5000, 10000],
   quickBetAmounts: [1, 10, 100, 1000],
+  usdtExchangeRate: '7.25',
+  usdtRateUpdatedAt: '',
 };
 
 const currencyState = ref<SiteCurrencyConfig>({ ...DEFAULT_CURRENCY_CONFIG });
@@ -28,6 +32,8 @@ export const currencyDecimals = computed(() => currencyState.value.decimals);
 export const currencyPosition = computed(() => currencyState.value.position);
 export const quickRechargeAmounts = computed(() => currencyState.value.quickRechargeAmounts);
 export const quickBetAmounts = computed(() => currencyState.value.quickBetAmounts);
+export const usdtExchangeRate = computed(() => currencyState.value.usdtExchangeRate || '7.25');
+export const usdtRateUpdatedAt = computed(() => currencyState.value.usdtRateUpdatedAt || '');
 
 export function getCurrencySymbol(): string {
   return currencyState.value.symbol || '¥';
@@ -56,6 +62,14 @@ export function updateSiteCurrency(next?: Partial<SiteCurrencyConfig> | null): v
     Array.isArray(next.quickBetAmounts) && next.quickBetAmounts.length > 0
       ? next.quickBetAmounts.map(Number).filter((n) => Number.isFinite(n) && n > 0)
       : [...DEFAULT_CURRENCY_CONFIG.quickBetAmounts];
+  const rawRate = next.usdtExchangeRate;
+  const parsedRate = rawRate !== undefined && rawRate !== null ? Number(rawRate) : Number.NaN;
+  const rateText =
+    Number.isFinite(parsedRate) && parsedRate > 0
+      ? String(rawRate).trim()
+      : DEFAULT_CURRENCY_CONFIG.usdtExchangeRate;
+  const rateUpdatedAt =
+    typeof next.usdtRateUpdatedAt === 'string' ? next.usdtRateUpdatedAt.trim() : '';
 
   currencyState.value = {
     code,
@@ -64,6 +78,8 @@ export function updateSiteCurrency(next?: Partial<SiteCurrencyConfig> | null): v
     position,
     quickRechargeAmounts: quickRecharge.length > 0 ? quickRecharge : [...DEFAULT_CURRENCY_CONFIG.quickRechargeAmounts],
     quickBetAmounts: quickBet.length > 0 ? quickBet : [...DEFAULT_CURRENCY_CONFIG.quickBetAmounts],
+    usdtExchangeRate: rateText,
+    usdtRateUpdatedAt: rateUpdatedAt,
   };
 }
 
@@ -96,6 +112,8 @@ export function useCurrency() {
     currencyPosition,
     quickRechargeAmounts,
     quickBetAmounts,
+    usdtExchangeRate,
+    usdtRateUpdatedAt,
     formatMoney,
   };
 }

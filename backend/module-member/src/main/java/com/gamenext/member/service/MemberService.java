@@ -159,7 +159,10 @@ public class MemberService implements MemberQueryApi {
                 card.getCardNo(),
                 card.getIfscCode(),
                 StringUtils.hasText(card.getAccountType()) ? card.getAccountType() : "BANK",
-                card.getNetwork() == null ? "" : card.getNetwork()
+                card.getNetwork() == null ? "" : card.getNetwork(),
+                card.getPixKeyType() == null ? "" : card.getPixKeyType(),
+                card.getTaxId() == null ? "" : card.getTaxId(),
+                card.getWalletAccount() == null ? "" : card.getWalletAccount()
         );
     }
 

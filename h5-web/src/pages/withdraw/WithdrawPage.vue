@@ -1,8 +1,8 @@
 <template>
   <div class="withdraw-page">
     <van-nav-bar
-      title="提现中心"
-      right-text="收款账户"
+      :title="t('withdraw.navTitle')"
+      :right-text="t('withdraw.accountsBtn')"
       fixed
       placeholder
       @click-right="router.push('/bank-cards')"
@@ -16,15 +16,15 @@
 
       <div class="gold-card turnover-card">
         <div class="turnover-head">
-          <span class="turnover-title">提现打码量进度</span>
+          <span class="turnover-title">{{ t('withdraw.turnoverTitle') }}</span>
           <span
             class="turnover-badge"
             :class="hasTurnoverBlock ? 'is-pending' : 'is-ready'"
           >
             {{
               hasTurnoverBlock
-                ? `剩余打码量 ${currencySymbol}${formatMoney(wallet?.requiredTurnover)} · 暂不可提现`
-                : `剩余打码量 ${currencySymbol}0.00 · 已达提现要求`
+                ? t('withdraw.turnoverPending', { symbol: currencySymbol, amount: formatMoney(wallet?.requiredTurnover) })
+                : t('withdraw.turnoverReady', { symbol: currencySymbol })
             }}
           </span>
         </div>
@@ -32,31 +32,31 @@
           :percentage="hasTurnoverBlock ? 35 : 100"
           :show-pivot="false"
           stroke-width="6"
-          :color="hasTurnoverBlock ? '#eab308' : '#2ebd85'"
-          track-color="rgba(255,255,255,0.08)"
+          :color="hasTurnoverBlock ? 'var(--status-warning)' : 'var(--status-success)'"
+          track-color="var(--surface-tint)"
           class="turnover-progress"
         />
         <div class="turnover-desc">
           {{
             hasTurnoverBlock
-              ? '打码量即有效投注流水要求，完成剩余有效投注后即可申请提现。'
-              : '您当前已完成全部打码量要求，可随时发起提现申请。'
+              ? t('withdraw.turnoverDescPending')
+              : t('withdraw.turnoverDescReady')
           }}
         </div>
       </div>
 
       <div class="gold-card form-card">
         <div class="card-head">
-          <span class="card-title">选择收款账户</span>
+          <span class="card-title">{{ t('withdraw.selectAccount') }}</span>
           <button type="button" class="link-btn" @click="router.push('/bank-cards')">
-            管理账户 &gt;
+            {{ t('withdraw.manageAccounts') }} &gt;
           </button>
         </div>
 
         <div v-if="cards.length === 0" class="no-card-box">
-          <span class="no-card-text">尚未绑定收款账户，无法发起提现</span>
+          <span class="no-card-text">{{ t('withdraw.noCardTip') }}</span>
           <van-button size="small" round type="primary" @click="router.push('/bank-cards')">
-            去绑定账户
+            {{ t('withdraw.bindAccountBtn') }}
           </van-button>
         </div>
 
@@ -78,7 +78,7 @@
                   {{ card.network }}
                 </van-tag>
               </div>
-              <span class="card-no mono-num">{{ maskCardNo(card.cardNo) }}</span>
+              <span class="card-no mono-num">{{ maskCardNo(card.walletAccount || card.cardNo) }}</span>
             </div>
             <van-icon
               :name="selectedCardId === card.id ? 'checked' : 'circle'"
@@ -91,20 +91,20 @@
           <van-field
             v-model.trim="amountInput"
             type="number"
-            label="提现金额"
-            :placeholder="`最低提现 ${currencySymbol} ${formatMoney(minWithdrawAmount)}`"
+            :label="t('withdraw.amountLabel')"
+            :placeholder="t('withdraw.minAmountPlaceholder', { symbol: currencySymbol, amount: formatMoney(minWithdrawAmount) })"
             clearable
           >
             <template #button>
               <van-button size="mini" plain type="primary" @click="fillAllBalance">
-                全部
+                {{ t('common.all') }}
               </van-button>
             </template>
           </van-field>
           <van-field
             v-model.trim="remarkInput"
-            label="提现备注"
-            placeholder="选填"
+            :label="t('withdraw.remarkLabel')"
+            :placeholder="t('common.optional')"
             maxlength="60"
             clearable
           />
@@ -112,29 +112,29 @@
 
         <div v-if="showFeePreview" class="fee-preview-box">
           <div v-if="hasWithdrawFee" class="fee-preview-row">
-            <span>手续费</span>
+            <span>{{ t('withdraw.feeLabel') }}</span>
             <span class="mono-num fee-val">
-              手续费 {{ currencySymbol }}{{ formatMoney(feePreview.feeAmount) }}（{{ feePreview.feePercentText }}%）
+              {{ currencySymbol }}{{ formatMoney(feePreview.feeAmount) }}（{{ feePreview.feePercentText }}%）
             </span>
           </div>
           <div class="fee-preview-row fee-preview-row--actual">
-            <span>预计实际到账</span>
+            <span>{{ t('withdraw.actualAmountLabel') }}</span>
             <strong class="mono-num actual-val">{{ currencySymbol }}{{ formatMoney(feePreview.actualAmount) }}</strong>
           </div>
         </div>
 
         <div class="withdraw-meta-grid">
           <div class="withdraw-meta-item">
-            <span class="meta-label">手续费率</span>
+            <span class="meta-label">{{ t('withdraw.feeRateLabel') }}</span>
             <span class="meta-val mono-num">{{ withdrawFeeRateText }}</span>
           </div>
           <div class="withdraw-meta-item">
-            <span class="meta-label">最低提现</span>
+            <span class="meta-label">{{ t('withdraw.minLabel') }}</span>
             <span class="meta-val mono-num">{{ currencySymbol }} {{ formatMoney(minWithdrawAmount) }}</span>
           </div>
           <div class="withdraw-meta-item">
-            <span class="meta-label">预计到账</span>
-            <span class="meta-val">5~15 分钟</span>
+            <span class="meta-label">{{ t('withdraw.etaLabel') }}</span>
+            <span class="meta-val">{{ t('withdraw.etaValue') }}</span>
           </div>
         </div>
 
@@ -146,7 +146,7 @@
           class="submit-btn"
           @click="router.push('/bank-cards')"
         >
-          去绑定收款账户
+          {{ t('withdraw.bindAccountBtn') }}
         </van-button>
         <van-button
           v-else
@@ -156,24 +156,24 @@
           class="submit-btn"
           :loading="submitting"
           :disabled="submitting"
-          loading-text="正在提交提现..."
+          :loading-text="t('withdraw.submitting')"
           @click="handleSubmit"
         >
-          发起提现申请
+          {{ t('withdraw.submitBtn') }}
         </van-button>
       </div>
 
       <div class="records-section">
         <div class="records-head">
-          <h3 class="records-title">提现记录</h3>
+          <h3 class="records-title">{{ t('withdraw.recordsTitle') }}</h3>
           <button type="button" class="mini-refresh" :disabled="loadingList" @click="refreshAll">
-            刷新
+            {{ t('common.refresh') }}
           </button>
         </div>
 
         <van-empty
           v-if="!loadingList && orders.length === 0"
-          description="暂无提现记录"
+          :description="t('withdraw.emptyRecords')"
         />
 
         <div v-else class="order-list">
@@ -186,8 +186,8 @@
               <span>{{ parseBankSnapshot(item.bankSnapshotJson) }}</span>
               <span>{{ formatDateTime(item.createTime) }}</span>
             </div>
-            <div class="order-card__no mono-num">单号：{{ item.orderNo }}</div>
-            <div v-if="item.remark" class="order-card__remark">备注：{{ item.remark }}</div>
+            <div class="order-card__no mono-num">{{ t('recharge.orderNoPrefix') }}{{ item.orderNo }}</div>
+            <div v-if="item.remark" class="order-card__remark">{{ t('recharge.remarkPrefix') }}{{ item.remark }}</div>
           </div>
 
           <div v-if="hasMore" class="load-more-wrap">
@@ -199,7 +199,7 @@
               :loading="loadingList"
               @click="loadMore"
             >
-              加载更多
+              {{ t('common.loadMore') }}
             </van-button>
           </div>
         </div>
@@ -219,6 +219,7 @@ import { showSuccessToast, showToast } from 'vant';
 import { financeApi } from '@/api/finance';
 import type { BankCardItem, WalletInfo, WithdrawOrderItem } from '@/api/types';
 import { usePublicConfig } from '@/shared/config/publicConfig';
+import { useI18n } from '@/shared/i18n';
 import { hapticLight, hapticSuccess } from '@/shared/native/capacitorBridge';
 import AppSkeleton from '@/shared/ui/AppSkeleton.vue';
 import OrderStatusTag from '@/shared/ui/OrderStatusTag.vue';
@@ -236,6 +237,7 @@ import { ApiError } from '@/utils/http';
 
 const router = useRouter();
 const authStore = useAuthStore();
+const { t } = useI18n();
 const { minWithdrawAmount, withdrawFeeRate, refreshPublicConfig } = usePublicConfig();
 
 const wallet = ref<WalletInfo | null>(null);
@@ -261,7 +263,7 @@ const showFeePreview = computed(() => isPositiveMoney(amountInput.value));
 const hasWithdrawFee = computed(() => toDecimal(withdrawFeeRate.value).gt(0));
 const withdrawFeeRateText = computed(() => {
   const rateDec = toDecimal(withdrawFeeRate.value);
-  return rateDec.gt(0) ? `${rateDec.mul(100).toDecimalPlaces(2).toString()}%` : '0% (免手续费)';
+  return rateDec.gt(0) ? `${rateDec.mul(100).toDecimalPlaces(2).toString()}%` : t('withdraw.feeFree');
 });
 
 const feePreview = computed(() => {
@@ -280,21 +282,31 @@ const feePreview = computed(() => {
 });
 
 function parseBankSnapshot(snapshotJson?: string): string {
-  if (!snapshotJson) return '提现账户';
+  if (!snapshotJson) return t('withdraw.defaultAccountLabel');
   try {
     const parsed = JSON.parse(snapshotJson) as {
       accountType?: string;
       network?: string;
       bankName?: string;
       cardNo?: string;
+      walletAccount?: string;
+      pixKeyType?: string;
+      taxId?: string;
     };
     const typeLabel = getWithdrawAccountMeta(parsed.accountType).label;
     const name = parsed.bankName || typeLabel;
-    const net = parsed.network ? ` [${parsed.network}]` : '';
-    const card = parsed.cardNo ? maskCardNo(parsed.cardNo) : '';
-    return card ? `${typeLabel} · ${name}${net} (${card})` : `${typeLabel} · ${name}${net}`;
+    const extraParts: string[] = [];
+    if (parsed.network && parsed.network !== parsed.accountType) extraParts.push(parsed.network);
+    if (parsed.pixKeyType) extraParts.push(parsed.pixKeyType);
+    const extra = extraParts.length > 0 ? ` [${extraParts.join('/')}]` : '';
+    const rawAccount = parsed.walletAccount || parsed.cardNo || '';
+    const accountText = rawAccount ? maskCardNo(rawAccount) : '';
+    const cpfSuffix = parsed.taxId ? ` · CPF ${maskCardNo(parsed.taxId)}` : '';
+    return accountText
+      ? `${typeLabel} · ${name}${extra} (${accountText})${cpfSuffix}`
+      : `${typeLabel} · ${name}${extra}${cpfSuffix}`;
   } catch {
-    return '提现账户';
+    return t('withdraw.defaultAccountLabel');
   }
 }
 
@@ -324,7 +336,7 @@ async function fetchOrders(targetPage: number, append: boolean): Promise<void> {
     total.value = res.total;
     orders.value = append ? [...orders.value, ...res.records] : res.records;
   } catch (error) {
-    const message = error instanceof ApiError ? error.message : '加载提现记录失败';
+    const message = error instanceof ApiError ? error.message : t('withdraw.loadRecordsFail');
     showToast(message);
   } finally {
     loadingList.value = false;
@@ -351,7 +363,7 @@ async function refreshAll(): Promise<void> {
       selectedCardId.value = (defaultCard ?? cardList[0]).id;
     }
   } catch (error) {
-    const message = error instanceof ApiError ? error.message : '加载提现信息失败';
+    const message = error instanceof ApiError ? error.message : t('withdraw.loadInfoFail');
     showToast(message);
   } finally {
     loadingInit.value = false;
@@ -367,19 +379,19 @@ async function handleSubmit(): Promise<void> {
   if (submitting.value) return;
 
   if (!selectedCardId.value) {
-    showToast('请先选择收款账户');
+    showToast(t('withdraw.selectAccountFirst'));
     return;
   }
   if (!isPositiveMoney(amountInput.value)) {
-    showToast('请输入大于 0 的提现金额');
+    showToast(t('withdraw.invalidAmount'));
     return;
   }
   if (compareMoney(amountInput.value, minWithdrawAmount.value) < 0) {
-    showToast(`最低提现金额为 ${currencySymbol.value} ${formatMoney(minWithdrawAmount.value)}`);
+    showToast(t('withdraw.belowMinError', { symbol: currencySymbol.value, amount: formatMoney(minWithdrawAmount.value) }));
     return;
   }
   if (wallet.value && compareMoney(amountInput.value, wallet.value.balance) > 0) {
-    showToast('提现金额不能超过当前可用余额');
+    showToast(t('withdraw.exceedBalance'));
     return;
   }
 
@@ -390,13 +402,13 @@ async function handleSubmit(): Promise<void> {
       amount: normalizeSubmitAmount(amountInput.value),
       remark: remarkInput.value || undefined,
     });
-    showSuccessToast('提现申请已提交，资金已冻结等待审核');
+    showSuccessToast(t('withdraw.submitSuccess'));
     void hapticSuccess();
     amountInput.value = '';
     remarkInput.value = '';
     await refreshAll();
   } catch (error) {
-    const message = error instanceof ApiError ? error.message : '提现申请失败';
+    const message = error instanceof ApiError ? error.message : t('withdraw.submitFail');
     showToast(message);
   } finally {
     submitting.value = false;

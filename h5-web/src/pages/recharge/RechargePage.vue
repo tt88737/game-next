@@ -1,20 +1,20 @@
 <template>
   <div class="recharge-page">
-    <van-nav-bar title="充值中心" fixed placeholder />
+    <van-nav-bar :title="t('recharge.navTitle')" fixed placeholder />
 
     <van-pull-refresh v-model="refreshing" @refresh="onPullRefresh">
       <div class="page-body">
         <app-skeleton v-if="initialLoading" variant="finance" :rows="3" />
         <template v-else>
           <div class="balance-strip gold-card">
-        <span class="balance-strip__label">当前可用余额</span>
+        <span class="balance-strip__label">{{ t('recharge.availableBalance') }}</span>
         <span class="balance-strip__value mono-num gold-text">
           {{ currencySymbol }} {{ formatMoney(wallet?.balance) }}
         </span>
       </div>
 
       <div class="gold-card form-card">
-        <div class="card-title">选择充值渠道</div>
+        <div class="card-title">{{ t('recharge.selectChannel') }}</div>
         <div class="channel-grid">
           <button
             v-for="ch in channels"
@@ -33,43 +33,43 @@
 
         <div v-if="activeChannel" class="channel-info">
           <div v-if="activeChannel.accountName" class="channel-info__row">
-            <span class="channel-info__label">收款户名</span>
+            <span class="channel-info__label">{{ t('recharge.accountName') }}</span>
             <div class="channel-info__value-wrap">
               <span class="channel-info__value">{{ activeChannel.accountName }}</span>
               <button
                 type="button"
                 class="copy-btn tap-press"
-                @click="copyText(activeChannel.accountName, '收款户名')"
+                @click="copyText(activeChannel.accountName, t('recharge.accountName'))"
               >
-                复制
+                {{ t('common.copy') }}
               </button>
             </div>
           </div>
           <div v-if="activeChannel.accountNo" class="channel-info__row">
-            <span class="channel-info__label">收款账号</span>
+            <span class="channel-info__label">{{ t('recharge.accountNo') }}</span>
             <div class="channel-info__value-wrap">
               <span class="channel-info__value mono-num">{{ activeChannel.accountNo }}</span>
               <button
                 type="button"
                 class="copy-btn tap-press"
-                @click="copyText(activeChannel.accountNo, '收款账号')"
+                @click="copyText(activeChannel.accountNo, t('recharge.accountNo'))"
               >
-                复制
+                {{ t('common.copy') }}
               </button>
             </div>
           </div>
           <div v-if="limitText" class="channel-info__row">
-            <span class="channel-info__label">单笔限额</span>
+            <span class="channel-info__label">{{ t('recharge.singleLimit') }}</span>
             <span class="channel-info__value mono-num gold-text">{{ limitText }}</span>
           </div>
           <div v-if="hasBonus(activeChannel.bonusRate)" class="channel-info__row">
-            <span class="channel-info__label">基础赠送</span>
+            <span class="channel-info__label">{{ t('recharge.baseBonus') }}</span>
             <span class="channel-info__value gold-text">
-              赠 {{ formatBonusRate(activeChannel.bonusRate) }}%
+              {{ t('recharge.bonusTag', { rate: formatBonusRate(activeChannel.bonusRate) }) }}
             </span>
           </div>
           <div v-if="activeBonusTiers.length > 0" class="bonus-tiers-box">
-            <div class="bonus-tiers-head">阶梯加赠（点击金额快速填入）</div>
+            <div class="bonus-tiers-head">{{ t('recharge.bonusTiersHead') }}</div>
             <div class="bonus-tiers-list">
               <button
                 v-for="tier in activeBonusTiers"
@@ -79,7 +79,7 @@
                 :class="{ 'is-hit': matchedBonusTier?.minAmount === tier.minAmount }"
                 @click="pickPreset(String(tier.minAmount))"
               >
-                满 {{ currencySymbol }}{{ tier.minAmount }} 赠 {{ formatBonusRate(tier.bonusRate) }}%
+                {{ t('recharge.bonusTierPill', { symbol: currencySymbol, amount: tier.minAmount, rate: formatBonusRate(tier.bonusRate) }) }}
               </button>
             </div>
           </div>
@@ -88,7 +88,7 @@
           </div>
         </div>
 
-        <div class="card-title" style="margin-top: 16px">充值金额 ({{ currencyCode }})</div>
+        <div class="card-title" style="margin-top: 16px">{{ t('recharge.amountTitle', { code: currencyCode }) }}</div>
         <div class="preset-grid">
           <button
             v-for="preset in presetAmounts"
@@ -106,14 +106,14 @@
           <van-field
             v-model.trim="amountInput"
             type="number"
-            label="充值金额"
-            placeholder="请输入充值金额（如 100.00）"
+            :label="t('recharge.amountLabel')"
+            :placeholder="t('recharge.amountPlaceholder')"
             clearable
           />
           <van-field
             v-model.trim="remarkInput"
-            label="转账备注"
-            placeholder="选填：付款人姓名或流水尾号"
+            :label="t('recharge.remarkLabel')"
+            :placeholder="t('recharge.remarkPlaceholder')"
             maxlength="60"
             clearable
           />
@@ -122,7 +122,8 @@
         <div v-if="isPositiveMoney(amountInput) && effectiveBonusRate > 0" class="bonus-estimate-tip">
           <van-icon name="gift-o" />
           <span>
-            本笔预计额外赠送 <strong class="mono-num gold-text">{{ currencySymbol }} {{ estimatedBonusAmount }}</strong>
+            {{ t('recharge.estimatedBonusPrefix') }}
+            <strong class="mono-num gold-text">{{ currencySymbol }} {{ estimatedBonusAmount }}</strong>
             （{{ formatBonusRate(effectiveBonusRate) }}%）
             <template v-if="nextBonusTierHint"> · {{ nextBonusTierHint }}</template>
           </span>
@@ -132,14 +133,20 @@
           <span>{{ nextBonusTierHint }}</span>
         </div>
 
-        <div v-if="isUsdtChannel && isPositiveMoney(amountInput)" class="usdt-estimate-tip">
+        <div v-if="isUsdtChannel && currencyCode !== 'USDT' && isPositiveMoney(amountInput)" class="usdt-estimate-tip">
           <van-icon name="exchange" />
-          <span>
-            预计需转账 <strong class="mono-num gold-text">{{ estimatedUsdtAmount }} USDT</strong>
-          <span v-if="currencyCode === 'CNY'" class="usdt-rate-hint">
-            （按参考汇率 1 USDT ≈ {{ currencySymbol }}{{ USDT_EXCHANGE_RATE }}）
-          </span>
-          </span>
+          <div class="usdt-estimate-body">
+            <span>
+              {{ t('recharge.estimatedUsdtPrefix') }}
+              <strong class="mono-num gold-text">{{ estimatedUsdtAmount }} USDT</strong>
+            </span>
+            <span class="usdt-rate-hint">
+              {{ t('recharge.usdtRateHint', { symbol: currencySymbol, rate: activeUsdtRate }) }}
+              <template v-if="formattedRateUpdatedAt">
+                · {{ t('recharge.rateUpdatedAt', { time: formattedRateUpdatedAt, tz: siteTzBadge }) }}
+              </template>
+            </span>
+          </div>
         </div>
 
         <van-button
@@ -149,10 +156,10 @@
           class="submit-btn"
           :loading="submitting"
           :disabled="submitting"
-          loading-text="正在提交订单..."
+          :loading-text="t('recharge.submitting')"
           @click="handleSubmit"
         >
-          提交充值订单
+          {{ t('recharge.submitBtn') }}
         </van-button>
       </div>
 
@@ -164,8 +171,8 @@
       >
         <div class="cashier-inline__head">
           <div class="cashier-inline__title-wrap">
-            <span class="cashier-badge">待付款</span>
-            <span class="cashier-inline__title gold-text">付款收银台</span>
+            <span class="cashier-badge">{{ t('recharge.pendingPay') }}</span>
+            <span class="cashier-inline__title gold-text">{{ t('recharge.cashierTitle') }}</span>
           </div>
           <div class="cashier-countdown mono-num">
             <van-icon name="clock-o" />
@@ -179,57 +186,57 @@
             <button
               type="button"
               class="copy-btn tap-press"
-              @click="copyText(normalizeSubmitAmount(activeCashierOrder.amount), '充值金额')"
+              @click="copyText(normalizeSubmitAmount(activeCashierOrder.amount), t('recharge.amountLabel'))"
             >
-              复制金额
+              {{ t('recharge.copyAmount') }}
             </button>
           </div>
-          <div v-if="isOrderUsdt(activeCashierOrder)" class="cashier-amount-usdt mono-num">
-            ≈ {{ calcUsdtAmount(activeCashierOrder.amount) }} USDT（请按实际金额精确转账）
+          <div v-if="isOrderUsdt(activeCashierOrder) && currencyCode !== 'USDT'" class="cashier-amount-usdt mono-num">
+            ≈ {{ calcUsdtAmount(activeCashierOrder.amount) }} USDT（{{ t('recharge.exactTransferHint') }}）
           </div>
         </div>
 
         <div class="channel-info" style="margin-top: 10px">
           <div class="channel-info__row">
-            <span class="channel-info__label">充值单号</span>
+            <span class="channel-info__label">{{ t('recharge.orderNo') }}</span>
             <div class="channel-info__value-wrap">
               <span class="channel-info__value mono-num">{{ activeCashierOrder.orderNo }}</span>
               <button
                 type="button"
                 class="copy-btn tap-press"
-                @click="copyText(activeCashierOrder.orderNo, '充值单号')"
+                @click="copyText(activeCashierOrder.orderNo, t('recharge.orderNo'))"
               >
-                复制
+                {{ t('common.copy') }}
               </button>
             </div>
           </div>
           <div class="channel-info__row">
-            <span class="channel-info__label">支付渠道</span>
+            <span class="channel-info__label">{{ t('recharge.payChannel') }}</span>
             <span class="channel-info__value">{{ activeCashierOrder.channelName }}</span>
           </div>
           <div v-if="activeChannel?.accountName" class="channel-info__row">
-            <span class="channel-info__label">收款户名</span>
+            <span class="channel-info__label">{{ t('recharge.accountName') }}</span>
             <div class="channel-info__value-wrap">
               <span class="channel-info__value">{{ activeChannel.accountName }}</span>
               <button
                 type="button"
                 class="copy-btn tap-press"
-                @click="copyText(activeChannel.accountName, '收款户名')"
+                @click="copyText(activeChannel.accountName, t('recharge.accountName'))"
               >
-                复制
+                {{ t('common.copy') }}
               </button>
             </div>
           </div>
           <div v-if="activeChannel?.accountNo" class="channel-info__row">
-            <span class="channel-info__label">收款账号/地址</span>
+            <span class="channel-info__label">{{ t('recharge.accountNoAddr') }}</span>
             <div class="channel-info__value-wrap">
               <span class="channel-info__value mono-num">{{ activeChannel.accountNo }}</span>
               <button
                 type="button"
                 class="copy-btn tap-press"
-                @click="copyText(activeChannel.accountNo, '收款账号')"
+                @click="copyText(activeChannel.accountNo, t('recharge.accountNo'))"
               >
-                复制
+                {{ t('common.copy') }}
               </button>
             </div>
           </div>
@@ -237,7 +244,7 @@
 
         <div v-if="activeCashierOrder.payUrl" class="cashier-inline__pay-actions">
           <van-button round block size="small" type="primary" @click="openPayUrl(activeCashierOrder.payUrl)">
-            前往三方收银台完成支付
+            {{ t('recharge.goThirdCashier') }}
           </van-button>
         </div>
 
@@ -246,22 +253,22 @@
           class="cashier-replenish-link tap-press"
           @click="goSelfService(activeCashierOrder)"
         >
-          <span>已付款未到账？点此自助补单</span>
+          <span>{{ t('recharge.selfServiceLink') }}</span>
           <van-icon name="arrow" />
         </button>
       </div>
 
       <div class="records-section">
         <div class="records-head">
-          <h3 class="records-title">充值记录</h3>
+          <h3 class="records-title">{{ t('recharge.recordsTitle') }}</h3>
           <button type="button" class="mini-refresh" :disabled="loadingList" @click="refreshOrders">
-            刷新
+            {{ t('common.refresh') }}
           </button>
         </div>
 
         <van-empty
           v-if="!loadingList && orders.length === 0"
-          description="暂无充值记录"
+          :description="t('recharge.emptyRecords')"
         />
 
         <div v-else class="order-list">
@@ -271,11 +278,11 @@
               <order-status-tag :status="item.status" kind="recharge" />
             </div>
             <div class="order-card__meta">
-              <span>渠道：{{ item.channelName }}</span>
+              <span>{{ t('recharge.channelPrefix') }}{{ item.channelName }}</span>
               <span>{{ formatDateTime(item.createTime) }}</span>
             </div>
-            <div class="order-card__no mono-num">单号：{{ item.orderNo }}</div>
-            <div v-if="item.remark" class="order-card__remark">备注：{{ item.remark }}</div>
+            <div class="order-card__no mono-num">{{ t('recharge.orderNoPrefix') }}{{ item.orderNo }}</div>
+            <div v-if="item.remark" class="order-card__remark">{{ t('recharge.remarkPrefix') }}{{ item.remark }}</div>
             <div v-if="item.status === 0" class="order-card__actions">
               <van-button
                 v-if="item.payUrl"
@@ -284,7 +291,7 @@
                 round
                 @click="openCashierPopup(item)"
               >
-                前往收银台支付
+                {{ t('recharge.goCashierBtn') }}
               </van-button>
               <van-button
                 size="mini"
@@ -293,7 +300,7 @@
                 round
                 @click="goSelfService(item)"
               >
-                已付款自助补单
+                {{ t('recharge.selfServiceBtn') }}
               </van-button>
             </div>
           </div>
@@ -307,7 +314,7 @@
               :loading="loadingList"
               @click="loadMore"
             >
-              加载更多
+              {{ t('common.loadMore') }}
             </van-button>
           </div>
         </div>
@@ -325,39 +332,39 @@
       :style="{ maxHeight: '75vh' }"
     >
       <div v-if="cashierOrder" class="cashier-popup">
-        <div class="cashier-popup__title gold-text">在线收银台</div>
+        <div class="cashier-popup__title gold-text">{{ t('recharge.onlineCashier') }}</div>
         <div class="cashier-popup__amount mono-num gold-text">
           {{ currencySymbol }} {{ formatMoney(cashierOrder.amount) }}
         </div>
         <div class="cashier-popup__meta">
           <div class="cashier-row">
-            <span>订单号</span>
+            <span>{{ t('recharge.orderNo') }}</span>
             <span class="mono-num">{{ cashierOrder.orderNo }}</span>
           </div>
           <div class="cashier-row">
-            <span>支付渠道</span>
+            <span>{{ t('recharge.payChannel') }}</span>
             <span>{{ cashierOrder.channelName }}</span>
           </div>
           <div v-if="cashierOrder.expireTime" class="cashier-row">
-            <span>过期时间</span>
+            <span>{{ t('recharge.expireTime') }}</span>
             <span class="mono-num">{{ formatDateTime(cashierOrder.expireTime) }}</span>
           </div>
         </div>
         <div class="cashier-popup__tip">
-          请点击下方按钮前往第三方收银台完成支付；若页面未自动弹出，可复制支付链接在浏览器中打开。
+          {{ t('recharge.cashierPopupTip') }}
         </div>
         <div class="cashier-popup__actions">
           <van-button round block type="primary" @click="openPayUrl(cashierOrder.payUrl)">
-            立即前往收银台
+            {{ t('recharge.goCashierNow') }}
           </van-button>
           <van-button
             round
             block
             plain
             type="primary"
-            @click="copyText(cashierOrder.payUrl || '', '支付链接')"
+            @click="copyText(cashierOrder.payUrl || '', t('recharge.payLinkLabel'))"
           >
-            复制支付链接
+            {{ t('recharge.copyPayLink') }}
           </van-button>
           <van-button
             round
@@ -366,7 +373,7 @@
             type="warning"
             @click="goSelfService(cashierOrder)"
           >
-            已付款未到账？点此自助补单
+            {{ t('recharge.selfServiceLink') }}
           </van-button>
         </div>
       </div>
@@ -375,15 +382,23 @@
 </template>
 
 <script setup lang="ts">
-import { currencyCode, currencySymbol, quickRechargeAmounts } from '@/shared/utils/currency';
+import {
+  currencyCode,
+  currencySymbol,
+  quickRechargeAmounts,
+  usdtExchangeRate,
+  usdtRateUpdatedAt,
+} from '@/shared/utils/currency';
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { showSuccessToast, showToast } from 'vant';
 import { financeApi } from '@/api/finance';
 import type { H5PayChannelItem, RechargeOrderItem, WalletInfo } from '@/api/types';
+import { useI18n } from '@/shared/i18n';
 import { hapticLight, hapticSuccess } from '@/shared/native/capacitorBridge';
 import AppSkeleton from '@/shared/ui/AppSkeleton.vue';
 import OrderStatusTag from '@/shared/ui/OrderStatusTag.vue';
+import { formatDateTimeInSiteTz, getTimezoneBadge, parseUtcDate } from '@/shared/utils/datetime';
 import {
   compareMoney,
   formatMoney,
@@ -396,15 +411,23 @@ import { useAuthStore } from '@/stores/auth';
 import { openExternalUrl } from '@/utils/externalUrl';
 import { ApiError } from '@/utils/http';
 
+const { t } = useI18n();
 const authStore = useAuthStore();
 const router = useRouter();
-const USDT_EXCHANGE_RATE = '7.25';
+const activeUsdtRate = computed(() => {
+  const rate = toDecimal(usdtExchangeRate.value);
+  return rate.gt(0) ? usdtExchangeRate.value : '7.25';
+});
+const formattedRateUpdatedAt = computed(() =>
+  usdtRateUpdatedAt.value ? formatDateTimeInSiteTz(usdtRateUpdatedAt.value) : '',
+);
+const siteTzBadge = computed(() => getTimezoneBadge());
 
-const DEFAULT_CHANNELS: H5PayChannelItem[] = [
+const DEFAULT_CHANNELS = computed<H5PayChannelItem[]>(() => [
   {
     id: 'default-bank',
     channelCode: 'BANK_TRANSFER',
-    channelName: '银行卡转账',
+    channelName: t('recharge.defaultBankChannel'),
     channelType: 'BANK',
     accountName: '',
     accountNo: '',
@@ -428,7 +451,7 @@ const DEFAULT_CHANNELS: H5PayChannelItem[] = [
   {
     id: 'default-fast',
     channelCode: 'ONLINE_FAST',
-    channelName: '网银快捷',
+    channelName: t('recharge.defaultFastChannel'),
     channelType: 'FAST',
     accountName: '',
     accountNo: '',
@@ -437,12 +460,12 @@ const DEFAULT_CHANNELS: H5PayChannelItem[] = [
     bonusRate: '0',
     sortOrder: 3,
   },
-];
+]);
 
 const presetAmounts = computed(() => quickRechargeAmounts.value.map(String));
 
-const channels = ref<H5PayChannelItem[]>(DEFAULT_CHANNELS);
-const selectedChannelCode = ref(DEFAULT_CHANNELS[0].channelCode);
+const channels = ref<H5PayChannelItem[]>(DEFAULT_CHANNELS.value);
+const selectedChannelCode = ref(DEFAULT_CHANNELS.value[0].channelCode);
 const amountInput = ref('100');
 const remarkInput = ref('');
 const submitting = ref(false);
@@ -472,10 +495,11 @@ const isUsdtChannel = computed(() => {
   return hay.includes('USDT');
 });
 
-function calcUsdtAmount(cnyAmount: string | number | undefined): string {
-  const dec = toDecimal(cnyAmount);
-  if (dec.lte(0)) return '0.00';
-  return dec.div(USDT_EXCHANGE_RATE).toDecimalPlaces(2).toFixed(2);
+function calcUsdtAmount(fiatAmount: string | number | undefined): string {
+  const dec = toDecimal(fiatAmount);
+  const rate = toDecimal(activeUsdtRate.value);
+  if (dec.lte(0) || rate.lte(0)) return '0.00';
+  return dec.div(rate).toDecimalPlaces(2).toFixed(2);
 }
 
 const estimatedUsdtAmount = computed(() => calcUsdtAmount(amountInput.value));
@@ -498,7 +522,7 @@ function stopCountdown(): void {
 
 function startCashierCountdown(order: RechargeOrderItem): void {
   stopCountdown();
-  const expireMs = order.expireTime ? new Date(order.expireTime).getTime() : NaN;
+  const expireMs = order.expireTime ? (parseUtcDate(order.expireTime)?.getTime() ?? NaN) : NaN;
   const fallbackMs = Date.now() + 15 * 60 * 1000;
   const targetMs = Number.isFinite(expireMs) && expireMs > Date.now() ? expireMs : fallbackMs;
   const update = (): void => {
@@ -512,7 +536,7 @@ function startCashierCountdown(order: RechargeOrderItem): void {
 
 const countdownText = computed(() => {
   const sec = remainingSeconds.value;
-  if (sec <= 0) return '已超时';
+  if (sec <= 0) return t('recharge.expired');
   const mm = String(Math.floor(sec / 60)).padStart(2, '0');
   const ss = String(sec % 60).padStart(2, '0');
   return `${mm}:${ss}`;
@@ -540,10 +564,10 @@ const limitText = computed(() => {
     return `${currencySymbol.value} ${formatMoney(ch.minAmount)} ~ ${currencySymbol.value} ${formatMoney(ch.maxAmount)}`;
   }
   if (hasMin) {
-    return `最低 ${currencySymbol.value} ${formatMoney(ch.minAmount)}`;
+    return t('recharge.minLimitText', { symbol: currencySymbol.value, amount: formatMoney(ch.minAmount) });
   }
   if (hasMax) {
-    return `最高 ${currencySymbol.value} ${formatMoney(ch.maxAmount)}`;
+    return t('recharge.maxLimitText', { symbol: currencySymbol.value, amount: formatMoney(ch.maxAmount) });
   }
   return '';
 });
@@ -589,11 +613,11 @@ function parseBonusTiers(json?: string): BonusTier[] {
 function getChannelBadgeText(ch: H5PayChannelItem): string {
   const tiers = parseBonusTiers(ch.bonusTiersJson);
   if (tiers.length > 0) {
-    const maxRate = Math.max(...tiers.map((t) => t.bonusRate));
-    return `最高赠 ${formatBonusRate(maxRate)}%`;
+    const maxRate = Math.max(...tiers.map((item) => item.bonusRate));
+    return t('recharge.maxBonusTag', { rate: formatBonusRate(maxRate) });
   }
   if (hasBonus(ch.bonusRate)) {
-    return `赠 ${formatBonusRate(ch.bonusRate)}%`;
+    return t('recharge.bonusTag', { rate: formatBonusRate(ch.bonusRate) });
   }
   return '';
 }
@@ -636,7 +660,11 @@ const nextBonusTierHint = computed(() => {
   const next = activeBonusTiers.value.find((t) => numericAmount.value < t.minAmount);
   if (!next) return '';
   const gap = toDecimal(next.minAmount).minus(numericAmount.value).toFixed(2);
-  return `再充 ${currencySymbol.value}${gap} 可享 ${formatBonusRate(next.bonusRate)}% 阶梯加赠`;
+  return t('recharge.nextBonusTierHint', {
+    symbol: currencySymbol.value,
+    gap,
+    rate: formatBonusRate(next.bonusRate),
+  });
 });
 
 function pickChannel(channel: H5PayChannelItem): void {
@@ -665,9 +693,9 @@ async function copyText(value: string | undefined, label: string): Promise<void>
       document.execCommand('copy');
       document.body.removeChild(textarea);
     }
-    showToast(`${label}已复制`);
+    showToast(t('recharge.copiedLabel', { label }));
   } catch {
-    showToast(`请手动复制${label}：${value}`);
+    showToast(t('recharge.manualCopyLabel', { label, value }));
   }
 }
 
@@ -679,7 +707,7 @@ async function fetchPayChannels(): Promise<void> {
     const resolved =
       Array.isArray(list) && list.length > 0
         ? [...list].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
-        : DEFAULT_CHANNELS;
+        : DEFAULT_CHANNELS.value;
     channels.value = resolved;
     const exists = resolved.some((item) => item.channelCode === selectedChannelCode.value);
     if (!exists) {
@@ -688,8 +716,8 @@ async function fetchPayChannels(): Promise<void> {
   } catch {
     if (epochSnapshot !== authStore.sessionEpoch) return;
     if (channels.value.length === 0) {
-      channels.value = DEFAULT_CHANNELS;
-      selectedChannelCode.value = DEFAULT_CHANNELS[0].channelCode;
+      channels.value = DEFAULT_CHANNELS.value;
+      selectedChannelCode.value = DEFAULT_CHANNELS.value[0].channelCode;
     }
   }
 }
@@ -716,7 +744,7 @@ async function fetchOrders(targetPage: number, append: boolean): Promise<void> {
     total.value = res.total;
     orders.value = append ? [...orders.value, ...res.records] : res.records;
   } catch (error) {
-    const message = error instanceof ApiError ? error.message : '加载充值记录失败';
+    const message = error instanceof ApiError ? error.message : t('recharge.loadRecordsFail');
     showToast(message);
   } finally {
     loadingList.value = false;
@@ -754,22 +782,22 @@ async function handleSubmit(): Promise<void> {
   if (submitting.value) return;
 
   if (!isPositiveMoney(amountInput.value)) {
-    showToast('请输入大于 0 的有效充值金额');
+    showToast(t('recharge.invalidAmount'));
     return;
   }
 
   const channel = activeChannel.value;
   if (!channel) {
-    showToast('请选择充值渠道');
+    showToast(t('recharge.selectChannelFirst'));
     return;
   }
 
   if (toDecimal(channel.minAmount).gt(0) && compareMoney(amountInput.value, channel.minAmount) < 0) {
-    showToast(`当前通道单笔最低充值 ${currencySymbol.value}${formatMoney(channel.minAmount)}`);
+    showToast(t('recharge.belowMinError', { symbol: currencySymbol.value, amount: formatMoney(channel.minAmount) }));
     return;
   }
   if (toDecimal(channel.maxAmount).gt(0) && compareMoney(amountInput.value, channel.maxAmount) > 0) {
-    showToast(`当前通道单笔最高充值 ${currencySymbol.value}${formatMoney(channel.maxAmount)}`);
+    showToast(t('recharge.aboveMaxError', { symbol: currencySymbol.value, amount: formatMoney(channel.maxAmount) }));
     return;
   }
 
@@ -793,14 +821,14 @@ async function handleSubmit(): Promise<void> {
       cashierCardRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
     if (createdOrder?.payUrl) {
-      showSuccessToast('充值订单已生成，请前往收银台支付');
+      showSuccessToast(t('recharge.orderCreatedPayUrl'));
       openCashierPopup(createdOrder);
     } else {
-      showSuccessToast('充值订单已生成，请在收银台完成转账');
+      showSuccessToast(t('recharge.orderCreatedTransfer'));
     }
     await refreshOrders();
   } catch (error) {
-    const message = error instanceof ApiError ? error.message : '充值下单失败';
+    const message = error instanceof ApiError ? error.message : t('recharge.orderCreateFail');
     showToast(message);
   } finally {
     submitting.value = false;
@@ -843,16 +871,27 @@ onUnmounted(() => {
   border-radius: 8px;
   background: rgba(46, 189, 133, 0.1);
   border: 1px solid rgba(46, 189, 133, 0.28);
-  color: #a7f3d0;
+  color: var(--status-success);
   font-size: 12px;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
 }
 
+.usdt-estimate-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.usdt-rate-hint {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
 .cashier-inline-card {
-  border-color: rgba(212, 175, 55, 0.5);
-  background: linear-gradient(145deg, #1d1a14 0%, #141720 100%);
+  border-color: var(--border-gold);
+  background: var(--gold-card-gradient);
 }
 
 .cashier-inline__head {
@@ -873,7 +912,7 @@ onUnmounted(() => {
   border-radius: 999px;
   background: rgba(234, 179, 8, 0.18);
   border: 1px solid rgba(234, 179, 8, 0.45);
-  color: #fde047;
+  color: var(--status-warning);
   font-size: 11px;
   font-weight: 600;
 }
@@ -890,7 +929,7 @@ onUnmounted(() => {
   padding: 3px 9px;
   border-radius: 999px;
   background: rgba(229, 83, 83, 0.16);
-  color: #fca5a5;
+  color: var(--status-danger);
   font-size: 12px;
   font-weight: 600;
 }
@@ -898,8 +937,8 @@ onUnmounted(() => {
 .cashier-inline__amount-box {
   padding: 10px 12px;
   border-radius: 10px;
-  background: rgba(0, 0, 0, 0.25);
-  border: 1px solid rgba(212, 175, 55, 0.2);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-gold);
 }
 
 .cashier-amount-main {
@@ -913,7 +952,7 @@ onUnmounted(() => {
 .cashier-amount-usdt {
   margin-top: 4px;
   font-size: 12px;
-  color: #6ee7b7;
+  color: var(--status-success);
 }
 
 .cashier-inline__pay-actions {
@@ -1235,25 +1274,25 @@ onUnmounted(() => {
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
-  color: #f4dc8f;
-  background: rgba(212, 175, 55, 0.08);
-  border: 1px solid rgba(212, 175, 55, 0.28);
+  color: var(--gold-light);
+  background: var(--surface-accent-soft);
+  border: 1px solid var(--border-gold);
   cursor: pointer;
 }
 
 .bonus-tier-pill.is-hit {
-  background: linear-gradient(90deg, #f4dc8f, #d4af37);
-  color: #141720;
-  border-color: #d4af37;
+  background: var(--gold-gradient);
+  color: var(--text-on-primary);
+  border-color: var(--gold-primary);
 }
 
 .bonus-estimate-tip {
   margin-top: 10px;
   padding: 8px 12px;
   border-radius: 8px;
-  background: rgba(212, 175, 55, 0.12);
-  border: 1px solid rgba(212, 175, 55, 0.35);
-  color: #f4dc8f;
+  background: var(--surface-accent-soft);
+  border: 1px solid var(--border-gold);
+  color: var(--gold-light);
   font-size: 12px;
   display: flex;
   align-items: center;
@@ -1261,8 +1300,8 @@ onUnmounted(() => {
 }
 
 .bonus-estimate-tip.is-hint {
-  background: rgba(255, 255, 255, 0.04);
-  border-color: rgba(255, 255, 255, 0.12);
+  background: var(--surface-tint);
+  border-color: var(--border-subtle);
   color: var(--text-secondary);
 }
 </style>

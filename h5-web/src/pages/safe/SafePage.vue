@@ -1,9 +1,9 @@
 <template>
   <div class="safe-page">
     <van-nav-bar
-      title="黑金保险箱"
+      :title="t('safe.navTitle')"
       left-arrow
-      right-text="刷新"
+      :right-text="t('common.refresh')"
       fixed
       placeholder
       @click-left="router.back()"
@@ -14,26 +14,26 @@
       <section class="safe-hero gold-card">
         <div class="hero-top">
           <div>
-            <div class="hero-label">保险箱总资产</div>
+            <div class="hero-label">{{ t('safe.totalAssets') }}</div>
             <div class="hero-amount mono-num gold-text">
               {{ currencySymbol }} {{ formatMoney(safeInfo?.safeBalance) }}
             </div>
           </div>
           <van-tag type="warning" plain round>
-            日利率 {{ formatDailyRate(safeInfo?.dailyRate || safeDailyRate) }}
+            {{ t('safe.dailyRateTag', { rate: formatDailyRate(safeInfo?.dailyRate || safeDailyRate) }) }}
           </van-tag>
         </div>
 
         <div class="hero-metrics">
           <div class="metric-item">
-            <div class="metric-label">主钱包可用余额</div>
+            <div class="metric-label">{{ t('safe.mainWalletBalance') }}</div>
             <div class="metric-value mono-num">
               {{ currencySymbol }} {{ formatMoney(safeInfo?.walletBalance) }}
             </div>
           </div>
           <div class="metric-divider" />
           <div class="metric-item">
-            <div class="metric-label">最低转入门槛</div>
+            <div class="metric-label">{{ t('safe.minTransferIn') }}</div>
             <div class="metric-value mono-num">
               {{ currencySymbol }} {{ formatMoney(minTransferIn) }}
             </div>
@@ -49,7 +49,7 @@
             :class="{ 'is-active': transferMode === 'in' }"
             @click="switchMode('in')"
           >
-            转入保险箱
+            {{ t('safe.transferInTab') }}
           </button>
           <button
             type="button"
@@ -57,21 +57,21 @@
             :class="{ 'is-active': transferMode === 'out' }"
             @click="switchMode('out')"
           >
-            转出至主钱包
+            {{ t('safe.transferOutTab') }}
           </button>
         </div>
 
         <van-field
           v-model="amountInput"
           type="number"
-          label="操作金额"
-          :placeholder="transferMode === 'in' ? `最低转入 ${currencySymbol} ${formatMoney(minTransferIn)}` : '请输入转出金额'"
+          :label="t('safe.amountLabel')"
+          :placeholder="transferMode === 'in' ? t('safe.minInPlaceholder', { symbol: currencySymbol, amount: formatMoney(minTransferIn) }) : t('safe.outPlaceholder')"
           clearable
           class="amount-field"
         >
           <template #button>
             <van-button size="mini" plain type="primary" @click="fillMaxAmount">
-              全部
+              {{ t('common.all') }}
             </van-button>
           </template>
         </van-field>
@@ -95,31 +95,31 @@
             type="primary"
             :loading="submitting"
             :disabled="submitting"
-            :loading-text="transferMode === 'in' ? '转入处理中...' : '转出处理中...'"
+            :loading-text="transferMode === 'in' ? t('safe.processingIn') : t('safe.processingOut')"
             @click="handleTransfer"
           >
-            {{ transferMode === 'in' ? '确认转入保险箱' : '确认转出至主钱包' }}
+            {{ transferMode === 'in' ? t('safe.confirmInBtn') : t('safe.confirmOutBtn') }}
           </van-button>
         </div>
 
         <div class="safe-rule-tip">
-          转入资金每日按保险箱余额计息（向下取整保留 2 位），日结利息自动派发至主钱包并计 1x 打码。
+          {{ t('safe.ruleTip') }}
         </div>
       </section>
 
       <section class="records-section">
         <div class="section-head">
-          <span class="section-title">保险箱流水明细</span>
-          <span class="section-sub">共 {{ totalRecords }} 笔</span>
+          <span class="section-title">{{ t('safe.recordsTitle') }}</span>
+          <span class="section-sub">{{ t('safe.recordsTotal', { count: totalRecords }) }}</span>
         </div>
 
         <div v-if="loadingRecords && records.length === 0" class="loading-box">
-          <van-loading size="22px" color="#d4af37">加载保险箱流水...</van-loading>
+          <van-loading size="22px" color="var(--gold-primary)">{{ t('common.loading') }}</van-loading>
         </div>
 
         <van-empty
           v-else-if="records.length === 0"
-          description="暂无保险箱转入转出或结息记录"
+          :description="t('safe.emptyRecords')"
           image-size="64"
         />
 
@@ -135,8 +135,8 @@
               </span>
             </div>
             <div class="record-mid mono-num">
-              <span>单号：{{ item.bizNo }}</span>
-              <span>余额：{{ currencySymbol }} {{ formatMoney(item.balanceAfter) }}</span>
+              <span>{{ t('recharge.orderNoPrefix') }}{{ item.bizNo }}</span>
+              <span>{{ t('safe.balancePrefix') }}{{ currencySymbol }} {{ formatMoney(item.balanceAfter) }}</span>
             </div>
             <div class="record-time">{{ formatDateTime(item.createTime) }}</div>
           </div>
@@ -150,7 +150,7 @@
               :loading="loadingRecords"
               @click="loadMoreRecords"
             >
-              加载更多流水
+              {{ t('common.loadMore') }}
             </van-button>
           </div>
         </div>
@@ -167,6 +167,7 @@ import { showSuccessToast, showToast } from 'vant';
 import { safeApi } from '@/api/safe';
 import type { SafeInfo, SafeRecordItem } from '@/api/types';
 import { usePublicConfig } from '@/shared/config/publicConfig';
+import { useI18n } from '@/shared/i18n';
 import {
   compareMoney,
   formatMoney,
@@ -180,6 +181,7 @@ import { ApiError } from '@/utils/http';
 
 const router = useRouter();
 const authStore = useAuthStore();
+const { t } = useI18n();
 const { safeDailyRate, refreshPublicConfig } = usePublicConfig();
 
 const safeInfo = ref<SafeInfo | null>(null);
@@ -392,7 +394,7 @@ onMounted(() => {
 
 .mode-btn.is-active {
   background: var(--gold-gradient);
-  color: #161106;
+  color: var(--text-on-primary);
 }
 
 .amount-field {

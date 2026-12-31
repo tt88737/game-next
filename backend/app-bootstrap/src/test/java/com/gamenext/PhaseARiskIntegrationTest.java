@@ -252,7 +252,7 @@ class PhaseARiskIntegrationTest {
                                     "network", "TRC20",
                                     "bankName", "USDT",
                                     "accountName", "PhaseA User",
-                                    "cardNo", "T9xPhaseATRC20Address888",
+                                    "cardNo", "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb",
                                     "ifscCode", "",
                                     "isDefault", 1
                             ))))

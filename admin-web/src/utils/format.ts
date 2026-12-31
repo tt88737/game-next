@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js'
 import type { PageResult } from '@/types/api'
+import { formatDateTimeInSiteTz } from '@/utils/datetime'
 
 /**
  * 使用 decimal.js 精确格式化金额，避免浮点精度偏差
@@ -30,21 +31,25 @@ export function isValidPositiveAmount(value: string): boolean {
 }
 
 /**
- * 格式化时间展示
+ * 格式化时间展示（统一按站点时区转换）
  */
 export function formatDateTime(value: string | null | undefined): string {
-  if (!value) return '-'
-  return value.replace('T', ' ').slice(0, 19)
+  return formatDateTimeInSiteTz(value)
 }
 
 /**
- * 解析提现单银行卡快照 JSON
+ * 解析提现单收款账户快照 JSON
  */
 export interface BankSnapshot {
+  accountType?: string
+  network?: string
   bankName?: string
   accountName?: string
   cardNo?: string
   ifscCode?: string
+  pixKeyType?: string
+  taxId?: string
+  walletAccount?: string
 }
 
 export function parseBankSnapshot(raw?: string): BankSnapshot | null {

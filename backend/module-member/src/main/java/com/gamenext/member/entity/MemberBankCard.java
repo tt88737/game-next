@@ -20,6 +20,9 @@ public class MemberBankCard {
     private String ifscCode;
     private String accountType;
     private String network;
+    private String pixKeyType;
+    private String taxId;
+    private String walletAccount;
     private Integer isDefault;
     private LocalDateTime createTime;
 }

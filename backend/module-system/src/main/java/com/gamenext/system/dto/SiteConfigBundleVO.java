@@ -44,7 +44,9 @@ public record SiteConfigBundleVO(
             Integer decimals,
             String position,
             List<BigDecimal> quickRechargeAmounts,
-            List<BigDecimal> quickBetAmounts
+            List<BigDecimal> quickBetAmounts,
+            BigDecimal usdtExchangeRate,
+            String usdtRateUpdatedAt
     ) {
     }
 

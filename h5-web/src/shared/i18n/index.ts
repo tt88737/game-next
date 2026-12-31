@@ -1,10 +1,8 @@
 import { computed, ref } from 'vue';
 import { Locale as VantLocale } from 'vant';
 import vantEnUS from 'vant/es/locale/lang/en-US';
-import vantEsES from 'vant/es/locale/lang/es-ES';
 import vantHiIN from 'vant/es/locale/lang/hi-IN';
 import vantPtBR from 'vant/es/locale/lang/pt-BR';
-import vantThTH from 'vant/es/locale/lang/th-TH';
 import vantViVN from 'vant/es/locale/lang/vi-VN';
 import vantZhCN from 'vant/es/locale/lang/zh-CN';
 import { enUS } from './en-US';
@@ -33,8 +31,6 @@ export const SUPPORTED_LOCALE_META: LocaleMeta[] = [
   { code: 'pt-BR', label: 'Português (BR)', shortLabel: 'PT' },
   { code: 'vi-VN', label: 'Tiếng Việt', shortLabel: 'VI' },
   { code: 'hi-IN', label: 'हिन्दी (IN)', shortLabel: 'HI' },
-  { code: 'th-TH', label: 'ไทย (TH)', shortLabel: 'TH' },
-  { code: 'es-ES', label: 'Español', shortLabel: 'ES' },
 ];
 
 const VANT_LOCALES: Record<string, Record<string, unknown>> = {
@@ -43,8 +39,6 @@ const VANT_LOCALES: Record<string, Record<string, unknown>> = {
   'pt-BR': vantPtBR,
   'vi-VN': vantViVN,
   'hi-IN': vantHiIN,
-  'th-TH': vantThTH,
-  'es-ES': vantEsES,
 };
 
 export const LOCALE_STORAGE_KEY = 'game_next_locale';

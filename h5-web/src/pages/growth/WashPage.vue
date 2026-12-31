@@ -1,9 +1,9 @@
 <template>
   <div class="wash-page">
     <van-nav-bar
-      title="会员洗码池"
+      :title="t('wash.navTitle')"
       left-arrow
-      right-text="刷新"
+      :right-text="t('common.refresh')"
       fixed
       placeholder
       @click-left="router.back()"
@@ -12,15 +12,15 @@
 
     <div class="page-body">
       <div v-if="loading && !washInfo" class="loading-box">
-        <van-loading size="24px" color="#d4af37">加载洗码池数据...</van-loading>
+        <van-loading size="24px" color="var(--gold-primary)">{{ t('wash.loading') }}</van-loading>
       </div>
 
       <template v-else>
         <section class="wash-hero gold-card">
           <div class="hero-header">
-            <span class="hero-label">预计可领洗码返水</span>
+            <span class="hero-label">{{ t('wash.estimatedTitle') }}</span>
             <van-tag type="warning" plain round>
-              VIP {{ washInfo?.vipLevel ?? 0 }} · 洗码率 {{ formatRate(washInfo?.washRate) }}
+              {{ t('wash.vipRateBadge', { level: washInfo?.vipLevel ?? 0, rate: formatRate(washInfo?.washRate) }) }}
             </van-tag>
           </div>
 
@@ -30,14 +30,14 @@
 
           <div class="hero-metrics">
             <div class="metric-item">
-              <div class="metric-label">待洗码有效投注</div>
+              <div class="metric-label">{{ t('wash.pendingBetLabel') }}</div>
               <div class="metric-value mono-num">
                 {{ currencySymbol }} {{ formatMoney(washInfo?.pendingBetAmount) }}
               </div>
             </div>
             <div class="metric-divider" />
             <div class="metric-item">
-              <div class="metric-label">最低领取门槛</div>
+              <div class="metric-label">{{ t('wash.minThresholdLabel') }}</div>
               <div class="metric-value mono-num">
                 {{ currencySymbol }} {{ formatMoney(minClaimThreshold) }}
               </div>
@@ -51,23 +51,29 @@
               type="primary"
               :loading="claiming"
               :disabled="claiming || loading || !isReachThreshold"
-              loading-text="正在洗码入账..."
+              :loading-text="t('wash.claimingText')"
               @click="handleClaimWash"
             >
-              {{ isReachThreshold ? '一键洗码' : `未满 ${currencySymbol} ${formatMoney(minClaimThreshold)} 暂不可领` }}
+              {{
+                isReachThreshold
+                  ? t('wash.claimNowBtn')
+                  : t('wash.belowThresholdBtn', { symbol: currencySymbol, amount: formatMoney(minClaimThreshold) })
+              }}
             </van-button>
           </div>
 
           <div v-if="!isReachThreshold" class="threshold-progress-box">
             <div class="threshold-progress-head">
-              <span>距 {{ currencySymbol }} {{ formatMoney(minClaimThreshold) }} 门槛进度</span>
-              <span class="mono-num gold-text">{{ thresholdProgress }}%（还差 {{ currencySymbol }} {{ remainingToThreshold }}）</span>
+              <span>{{ t('wash.progressLabel', { symbol: currencySymbol, amount: formatMoney(minClaimThreshold) }) }}</span>
+              <span class="mono-num gold-text">
+                {{ t('wash.progressGap', { pct: thresholdProgress, symbol: currencySymbol, gap: remainingToThreshold }) }}
+              </span>
             </div>
             <van-progress
               :percentage="thresholdProgress"
               stroke-width="8"
-              color="linear-gradient(to right, #f4dc8f, #d4af37)"
-              track-color="rgba(255, 255, 255, 0.08)"
+              color="var(--gold-gradient)"
+              track-color="var(--surface-tint)"
               :show-pivot="false"
             />
             <van-button
@@ -79,16 +85,16 @@
               class="go-bet-btn"
               @click="router.push('/home')"
             >
-              去投注累计洗码
+              {{ t('wash.goBetBtn') }}
             </van-button>
           </div>
 
           <div class="threshold-tip" :class="{ 'is-ready': isReachThreshold }">
             <template v-if="isReachThreshold">
-              已达到最低洗码门槛（{{ formatMoney(minClaimThreshold) }}），点击上方按钮即可实时领取入账
+              {{ t('wash.readyTip', { amount: formatMoney(minClaimThreshold) }) }}
             </template>
             <template v-else>
-              当前预计返水未达最低门槛 {{ formatMoney(minClaimThreshold) }}，继续投注即可自动累计
+              {{ t('wash.notReadyTip', { amount: formatMoney(minClaimThreshold) }) }}
             </template>
           </div>
         </section>
@@ -420,7 +426,7 @@ onMounted(() => {
   align-items: center;
   padding: 12px;
   border-radius: 12px;
-  background: rgba(13, 15, 20, 0.55);
+  background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
 }
 
@@ -564,7 +570,7 @@ onMounted(() => {
   margin-top: 12px;
   padding: 10px 12px;
   border-radius: 10px;
-  background: rgba(13, 15, 20, 0.52);
+  background: var(--bg-elevated);
   border: 1px solid rgba(212, 175, 55, 0.22);
   display: flex;
   flex-direction: column;

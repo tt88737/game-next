@@ -20,9 +20,14 @@
           </div>
 
           <div class="header-actions">
-            <button v-if="features.enableLiveChat" type="button" class="service-pill tap-press" @click="openCustomerServicePopup">
+            <button
+              v-if="features.enableLiveChat"
+              type="button"
+              class="service-pill tap-press"
+              :aria-label="t('home.onlineServiceBtn')"
+              @click="openCustomerServicePopup"
+            >
               <van-icon name="chat-o" />
-              <span>{{ t('home.onlineServiceBtn') }}</span>
             </button>
             <button type="button" class="lang-pill tap-press" @click="handleToggleLocale">
               <van-icon name="exchange" />
@@ -30,7 +35,7 @@
             </button>
             <button type="button" class="user-pill tap-press" @click="goPage('/profile')">
               <van-icon name="manager-o" />
-              <span>{{ displayName }}</span>
+              <span class="user-pill__text">{{ displayName }}</span>
             </button>
           </div>
         </header>
@@ -38,16 +43,16 @@
         <section v-if="shouldShowHomeBanner && features.enablePwaBanner" class="pwa-home-banner" style="order: -1">
           <img :src="brand.pwaIcon192Url || '/icons/icon-192.png'" :alt="siteName" class="pwa-home-banner__icon" />
           <div class="pwa-home-banner__body">
-            <div class="pwa-home-banner__title">{{ isZh ? '安装桌面版 · 全屏秒开更流畅' : 'Add to Home Screen' }}</div>
-            <div class="pwa-home-banner__sub">{{ isZh ? '免下载安装包 · 桌面图标一键直达' : 'Launch full-screen anytime' }}</div>
+            <div class="pwa-home-banner__title">{{ t('home.pwaTitle') }}</div>
+            <div class="pwa-home-banner__sub">{{ t('home.pwaSub') }}</div>
           </div>
           <button type="button" class="pwa-home-banner__btn tap-press" @click="triggerPwaInstall">
-            {{ isZh ? '安装' : 'Install' }}
+            {{ t('home.pwaInstallBtn') }}
           </button>
           <button
             type="button"
             class="pwa-home-banner__close"
-            :aria-label="isZh ? '关闭安装提示' : 'Dismiss'"
+            :aria-label="t('home.pwaDismissAria')"
             @click="dismissInstallBanner"
           >
             <van-icon name="cross" />
@@ -74,7 +79,7 @@
               <div class="banner-fallback__badge">♛ {{ siteName }}</div>
               <div class="banner-fallback__title">{{ item.title }}</div>
               <div class="banner-fallback__sub">
-                {{ item.linkUrl ? '点击立即前往 ›' : '黑金尊享 · 品质保障' }}
+                {{ item.linkUrl ? t('home.bannerGo') : t('home.bannerDefaultSub') }}
               </div>
             </div>
           </div>
@@ -120,14 +125,14 @@
         <div class="jackpot-banner__top">
           <div class="jackpot-pool-meta">
             <span class="jackpot-live-dot" />
-            <span class="jackpot-pool-label">{{ isZh ? '实时累计奖池' : 'LIVE JACKPOT' }}</span>
+            <span class="jackpot-pool-label">{{ t('home.jackpotLabel') }}</span>
           </div>
           <div class="jackpot-pool-value mono-num gold-text">
             {{ currencySymbol }} {{ formatJackpotPool(displayJackpotPool) }}
           </div>
         </div>
         <div v-if="jackpotWinners.length > 0" class="jackpot-ticker-row">
-          <span class="jackpot-ticker-badge">🎉 {{ isZh ? '喜报' : 'WIN' }}</span>
+          <span class="jackpot-ticker-badge">🎉 {{ t('home.jackpotWinBadge') }}</span>
           <van-swipe
             vertical
             class="jackpot-ticker-swipe"
@@ -140,8 +145,9 @@
               class="jackpot-ticker-item"
             >
               <span class="ticker-text">
-                恭喜 <strong class="ticker-user">{{ winner.usernameMasked || winner.accountMasked || 'vip***88' }}</strong>
-                在 {{ winner.gameName || '热门游戏' }} 喜中
+                {{ t('home.jackpotCongratsPrefix') }}
+                <strong class="ticker-user">{{ winner.usernameMasked || winner.accountMasked || 'vip***88' }}</strong>
+                {{ t('home.jackpotWonIn', { game: winner.gameName || t('home.hotGame') }) }}
               </span>
               <span class="ticker-amount mono-num gold-text">
                 {{ currencySymbol }} {{ formatJackpotAmount(winner.winAmount ?? winner.amount) }}
@@ -159,16 +165,16 @@
     <section v-if="isHomeSectionVisible('quickGrid')" class="section-block" :style="{ order: getHomeSectionOrder('quickGrid') }">
       <div class="first-deposit-promo tap-press" @click="goPage('/recharge')">
         <div class="first-deposit-promo__left">
-          <span class="first-deposit-promo__tag">{{ isZh ? '新手专享' : 'NEWBIE' }}</span>
+          <span class="first-deposit-promo__tag">{{ t('home.firstDepositTag') }}</span>
           <div class="first-deposit-promo__title">
-            {{ isZh ? '首充即送 100% 专属福利金' : '100% First Deposit Bonus' }}
+            {{ t('home.firstDepositTitle') }}
           </div>
           <div class="first-deposit-promo__sub">
-            {{ isZh ? `极速入账 · 最低 ${currencySymbol}50 起充，最高立领丰厚礼金` : `Instant credit · Min ${currencySymbol}50 deposit` }}
+            {{ t('home.firstDepositSub', { symbol: currencySymbol }) }}
           </div>
         </div>
         <div class="first-deposit-promo__cta">
-          <span>{{ isZh ? '立即充值' : 'Deposit' }}</span>
+          <span>{{ t('home.firstDepositCta') }}</span>
           <van-icon name="arrow" />
         </div>
       </div>
@@ -304,7 +310,7 @@
             <div class="game-card__meta">
               <span class="provider-tag">{{ formatCategory(game.categoryCode) }}</span>
               <span v-if="isSimGame(game)" class="meta-dot">·</span>
-              <span v-if="isSimGame(game)">{{ isZh ? '官方自研' : 'Original' }}</span>
+              <span v-if="isSimGame(game)">{{ t('home.officialOriginal') }}</span>
             </div>
             <div class="game-card__actions" @click.stop>
               <button
@@ -313,7 +319,7 @@
                 :disabled="game.status !== 1"
                 @click="handleDemoGame(game)"
               >
-                {{ isZh ? '试玩' : 'Demo' }}
+                {{ t('home.demoBtn') }}
               </button>
               <button
                 type="button"
@@ -323,8 +329,8 @@
               >
                 {{
                   launchingGameCode === game.gameCode
-                    ? (isZh ? '启动中' : '...')
-                    : (isZh ? '立即游戏' : 'Play')
+                    ? t('home.launchingBtn')
+                    : t('home.playBtn')
                 }}
               </button>
             </div>
@@ -339,7 +345,7 @@
       :style="{ order: getHomeSectionOrder('partners') }"
     >
       <div class="section-head">
-        <h2 class="section-title">{{ isZh ? '官方合作伙伴' : 'Official Partners' }}</h2>
+        <h2 class="section-title">{{ t('home.partnersTitle') }}</h2>
       </div>
       <div class="partners-strip">
         <div
@@ -379,7 +385,7 @@
           </button>
         </div>
         <div v-if="activeNotice.createTime" class="notice-sheet__time">
-          发布时间：{{ formatDateTime(activeNotice.createTime) }}
+          {{ t('home.noticePublishTime') }}{{ formatDateTime(activeNotice.createTime) }}
         </div>
         <div class="notice-sheet__content">{{ activeNotice.content }}</div>
         <van-button round block type="primary" @click="noticeVisible = false">
@@ -486,7 +492,7 @@ async function loadSitePartners(): Promise<void> {
     sitePartners.value = [];
   }
 }
-const { isZh, enabledLocales, currentLocaleShortLabel, toggleLocale, t } = useI18n();
+const { enabledLocales, currentLocaleShortLabel, toggleLocale, t } = useI18n();
 const showLocalePicker = ref(false);
 
 function isHomeSectionVisible(key: string): boolean {
@@ -534,7 +540,7 @@ const launchingGameCode = ref('');
 const DEFAULT_JACKPOT_POOL = 2688420.88;
 const DEFAULT_JACKPOT_WINNERS: JackpotWinnerItem[] = [
   { id: 'w1', usernameMasked: 'vip***68', gameName: 'Fortune Tiger', winAmount: '1280.00' },
-  { id: 'w2', usernameMasked: 'gold***19', gameName: 'Aviator 飞行员', winAmount: '3650.00' },
+  { id: 'w2', usernameMasked: 'gold***19', gameName: 'Aviator', winAmount: '3650.00' },
   { id: 'w3', usernameMasked: 'luck***07', gameName: 'WinGo 30s', winAmount: '880.00' },
   { id: 'w4', usernameMasked: 'king***52', gameName: 'Mega Fishing', winAmount: '2140.00' },
 ];
@@ -633,22 +639,22 @@ const banners = ref<H5BannerItem[]>([]);
 const failedBannerImages = ref<Record<string, boolean>>({});
 const failedGameCovers = ref<Record<string, boolean>>({});
 
-const DEFAULT_FALLBACK_BANNERS: H5BannerItem[] = [
+const DEFAULT_FALLBACK_BANNERS = computed<H5BannerItem[]>(() => [
   {
     id: 'default-blackgold-1',
-    title: '新会员首充专享 · 首存即送 100% 豪礼',
+    title: t('home.fallbackBanner1'),
     imageUrl: '/assets/banners/welcome.svg',
     linkUrl: '/recharge',
     sortOrder: 1,
   },
   {
     id: 'default-blackgold-2',
-    title: 'VIP 尊享黑金特权 · 晋级周月俸禄',
+    title: t('home.fallbackBanner2'),
     imageUrl: '/assets/banners/vip-bonus.svg',
     linkUrl: '/vip',
     sortOrder: 2,
   },
-];
+]);
 
 const LOCAL_GAME_COVER_MAP: Array<{ match: RegExp; src: string }> = [
   { match: /aviator|飞行/i, src: '/assets/games/aviator.svg' },
@@ -668,80 +674,81 @@ function resolveGameCover(game: ThirdGameItem): string {
 }
 
 const displayBanners = computed<H5BannerItem[]>(() => {
-  return banners.value.length > 0 ? banners.value : DEFAULT_FALLBACK_BANNERS;
+  return banners.value.length > 0 ? banners.value : DEFAULT_FALLBACK_BANNERS.value;
 });
 
 const displayName = computed(() => {
-  return authStore.profile?.nickname || authStore.profile?.account || '会员中心';
+  return authStore.profile?.nickname || authStore.profile?.account || t('home.defaultMemberName');
 });
 
-const lotteryEntries: Array<{
+const lotteryEntries = computed<Array<{
   gameKind: LotteryGameKind;
   title: string;
   tag: string;
   desc: string;
   badgeClass: string;
-}> = [
+}>>(() => [
   {
     gameKind: 'WINGO',
     title: 'WinGo',
     tag: '30s–10m',
-    desc: '红绿紫颜色 · 大小 · 0~9 猜号',
+    desc: t('home.lotteryWingoDesc'),
     badgeClass: 'is-green',
   },
   {
     gameKind: 'TRX_WINGO',
     title: 'TrxWinGo',
-    tag: '区块哈希',
-    desc: '链上区块末位开奖 · 透明可验',
+    tag: t('home.lotteryTrxTag'),
+    desc: t('home.lotteryTrxDesc'),
     badgeClass: 'is-blue',
   },
   {
     gameKind: 'FIVE_D',
-    title: '5D 彩',
-    tag: '五位定位',
-    desc: 'ABCDE 定位胆 · 总和大小单双',
+    title: '5D',
+    tag: t('home.lotteryFiveDTag'),
+    desc: t('home.lotteryFiveDDesc'),
     badgeClass: 'is-gold',
   },
   {
     gameKind: 'K3',
-    title: 'K3 快三',
-    tag: '三骰和值',
-    desc: '3~18 和值 · 豹子顺子形态',
+    title: 'K3',
+    tag: t('home.lotteryK3Tag'),
+    desc: t('home.lotteryK3Desc'),
     badgeClass: 'is-purple',
   },
   {
     gameKind: 'DRAGON_TIGER',
-    title: '龙虎斗',
-    tag: '双牌对决',
-    desc: '龙虎和大小单双 · 极速结算',
+    title: t('lottery.dragonTigerLabel'),
+    tag: t('home.lotteryDtTag'),
+    desc: t('home.lotteryDtDesc'),
     badgeClass: 'is-red',
   },
-];
+]);
 
-const categoryNameMap: Record<string, string> = {
-  CRASH: '街机/Crash',
-  SLOTS: '电子游艺',
-  SLOT: '电子游艺',
-  FISHING: '捕鱼达人',
-  LIVE: '真人视讯',
-  TABLE: '棋牌桌面',
-  MINES: '扫雷/益智',
+const categoryKeyMap: Record<string, string> = {
+  CRASH: 'home.catCrash',
+  SLOTS: 'home.catSlots',
+  SLOT: 'home.catSlots',
+  FISHING: 'home.catFishing',
+  LIVE: 'home.catLive',
+  TABLE: 'home.catTable',
+  MINES: 'home.catMines',
 };
 
 function formatCategory(code?: string): string {
-  if (!code) return '综合';
+  if (!code) return t('home.catGeneral');
   const upper = code.toUpperCase();
   const matched = thirdCategories.value.find(
     (item) => (item.categoryCode || '').toUpperCase() === upper,
   );
   if (matched?.categoryName) return matched.categoryName;
-  return categoryNameMap[upper] ?? code;
+  const key = categoryKeyMap[upper];
+  return key ? t(key) : code;
 }
 
 const categoryOptions = computed(() => {
   const list: Array<{ label: string; value: string }> = [
-    { label: isZh.value ? '全部' : 'All', value: '' },
+    { label: t('home.allCategory'), value: '' },
     { label: t('home.favoritesTab'), value: FAVORITES_CATEGORY },
     { label: t('home.recentTab'), value: RECENT_CATEGORY },
   ];
@@ -774,7 +781,7 @@ const categoryOptions = computed(() => {
 const emptyGamesDescription = computed(() => {
   if (activeCategory.value === FAVORITES_CATEGORY) return t('home.emptyFavorites');
   if (activeCategory.value === RECENT_CATEGORY) return t('home.emptyRecent');
-  return isZh.value ? '暂无匹配的三方游戏' : 'No matching games';
+  return t('home.emptyGames');
 });
 
 function isFavoriteGame(gameCode: string): boolean {
@@ -821,7 +828,7 @@ async function refreshWallet(): Promise<void> {
     if (epochSnapshot !== authStore.sessionEpoch) return;
     wallet.value = walletData;
   } catch (error) {
-    showToast(error instanceof ApiError ? error.message : '加载钱包信息失败');
+    showToast(error instanceof ApiError ? error.message : t('home.loadWalletFail'));
   } finally {
     loadingWallet.value = false;
   }
@@ -857,7 +864,7 @@ async function loadCatalog(): Promise<void> {
       keyword: keyword.value.trim() || undefined,
     });
   } catch (error) {
-    showToast(error instanceof ApiError ? error.message : '加载游戏大厅失败');
+    showToast(error instanceof ApiError ? error.message : t('home.loadCatalogFail'));
   } finally {
     loadingCatalog.value = false;
   }
@@ -927,7 +934,7 @@ function isSimGame(game: ThirdGameItem): boolean {
 async function handleDemoGame(game: ThirdGameItem): Promise<void> {
   void hapticLight();
   if (game.status !== 1) {
-    showToast(`${game.gameName} 正在维护中，暂不可试玩`);
+    showToast(t('home.gameMaintenanceDemo', { name: game.gameName }));
     return;
   }
   if (isSimGame(game) || !authStore.isAuthenticated) {
@@ -949,7 +956,7 @@ async function handleDemoGame(game: ThirdGameItem): Promise<void> {
         path: '/game/play',
         query: {
           gameCode: res.gameCode || game.gameCode,
-          gameName: `${res.gameName || game.gameName} (试玩)`,
+          gameName: `${res.gameName || game.gameName} (${t('home.demoBtn')})`,
           providerCode: res.providerCode || game.providerCode,
           launchUrl: res.launchUrl,
         },
@@ -970,7 +977,7 @@ async function handleDemoGame(game: ThirdGameItem): Promise<void> {
 async function handleOpenGame(game: ThirdGameItem): Promise<void> {
   void hapticLight();
   if (game.status !== 1) {
-    showToast(`${game.gameName} 正在维护中，暂不可进入`);
+    showToast(t('home.gameMaintenanceOpen', { name: game.gameName }));
     return;
   }
   if (isSimGame(game)) {
@@ -988,7 +995,7 @@ async function handleOpenGame(game: ThirdGameItem): Promise<void> {
       returnUrl: `${window.location.origin}/home`,
     });
     if (!res?.launchUrl) {
-      showToast('未获取到游戏启动地址，请稍后重试');
+      showToast(t('home.launchUrlMissing'));
       return;
     }
     await router.push({
@@ -1001,7 +1008,7 @@ async function handleOpenGame(game: ThirdGameItem): Promise<void> {
       },
     });
   } catch (error) {
-    showToast(error instanceof ApiError ? error.message : '启动游戏失败，请稍后重试');
+    showToast(error instanceof ApiError ? error.message : t('home.launchGameFail'));
   } finally {
     launchingGameCode.value = '';
   }
@@ -1036,7 +1043,7 @@ async function handleBannerClick(item: H5BannerItem): Promise<void> {
   void hapticLight();
   const url = (item.linkUrl || '').trim();
   if (!url) {
-    showToast(item.title || '暂无跳转链接');
+    showToast(item.title || t('home.noLinkUrl'));
     return;
   }
   if (url.startsWith('/')) {
@@ -1046,10 +1053,10 @@ async function handleBannerClick(item: H5BannerItem): Promise<void> {
   if (/^https?:\/\//i.test(url)) {
     try {
       await showConfirmDialog({
-        title: '跳转外部链接',
-        message: `即将前往：${url}`,
-        confirmButtonText: '立即前往',
-        cancelButtonText: '取消',
+        title: t('home.externalLinkTitle'),
+        message: t('home.externalLinkMsg', { url }),
+        confirmButtonText: t('home.externalLinkConfirm'),
+        cancelButtonText: t('common.cancel'),
       });
       const anchor = document.createElement('a');
       anchor.href = url;
@@ -1063,7 +1070,7 @@ async function handleBannerClick(item: H5BannerItem): Promise<void> {
     }
     return;
   }
-  showToast(`外链地址：${url}`);
+  showToast(t('home.externalLinkToast', { url }));
 }
 
 function readDismissedPopupIds(): string[] {
@@ -1218,7 +1225,7 @@ onUnmounted(() => {
 .home-page {
   display: flex;
   flex-direction: column;
-  padding: 14px 16px calc(var(--tabbar-height) + 20px);
+  padding: 12px 14px calc(var(--tabbar-height) + var(--safe-bottom) + 28px);
 }
 
 .home-header {
@@ -1226,13 +1233,18 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 16px;
+  min-width: 0;
+  margin-bottom: 14px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--header-bg);
+  border: 1px solid var(--border-subtle);
 }
 
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
@@ -1240,15 +1252,23 @@ onUnmounted(() => {
 .service-pill {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 3px;
-  padding: 5px 9px;
+  height: 28px;
+  padding: 0 8px;
   border-radius: 999px;
   border: 1px solid var(--border-gold);
-  background: rgba(212, 175, 55, 0.1);
+  background: var(--surface-accent-soft);
   color: var(--gold-light);
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
+}
+
+.service-pill {
+  width: 28px;
+  padding: 0;
+  font-size: 14px;
 }
 
 .image-notice-popup {
@@ -1261,9 +1281,9 @@ onUnmounted(() => {
   position: relative;
   border-radius: 16px;
   overflow: hidden;
-  background: var(--bg-card, #151821);
-  border: 1px solid rgba(212, 175, 55, 0.35);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  background: var(--bg-card);
+  border: 1px solid var(--border-gold);
+  box-shadow: 0 16px 40px var(--overlay-bg);
 }
 
 .image-notice-close {
@@ -1275,7 +1295,7 @@ onUnmounted(() => {
   height: 28px;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.25);
-  background: rgba(15, 17, 23, 0.72);
+  background: var(--overlay-bg);
   color: #f5f5f5;
   display: flex;
   align-items: center;
@@ -1287,7 +1307,7 @@ onUnmounted(() => {
   width: 100%;
   max-height: 240px;
   overflow: hidden;
-  background: #0d0f14;
+  background: var(--bg-elevated);
 }
 
 .image-notice-img {
@@ -1304,14 +1324,14 @@ onUnmounted(() => {
 .image-notice-title {
   font-size: 16px;
   font-weight: 700;
-  color: #f4dc8f;
+  color: var(--gold-light);
   margin-bottom: 8px;
 }
 
 .image-notice-content {
   font-size: 13px;
   line-height: 1.55;
-  color: var(--text-secondary, #c5cad6);
+  color: var(--text-secondary);
   max-height: 120px;
   overflow-y: auto;
   margin-bottom: 14px;
@@ -1327,49 +1347,63 @@ onUnmounted(() => {
 .brand-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
 }
 
 .brand-crown {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   background: var(--gold-gradient);
-  color: #151006;
-  font-size: 18px;
+  color: var(--text-on-primary);
+  font-size: 16px;
   font-weight: 700;
 }
 
 .brand-name {
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 700;
   line-height: 1.2;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 110px;
 }
 
 .brand-tag {
-  font-size: 11px;
+  font-size: 10px;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 112px;
+  max-width: 100px;
 }
 
 .user-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 6px 12px;
+  gap: 4px;
+  height: 28px;
+  padding: 0 9px;
+  max-width: 92px;
   border-radius: 999px;
   border: 1px solid var(--border-gold);
   background: var(--bg-card);
   color: var(--gold-light);
-  font-size: 12px;
+  font-size: 11px;
   cursor: pointer;
+}
+
+.user-pill__text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .section-block {
@@ -1412,7 +1446,7 @@ onUnmounted(() => {
   bottom: 0;
   padding: 16px 12px 10px;
   background: linear-gradient(180deg, rgba(11, 13, 19, 0) 0%, rgba(11, 13, 19, 0.88) 100%);
-  color: var(--gold-light);
+  color: #f8fafc;
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
@@ -1428,9 +1462,7 @@ onUnmounted(() => {
   flex-direction: column;
   justify-content: center;
   gap: 6px;
-  background:
-    radial-gradient(circle at 88% 22%, rgba(212, 175, 55, 0.24), transparent 52%),
-    linear-gradient(135deg, #1b1e28 0%, #11131a 60%, #1d1709 100%);
+  background: var(--gold-card-gradient);
 }
 
 .banner-fallback__badge {
@@ -1448,7 +1480,7 @@ onUnmounted(() => {
 .banner-fallback__title {
   font-size: 16px;
   font-weight: 700;
-  color: #f8e7b0;
+  color: var(--gold-light);
   line-height: 1.35;
 }
 
@@ -1587,9 +1619,9 @@ onUnmounted(() => {
   margin-bottom: 12px;
   padding: 13px 14px;
   border-radius: 14px;
-  background: linear-gradient(135deg, #2a2110 0%, #17151c 58%, #1d1522 100%);
-  border: 1px solid rgba(212, 175, 55, 0.42);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+  background: var(--gold-card-gradient);
+  border: 1px solid var(--border-gold);
+  box-shadow: 0 6px 18px var(--overlay-bg);
   cursor: pointer;
 }
 
@@ -1602,8 +1634,8 @@ onUnmounted(() => {
   display: inline-block;
   padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(212, 175, 55, 0.2);
-  border: 1px solid rgba(212, 175, 55, 0.45);
+  background: var(--surface-accent-soft);
+  border: 1px solid var(--border-gold);
   color: var(--gold-light);
   font-size: 10px;
   font-weight: 700;
@@ -1613,7 +1645,7 @@ onUnmounted(() => {
 .first-deposit-promo__title {
   font-size: 15px;
   font-weight: 700;
-  color: #fae6a8;
+  color: var(--gold-light);
   line-height: 1.3;
 }
 
@@ -1631,7 +1663,7 @@ onUnmounted(() => {
   padding: 7px 12px;
   border-radius: 999px;
   background: var(--gold-gradient);
-  color: #140f05;
+  color: var(--text-on-primary);
   font-size: 12px;
   font-weight: 700;
 }
@@ -1669,7 +1701,7 @@ onUnmounted(() => {
 
 .quick-icon.is-gold {
   background: var(--gold-gradient);
-  color: #171206;
+  color: var(--text-on-primary);
 }
 
 .quick-title {
@@ -1751,7 +1783,7 @@ onUnmounted(() => {
   text-align: left;
   padding: 12px;
   border-radius: 12px;
-  background: linear-gradient(145deg, #1b1e29 0%, #141720 100%);
+  background: var(--gold-card-gradient);
   border: 1px solid var(--border-gold);
   color: var(--text-primary);
   cursor: pointer;
@@ -1885,7 +1917,7 @@ onUnmounted(() => {
   width: 100%;
   aspect-ratio: 4 / 3;
   overflow: hidden;
-  background: linear-gradient(135deg, #211d14 0%, #151822 100%);
+  background: var(--bg-elevated);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1923,7 +1955,7 @@ onUnmounted(() => {
   height: 28px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(15, 18, 25, 0.72);
+  background: var(--overlay-bg);
   color: rgba(255, 255, 255, 0.78);
   display: inline-flex;
   align-items: center;
@@ -1989,8 +2021,8 @@ onUnmounted(() => {
 
 .jackpot-banner {
   padding: 12px 14px;
-  background: linear-gradient(135deg, rgba(36, 26, 12, 0.94) 0%, rgba(20, 23, 33, 0.96) 100%);
-  border: 1px solid rgba(212, 175, 55, 0.42);
+  background: var(--gold-card-gradient);
+  border: 1px solid var(--border-gold);
 }
 
 .jackpot-banner__top {
@@ -2010,14 +2042,14 @@ onUnmounted(() => {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #2ebd85;
-  box-shadow: 0 0 8px #2ebd85;
+  background: var(--status-success);
+  box-shadow: 0 0 8px var(--status-success);
 }
 
 .jackpot-pool-label {
   font-size: 12px;
   font-weight: 700;
-  color: #f4dc8f;
+  color: var(--gold-light);
   letter-spacing: 0.4px;
 }
 
@@ -2030,7 +2062,7 @@ onUnmounted(() => {
 .jackpot-ticker-row {
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px dashed rgba(212, 175, 55, 0.24);
+  border-top: 1px dashed var(--border-gold);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2040,8 +2072,8 @@ onUnmounted(() => {
   flex-shrink: 0;
   font-size: 10px;
   font-weight: 700;
-  color: #141720;
-  background: linear-gradient(90deg, #f4dc8f, #d4af37);
+  color: var(--text-on-primary);
+  background: var(--gold-gradient);
   padding: 2px 7px;
   border-radius: 999px;
 }
@@ -2099,15 +2131,15 @@ onUnmounted(() => {
 }
 
 .game-action-btn.is-primary {
-  background: linear-gradient(90deg, #f4dc8f, #d4af37);
-  color: #141720;
-  border-color: #d4af37;
+  background: var(--gold-gradient);
+  color: var(--text-on-primary);
+  border-color: var(--gold-primary);
 }
 
 .game-action-btn.is-secondary {
-  background: rgba(212, 175, 55, 0.08);
-  color: #f4dc8f;
-  border-color: rgba(212, 175, 55, 0.35);
+  background: var(--surface-accent-soft);
+  color: var(--gold-light);
+  border-color: var(--border-gold);
 }
 
 .pwa-home-banner {
@@ -2117,8 +2149,8 @@ onUnmounted(() => {
   padding: 9px 10px 9px 12px;
   margin-bottom: 12px;
   border-radius: 12px;
-  background: linear-gradient(90deg, rgba(36, 30, 16, 0.94) 0%, rgba(20, 23, 32, 0.94) 100%);
-  border: 1px solid rgba(212, 175, 55, 0.35);
+  background: var(--gold-card-gradient);
+  border: 1px solid var(--border-gold);
 }
 
 .pwa-home-banner__icon {
@@ -2136,7 +2168,7 @@ onUnmounted(() => {
 .pwa-home-banner__title {
   font-size: 12px;
   font-weight: 700;
-  color: #f4dc8f;
+  color: var(--gold-light);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2155,8 +2187,8 @@ onUnmounted(() => {
   padding: 0 12px;
   border: none;
   border-radius: 999px;
-  background: linear-gradient(90deg, #f4dc8f, #d4af37);
-  color: #141720;
+  background: var(--gold-gradient);
+  color: var(--text-on-primary);
   font-size: 12px;
   font-weight: 700;
   flex-shrink: 0;
@@ -2174,5 +2206,12 @@ onUnmounted(() => {
   justify-content: center;
   flex-shrink: 0;
   cursor: pointer;
+}
+
+@media (max-width: 375px) {
+  .user-pill {
+    max-width: 76px;
+    padding: 0 7px;
+  }
 }
 </style>

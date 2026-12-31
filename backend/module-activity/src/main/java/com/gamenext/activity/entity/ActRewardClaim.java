@@ -29,5 +29,11 @@ public class ActRewardClaim {
 
     private String orderNo;
 
+    private String deviceFp;
+
+    private String claimIp;
+
+    private String deviceUniqueKey;
+
     private LocalDateTime createTime;
 }

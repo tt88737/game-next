@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onActivated, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { Check, Close, CopyDocument, Lock, Refresh, Search, Setting, Unlock } from '@element-plus/icons-vue'
+import { Check, Close, CopyDocument, Lock, Refresh, Search, Setting, Unlock, View } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   approveWithdrawOrder,
@@ -14,13 +14,22 @@ import {
 } from '@/api/finance'
 import MemberQuickDrawer from '@/components/MemberQuickDrawer.vue'
 import { useAuthStore } from '@/stores/auth'
+import { useSiteBrandStore } from '@/stores/siteBrand'
 import type { AutoWithdrawConfig, WithdrawOrder } from '@/types/api'
-import { extractPageList, formatAmount, formatDateTime, parseBankSnapshot } from '@/utils/format'
+import { getTimezoneBadge } from '@/utils/datetime'
+import {
+  extractPageList,
+  formatAmount,
+  formatDateTime,
+  parseBankSnapshot,
+  type BankSnapshot
+} from '@/utils/format'
 
 defineOptions({ name: 'FinanceWithdraw' })
 
 const route = useRoute()
 const authStore = useAuthStore()
+const siteBrandStore = useSiteBrandStore()
 const loading = ref(false)
 const actionId = ref<string | number | null>(null)
 const tableData = ref<WithdrawOrder[]>([])
@@ -37,14 +46,167 @@ function openMemberDrawer(row: WithdrawOrder): void {
   memberDrawerVisible.value = true
 }
 
-async function copyOrderNo(orderNo?: string): Promise<void> {
-  if (!orderNo) return
+async function copyText(text: string | undefined | null, label = '内容'): Promise<void> {
+  const val = (text ?? '').trim()
+  if (!val) return
   try {
-    await navigator.clipboard.writeText(orderNo)
-    ElMessage.success('已复制单号')
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(val)
+    } else {
+      const textarea = document.createElement('textarea')
+      textarea.value = val
+      textarea.style.position = 'fixed'
+      textarea.style.opacity = '0'
+      document.body.appendChild(textarea)
+      textarea.focus()
+      textarea.select()
+      const ok = document.execCommand('copy')
+      document.body.removeChild(textarea)
+      if (!ok) throw new Error('execCommand copy failed')
+    }
+    ElMessage.success(`已复制${label}`)
   } catch {
-    ElMessage.warning('复制失败，请手动复制')
+    ElMessage.warning(`复制${label}失败，请手动选中复制`)
   }
+}
+
+async function copyOrderNo(orderNo?: string): Promise<void> {
+  await copyText(orderNo, '单号')
+}
+
+interface AccountDetailField {
+  key: string
+  label: string
+  value: string
+  mono?: boolean
+}
+
+const accountDialogVisible = ref(false)
+const activeWithdrawRow = ref<WithdrawOrder | null>(null)
+
+function getSnapshot(row: WithdrawOrder): BankSnapshot | null {
+  return row.bankSnapshot ?? parseBankSnapshot(row.bankSnapshotJson)
+}
+
+function resolveChannelCode(snap: BankSnapshot | null): string {
+  const raw = (snap?.accountType || '').trim().toUpperCase()
+  if (raw === 'PIX') return 'PIX'
+  if (raw === 'UPI') return 'UPI'
+  if (raw === 'GCASH') return 'GCASH'
+  if (raw === 'PAYMAYA') return 'PAYMAYA'
+  if (raw === 'USDT' || raw === 'USDT_TRC20') return 'USDT'
+  if (raw === 'BANK' || raw === 'BANK_CARD') return 'BANK_CARD'
+  // 兼容未显式填写 accountType 的历史快照
+  if (snap?.pixKeyType || snap?.taxId) return 'PIX'
+  if (snap?.walletAccount?.includes('@')) return 'UPI'
+  if (snap?.network) return 'USDT'
+  return raw || 'BANK_CARD'
+}
+
+function channelTagMeta(row: WithdrawOrder): { label: string; type: 'warning' | 'success' | 'danger' | 'primary' | 'info' } {
+  const snap = getSnapshot(row)
+  const code = resolveChannelCode(snap)
+  if (code === 'PIX') return { label: 'PIX', type: 'success' }
+  if (code === 'UPI') return { label: 'UPI', type: 'warning' }
+  if (code === 'GCASH') return { label: 'GCash', type: 'primary' }
+  if (code === 'PAYMAYA') return { label: 'PayMaya', type: 'primary' }
+  if (code === 'USDT') {
+    const net = (snap?.network || 'TRC20').toUpperCase()
+    return { label: `USDT (${net})`, type: 'info' }
+  }
+  if (code === 'EWALLET') return { label: '电子钱包', type: 'primary' }
+  return { label: '银行卡', type: 'info' }
+}
+
+function getAccountDetailFields(row: WithdrawOrder): AccountDetailField[] {
+  const snap = getSnapshot(row)
+  if (!snap) return []
+  const code = resolveChannelCode(snap)
+  const fields: AccountDetailField[] = []
+  const pushIf = (key: string, label: string, value?: string | null, mono = false): void => {
+    const trimmed = (value || '').trim()
+    if (trimmed) fields.push({ key, label, value: trimmed, mono })
+  }
+
+  if (code === 'PIX') {
+    pushIf('accountName', '收款人姓名', snap.accountName)
+    pushIf('pixKeyType', 'PIX Key 类型', snap.pixKeyType, true)
+    pushIf('taxId', '税号 (CPF)', snap.taxId, true)
+    pushIf('walletAccount', 'PIX 账号', snap.walletAccount || snap.cardNo, true)
+    pushIf('bankName', '机构/银行名称', snap.bankName)
+  } else if (code === 'UPI') {
+    pushIf('accountName', '收款人姓名', snap.accountName)
+    pushIf('walletAccount', 'UPI VPA', snap.walletAccount || snap.cardNo, true)
+    pushIf('ifscCode', 'IFSC 代码', snap.ifscCode, true)
+    pushIf('bankName', '银行名称', snap.bankName)
+  } else if (code === 'GCASH' || code === 'PAYMAYA') {
+    pushIf('accountName', '收款人姓名', snap.accountName)
+    pushIf('walletAccount', `${code === 'GCASH' ? 'GCash' : 'PayMaya'} 账号`, snap.walletAccount || snap.cardNo, true)
+    pushIf('bankName', '钱包渠道', snap.bankName)
+  } else if (code === 'USDT') {
+    pushIf('network', '链路网络', snap.network || 'TRC20', true)
+    pushIf('address', '钱包地址', snap.cardNo || snap.walletAccount, true)
+    pushIf('accountName', '地址备注/姓名', snap.accountName)
+  } else {
+    pushIf('bankName', '银行名称', snap.bankName)
+    pushIf('accountName', '开户姓名', snap.accountName)
+    pushIf('cardNo', '银行卡号', snap.cardNo, true)
+    pushIf('ifscCode', 'IFSC 代码', snap.ifscCode, true)
+    pushIf('walletAccount', '钱包账号', snap.walletAccount, true)
+    pushIf('pixKeyType', 'PIX Key 类型', snap.pixKeyType, true)
+    pushIf('taxId', '税号 (CPF)', snap.taxId, true)
+  }
+  return fields
+}
+
+function getAccountSummaryLines(row: WithdrawOrder): string[] {
+  const snap = getSnapshot(row)
+  if (!snap) return row.bankSnapshotJson ? [row.bankSnapshotJson] : ['-']
+  const code = resolveChannelCode(snap)
+  if (code === 'PIX') {
+    return [
+      [snap.pixKeyType ? `KeyType: ${snap.pixKeyType}` : '', snap.taxId ? `CPF: ${snap.taxId}` : '']
+        .filter(Boolean)
+        .join(' · '),
+      snap.walletAccount || snap.cardNo ? `Account: ${snap.walletAccount || snap.cardNo}` : '',
+      snap.accountName || ''
+    ].filter(Boolean)
+  }
+  if (code === 'UPI') {
+    return [
+      snap.walletAccount || snap.cardNo ? `VPA: ${snap.walletAccount || snap.cardNo}` : '',
+      snap.ifscCode ? `IFSC: ${snap.ifscCode}` : '',
+      snap.accountName || ''
+    ].filter(Boolean)
+  }
+  if (code === 'GCASH' || code === 'PAYMAYA') {
+    return [
+      snap.walletAccount || snap.cardNo || '-',
+      snap.accountName || ''
+    ].filter(Boolean)
+  }
+  if (code === 'USDT') {
+    return [snap.cardNo || snap.walletAccount || '-'].filter(Boolean)
+  }
+  return [
+    [snap.bankName, snap.accountName].filter(Boolean).join(' / '),
+    snap.cardNo || '',
+    snap.ifscCode ? `IFSC: ${snap.ifscCode}` : ''
+  ].filter(Boolean)
+}
+
+function openAccountDetail(row: WithdrawOrder): void {
+  activeWithdrawRow.value = row
+  accountDialogVisible.value = true
+}
+
+async function copyAllAccountFields(row: WithdrawOrder): Promise<void> {
+  const lines = [
+    `提现单号: ${row.orderNo}`,
+    `收款通道: ${channelTagMeta(row).label}`,
+    ...getAccountDetailFields(row).map((f) => `${f.label}: ${f.value}`)
+  ]
+  await copyText(lines.join('\n'), '全部打款信息')
 }
 
 // 自动出款规则配置
@@ -76,12 +238,6 @@ function statusLabel(status: number): { text: string; type: 'warning' | 'success
   if (status === 4) return { text: '出款成功', type: 'success' }
   if (status === 5) return { text: '出款失败', type: 'danger' }
   return { text: `状态(${status})`, type: 'info' }
-}
-
-function formatBankInfo(raw?: string): string {
-  const snap = parseBankSnapshot(raw)
-  if (!snap) return raw || '-'
-  return [snap.bankName, snap.accountName, snap.cardNo].filter(Boolean).join(' / ')
 }
 
 async function loadOrders(): Promise<void> {
@@ -372,8 +528,36 @@ onActivated(() => {
           </el-button>
         </template>
       </el-table-column>
-      <el-table-column label="收款账户" min-width="165" show-overflow-tooltip>
-        <template #default="{ row }">{{ formatBankInfo(row.bankSnapshotJson) }}</template>
+      <el-table-column label="收款账户" min-width="250">
+        <template #default="{ row }">
+          <div class="flex items-start justify-between gap-2 py-0.5">
+            <div class="min-w-0 flex-1 space-y-0.5">
+              <div class="flex items-center gap-1.5">
+                <el-tag :type="channelTagMeta(row).type" size="small" effect="light">
+                  {{ channelTagMeta(row).label }}
+                </el-tag>
+              </div>
+              <div
+                v-for="(line, idx) in getAccountSummaryLines(row)"
+                :key="idx"
+                class="break-all text-xs leading-5 text-slate-700"
+                :class="idx === 0 ? 'font-mono' : 'text-slate-500'"
+              >
+                {{ line }}
+              </div>
+            </div>
+            <el-button
+              type="primary"
+              link
+              size="small"
+              :icon="View"
+              class="shrink-0"
+              @click="openAccountDetail(row)"
+            >
+              详情 / 复制
+            </el-button>
+          </div>
+        </template>
       </el-table-column>
       <el-table-column label="提现金额" width="110" align="right">
         <template #default="{ row }">
@@ -398,7 +582,15 @@ onActivated(() => {
       <el-table-column prop="remark" label="备注" min-width="105" show-overflow-tooltip>
         <template #default="{ row }">{{ row.remark || '-' }}</template>
       </el-table-column>
-      <el-table-column label="申请时间" width="150">
+      <el-table-column width="175">
+        <template #header>
+          <span class="inline-flex items-center gap-1">
+            申请时间
+            <el-tag size="small" type="info" effect="plain">
+              {{ getTimezoneBadge(siteBrandStore.timezone) }}
+            </el-tag>
+          </span>
+        </template>
         <template #default="{ row }">{{ formatDateTime(row.createTime) }}</template>
       </el-table-column>
       <el-table-column label="操作" width="190" align="center" fixed="right">
@@ -520,6 +712,81 @@ onActivated(() => {
         </el-button>
       </template>
     </el-dialog>
+    <el-dialog
+      v-model="accountDialogVisible"
+      title="收款账户打款详情"
+      width="560px"
+      destroy-on-close
+    >
+      <template v-if="activeWithdrawRow">
+        <el-alert
+          type="info"
+          :closable="false"
+          show-icon
+          class="mb-4"
+          title="打款前请逐项核对收款通道、姓名、税号（CPF）或钱包地址，点击每行右侧按钮可单独复制。"
+        />
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm">
+          <div class="flex flex-wrap items-center gap-2">
+            <el-tag :type="channelTagMeta(activeWithdrawRow).type" size="small">
+              {{ channelTagMeta(activeWithdrawRow).label }}
+            </el-tag>
+            <span class="font-mono text-xs text-slate-600">{{ activeWithdrawRow.orderNo }}</span>
+          </div>
+          <div class="text-sm font-semibold text-slate-800">
+            提现金额：
+            <span class="amount-negative">{{ formatAmount(activeWithdrawRow.amount, 2) }}</span>
+          </div>
+        </div>
+
+        <div
+          v-if="getAccountDetailFields(activeWithdrawRow).length > 0"
+          class="divide-y divide-slate-200 rounded-lg border border-slate-200"
+        >
+          <div
+            v-for="field in getAccountDetailFields(activeWithdrawRow)"
+            :key="field.key"
+            class="flex items-center justify-between gap-3 px-3.5 py-2.5"
+          >
+            <span class="w-32 shrink-0 text-xs text-slate-500">{{ field.label }}</span>
+            <span
+              class="min-w-0 flex-1 break-all text-sm text-slate-800"
+              :class="field.mono ? 'font-mono' : ''"
+            >
+              {{ field.value }}
+            </span>
+            <el-button
+              type="primary"
+              link
+              size="small"
+              :icon="CopyDocument"
+              class="shrink-0"
+              @click="copyText(field.value, field.label)"
+            >
+              复制
+            </el-button>
+          </div>
+        </div>
+        <div
+          v-else
+          class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs font-mono break-all text-slate-600"
+        >
+          {{ activeWithdrawRow.bankSnapshotJson || '暂无收款账户快照信息' }}
+        </div>
+      </template>
+      <template #footer>
+        <el-button @click="accountDialogVisible = false">关闭</el-button>
+        <el-button
+          v-if="activeWithdrawRow && getAccountDetailFields(activeWithdrawRow).length > 0"
+          type="primary"
+          :icon="CopyDocument"
+          @click="copyAllAccountFields(activeWithdrawRow)"
+        >
+          复制全部信息
+        </el-button>
+      </template>
+    </el-dialog>
+
     <MemberQuickDrawer
       v-model="memberDrawerVisible"
       :user-id="drawerUserId"

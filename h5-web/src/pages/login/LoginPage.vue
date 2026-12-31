@@ -3,7 +3,7 @@
     <div class="lang-switch-bar">
       <button type="button" class="lang-pill tap-press" @click="handleToggleLocale">
         <van-icon name="exchange" />
-        <span>{{ isZh ? '中文 / EN' : 'EN / 中文' }}</span>
+        <span>{{ currentLocaleShortLabel }}</span>
       </button>
     </div>
 
@@ -66,8 +66,8 @@
             name="inviteCode"
             :required="features.requireInviteCode"
             :label="t('login.inviteCodeLabel')"
-            :placeholder="features.requireInviteCode ? '请填写邀请码（必填）' : t('login.inviteCodePlaceholder')"
-            :rules="features.requireInviteCode ? [{ required: true, message: '当前站点注册必须填写邀请码' }] : []"
+            :placeholder="features.requireInviteCode ? t('login.inviteCodeRequiredPlaceholder') : t('login.inviteCodePlaceholder')"
+            :rules="features.requireInviteCode ? [{ required: true, message: t('login.inviteCodeRequiredMsg') }] : []"
             clearable
             maxlength="16"
           />
@@ -272,7 +272,7 @@ const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
 const { siteName, brand, features, areaCodes, refreshPublicConfig } = usePublicConfig();
-const { isZh, toggleLocale, t } = useI18n();
+const { toggleLocale, currentLocaleShortLabel, t } = useI18n();
 
 const activeTab = ref<'login' | 'register'>('login');
 const showPassword = ref(false);
