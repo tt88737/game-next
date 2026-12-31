@@ -1,3 +1,5 @@
+> [历史基线 / 已完成重构] 截至 2026-12-31，game-next 已完成全部 53 期（Spec 01–53 / Flyway V1–V47）重构交付，现行实现请以 [README.md](../../README.md) 与 [ARCHITECTURE.md](../dev-spec/ARCHITECTURE.md) 为准。
+
 # 旧系统只读摸底报告（供 game-next 从 0 重构参考）
 
 - **摸底对象**：`D:\antigravity\opc\game`（只读业务参考源，严禁在 `game-next` 继承其表结构与非标协议）

@@ -39,7 +39,7 @@ powershell -ExecutionPolicy Bypass -File scripts/create-client-site.ps1 `
 docker compose -p client-in --env-file sites/client-in/.env up -d --build
 ```
 
-后端健康检查为 `UP` 且 Flyway 完成 `V1~V44` 迁移后，导入 `init-brand.sql`：
+后端健康检查为 `UP` 且 Flyway 完成 `V1~V47` 迁移后，导入 `init-brand.sql`（并确认 `.env` 中已补充强随机 `KYC_HASH_PEPPER`）：
 
 ```bash
 docker exec -i client-in-mysql mysql -u root -p"<DB_ROOT_PASSWORD>" gn_client_in < sites/client-in/init-brand.sql
@@ -51,9 +51,12 @@ docker exec -i client-in-mysql mysql -u root -p"<DB_ROOT_PASSWORD>" gn_client_in
 1. 核对顶部「新站开站自检清单」6 项进度；
 2. 上传客户专属 **Logo / Favicon / PWA 192 & 512 图标**；
 3. 按需切换 **S3 兼容云存储（Cloudflare R2 / AWS S3 / 阿里云 OSS）** 并填写 CDN 域名；
-4. 在 **首页楼层编排** Tab 拖拽/上下移动 8 个首页楼层并设置显隐；
-5. 在 **动态多语言词条** 页面通过「导入 JSON」批量上传客户市场文案；
-6. 开启 **后台管理员谷歌二步登录 (2FA)**。
+4. 在 **全球币种与筹码** Tab 设定本位币、**USDT 参考汇率**（支持 6 位小数）及启用提现通道（`BANK_CARD` / `UPI` / `PIX` / `GCASH` / `PAYMAYA` / `USDT_TRC20`）；
+5. 在 **地区语言与云存储** Tab 启用目标语种（当前开放 **5 语种**：`zh-CN`、`en-US`、`pt-BR`、`vi-VN`、`hi-IN`）并核对站点时区 `site_timezone`；
+6. 在 **首页楼层编排** Tab 拖拽/上下移动 8 个首页楼层并设置显隐；
+7. 在 **安全与合规开关** Tab 按客户地区需要开启：`adminRequire2faHighRisk`、`requireAgeTerms`（18+ 与协议勾选）、`enableCookieBanner`、`enableResponsibleGaming`、`requireKycForWithdraw`；
+8. 在 **动态多语言词条** 与 **动态法律协议**（`/ops/legal-docs`）页面完成客户市场文案与协议版本确认；
+9. 开启 **后台管理员谷歌二步登录 (2FA)**（并参考 [release-runbook.md](release-runbook.md) 完成上线前清洗与备份）。
 
 ## 4. 白标 Android APK 参数化打包
 

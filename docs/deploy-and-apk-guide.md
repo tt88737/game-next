@@ -3,25 +3,25 @@
 ## 一、Docker Compose 一键生产部署
 
 ### 1. 准备环境变量
-在 `game-next/` 根目录执行：
+在 `game-next/` 根目录执行（多客户白标一键开站请参阅 [white-label-onboarding-guide.md](ops/white-label-onboarding-guide.md)，发布与回滚步骤请参阅 [release-runbook.md](ops/release-runbook.md)）：
 ```bash
-cp .env.prod.example .env
+cp .env.example .env
 ```
-编辑 `.env`，**务必替换** `DB_ROOT_PASSWORD`、`DB_PASSWORD`、`REDIS_PASSWORD` 与 `JWT_SECRET`（至少 32 位随机字符），并按生产域名设置 `CORS_ALLOWED_ORIGINS`。
+编辑 `.env`，**务必替换** `DB_ROOT_PASSWORD`（Docker Compose 部署时补充）、`DB_PASSWORD`、`REDIS_PASSWORD`、`JWT_SECRET`（至少 32 位随机字符）与 **`KYC_HASH_PEPPER`**（KYC 证件号 SHA-256 加盐胡椒值，生产环境 `application-prod.yml` 强制要求配置，严禁留空或使用默认值），并按生产域名设置 `CORS_ALLOWED_ORIGINS`。
 
 ### 2. 构建并启动全部服务
 ```bash
 docker compose up -d --build
 ```
-启动顺序已通过 `healthcheck` 自动编排：`mysql`（默认时区已统一为 `+00:00` UTC）与 `redis` 就绪后自动启动 `backend`（自动执行 Flyway `V1~V41` 数据库迁移），随后启动 `admin-web`（默认端口 `3335`）与 `h5-web`（默认端口 `5175`）。
+启动顺序已通过 `healthcheck` 自动编排：`mysql`（默认时区已统一为 `+00:00` UTC）与 `redis` 就绪后自动启动 `backend`（自动执行 Flyway `V1~V47` 数据库迁移），随后启动 `admin-web`（默认端口 `3335`）与 `h5-web`（默认端口 `5175`）。
 
 ### 3. 生产上线前基线清洗（首次部署必做）
-服务首次启动并完成 `V1~V41` Flyway 迁移后，执行生产清洗脚本停用测试口令红包（`GAMENEXT88`）、`MOCK` 支付/消息通道、`GAME_SIM` 模拟厂商、演示推广渠道以及演示 `.gamenext.example` 域名/APK 记录，并冻结 `is_test = 1` 测试账号：
+服务首次启动并完成 `V1~V47` Flyway 迁移后，执行生产清洗脚本停用测试口令红包（`GAMENEXT88`）、`MOCK` 支付/消息通道、`GAME_SIM` 模拟厂商、演示推广渠道以及演示 `.gamenext.example` 域名/APK 记录，并冻结 `is_test = 1` 测试账号：
 ```bash
 docker exec -i game-next-mysql mysql -uroot -p"$DB_ROOT_PASSWORD" game_next < backend/scripts/prod-cleanup.sql
 ```
 > 执行后请按脚本末尾提示完成：**修改 `admin` 默认密码**、**开启全局管理员 Google 2FA**、**配置 `sys_ip_whitelist` 管理端 IP 白名单**，并核对：
-> - **上传目录持久化**：`docker-compose.yml` 已通过 `uploads_data` 卷挂载 `/app/uploads`，并在双端 Nginx 配置了 `/uploads/` 反向代理及 `client_max_body_size 10m`。备份时请一并备份 `uploads_data` 卷。
+> - **上传目录持久化与 KYC 隐私隔离**：`docker-compose.yml` 已通过 `uploads_data` 卷挂载 `/app/uploads`，并在双端 Nginx 配置了 `/uploads/` 反向代理及 `client_max_body_size 10m`；其中 `/uploads/kyc/**` 已在服务端 `SecurityConfig` 强制 `denyAll()` 禁止匿名直访，仅通过鉴权流式接口读写（若前置 Nginx 直接静态代理 `/uploads/`，务必同步拦截 `location ^~ /uploads/kyc/ { return 403; }`！）。备份时请一并备份 `uploads_data` 卷。
 > - **真实三方商户参数**：在管理后台填入真实的支付通道密钥、三方游戏商代理密钥、不卡短信（`buka`）与阿里云邮件（`aliyun_dm`）凭证后逐家做沙箱/小额实测。
 
 ### 4. 域名与 HTTPS 建议（生产前置 Nginx / Caddy）
