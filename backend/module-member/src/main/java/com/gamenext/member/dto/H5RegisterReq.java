@@ -23,4 +23,15 @@ public class H5RegisterReq {
     private String channelCode;
 
     private String deviceFp;
+
+    private Boolean acceptTerms;
+
+    @Size(max = 32, message = "协议版本号长度不能超过 32")
+    private String termsVersion;
+
+    @Size(max = 32, message = "隐私政策版本号长度不能超过 32")
+    private String privacyVersion;
+
+    @Size(max = 16, message = "语种代码长度不能超过 16")
+    private String locale;
 }

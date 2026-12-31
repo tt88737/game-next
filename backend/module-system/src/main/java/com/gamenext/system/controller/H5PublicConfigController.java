@@ -3,13 +3,17 @@ package com.gamenext.system.controller;
 import com.gamenext.common.api.SysConfigQueryApi;
 import com.gamenext.common.result.Result;
 import com.gamenext.system.dto.AgentMentorConfigDTO;
+import com.gamenext.system.dto.ComplianceConfigDTO;
 import com.gamenext.system.dto.I18nOverridesVO;
+import com.gamenext.system.dto.LegalDocumentVO;
 import com.gamenext.system.dto.OpsLandingPageVO;
 import com.gamenext.system.dto.SiteConfigBundleVO;
 import com.gamenext.system.entity.OpsAppDownload;
 import com.gamenext.system.entity.OpsDomainPool;
 import com.gamenext.system.entity.OpsSitePartner;
 import com.gamenext.system.service.AgentMentorConfigService;
+import com.gamenext.system.service.ComplianceConfigService;
+import com.gamenext.system.service.LegalDocumentService;
 import com.gamenext.system.service.OpsLandingPageService;
 import com.gamenext.system.service.OpsPromotionHubService;
 import com.gamenext.system.service.SiteConfigService;
@@ -42,6 +46,8 @@ public class H5PublicConfigController {
     private final SiteConfigService siteConfigService;
     private final SysConfigQueryApi sysConfigQueryApi;
     private final AgentMentorConfigService agentMentorConfigService;
+    private final ComplianceConfigService complianceConfigService;
+    private final LegalDocumentService legalDocumentService;
 
     @GetMapping("/config")
     public Result<PublicConfigVO> getPublicConfig() {
@@ -71,6 +77,13 @@ public class H5PublicConfigController {
                 sysConfigQueryApi.getDecimal("first_recharge_loss_back_turnover_multiplier", BigDecimal.ONE)
         );
         AgentMentorConfigDTO agentMentor = agentMentorConfigService.getConfig();
+        ComplianceConfigDTO cc = complianceConfigService.getConfig();
+        CompliancePublicConfig compliance = new CompliancePublicConfig(
+                cc.getRequireAgeTerms(),
+                cc.getEnableCookieBanner(),
+                cc.getEnableResponsibleGaming(),
+                cc.getRequireKycForWithdraw()
+        );
 
         return Result.ok(new PublicConfigVO(
                 bundle.brand().siteName(),
@@ -91,8 +104,16 @@ public class H5PublicConfigController {
                 i18nBundles,
                 bundle.homeLayout(),
                 firstLossBack,
-                agentMentor
+                agentMentor,
+                compliance
         ));
+    }
+
+    @GetMapping("/legal-docs")
+    public Result<List<LegalDocumentVO>> getPublicLegalDocs(
+            @RequestParam(name = "docType", required = false) String docType,
+            @RequestParam(name = "locale", required = false, defaultValue = "zh-CN") String locale) {
+        return Result.ok(legalDocumentService.listPublicDocuments(docType, locale));
     }
 
     @GetMapping(value = "/manifest.webmanifest", produces = "application/manifest+json;charset=UTF-8")
@@ -159,6 +180,14 @@ public class H5PublicConfigController {
     ) {
     }
 
+    public record CompliancePublicConfig(
+            Boolean requireAgeTerms,
+            Boolean enableCookieBanner,
+            Boolean enableResponsibleGaming,
+            Boolean requireKycForWithdraw
+    ) {
+    }
+
     public record PublicConfigVO(
             String siteName,
             BigDecimal minWithdrawAmount,
@@ -178,7 +207,8 @@ public class H5PublicConfigController {
             Map<String, Map<String, String>> i18nBundles,
             List<SiteConfigBundleVO.HomeSectionConfig> homeLayout,
             FirstLossBackPublicConfig firstLossBack,
-            AgentMentorConfigDTO agentMentor
+            AgentMentorConfigDTO agentMentor,
+            CompliancePublicConfig compliance
     ) {
     }
 }

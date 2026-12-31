@@ -65,6 +65,7 @@ public class MemberService implements MemberQueryApi {
     private final MemberAgentRelationMapper memberAgentRelationMapper;
     private final MemberGroupMapper memberGroupMapper;
     private final MemberRiskService memberRiskService;
+    private final MemberComplianceService memberComplianceService;
     private final WalletQueryApi walletQueryApi;
     private final SysConfigQueryApi sysConfigQueryApi;
     private final PlatformTransactionManager transactionManager;
@@ -520,6 +521,21 @@ public class MemberService implements MemberQueryApi {
         return memberRiskService.isBlacklisted(userId, blockType);
     }
 
+    @Override
+    public void checkDepositAllowed(Long userId, java.math.BigDecimal amount) {
+        memberComplianceService.checkDepositAllowed(userId, amount);
+    }
+
+    @Override
+    public void checkBetAllowed(Long userId) {
+        memberComplianceService.checkBetAllowed(userId);
+    }
+
+    @Override
+    public void checkWithdrawKycAllowed(Long userId) {
+        memberComplianceService.checkWithdrawKycAllowed(userId);
+    }
+
     public List<AdminBankCardVO> listAdminBankCards(Long userId) {
         requireMember(userId);
         return memberBankCardMapper.selectList(
@@ -623,6 +639,7 @@ public class MemberService implements MemberQueryApi {
         vo.setEmail(user.getEmail());
         vo.setPhone(user.getPhone());
         vo.setTotpEnabled(user.getTotpEnabled() != null && user.getTotpEnabled() == 1);
+        vo.setKycStatus(StringUtils.hasText(user.getKycStatus()) ? user.getKycStatus() : "UNSUBMITTED");
         vo.setGroupId(user.getGroupId() != null ? user.getGroupId() : 1L);
         return vo;
     }

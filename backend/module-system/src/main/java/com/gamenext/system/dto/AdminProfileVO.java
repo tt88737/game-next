@@ -12,7 +12,10 @@ public class AdminProfileVO {
     private String username;
     private String nickname;
     private List<String> roles;
+    private List<String> roleCodes;
     private Boolean totpBound;
     private Boolean totpEnabled;
+    private Boolean require2faHighRisk;
+    private Boolean highRiskRoleWithout2fa;
     private LocalDateTime createTime;
 }

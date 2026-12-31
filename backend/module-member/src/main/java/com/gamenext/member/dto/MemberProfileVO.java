@@ -21,6 +21,7 @@ public class MemberProfileVO {
     private Boolean totpEnabled;
     private Integer status;
     private Integer isTest;
+    private String kycStatus;
     private Long groupId;
     private String groupName;
     private LocalDateTime createTime;

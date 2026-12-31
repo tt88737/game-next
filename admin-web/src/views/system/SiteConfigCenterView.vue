@@ -24,8 +24,10 @@ import {
   type ThemePreset,
   type WithdrawTypeCode
 } from '@/api/siteConfig'
+import { fetchComplianceConfig, saveComplianceConfig } from '@/api/system'
 import { useAuthStore } from '@/stores/auth'
 import { useSiteBrandStore } from '@/stores/siteBrand'
+import type { ComplianceConfig } from '@/types/api'
 import { formatDateTimeInSiteTz, getTimezoneBadge } from '@/utils/datetime'
 
 const router = useRouter()
@@ -43,6 +45,21 @@ const rechargeChipsText = ref('100,500,1000,5000,10000')
 const betChipsText = ref('1,10,100,1000')
 
 const canEdit = computed(() => authStore.hasPermission('system:site-config:edit'))
+const canEditCompliance = computed(
+  () =>
+    authStore.hasPermission('system:config:edit') ||
+    authStore.hasPermission('system:site-config:edit')
+)
+
+const complianceLoading = ref(false)
+const complianceSaving = ref(false)
+const complianceForm = reactive<ComplianceConfig>({
+  adminRequire2faHighRisk: false,
+  requireAgeTerms: false,
+  enableCookieBanner: true,
+  enableResponsibleGaming: true,
+  requireKycForWithdraw: false
+})
 
 const form = reactive<SiteConfigBundle>({
   brand: {
@@ -384,10 +401,56 @@ async function handleImageUpload(
   }
 }
 
+async function loadCompliance(): Promise<void> {
+  complianceLoading.value = true
+  try {
+    const cfg = await fetchComplianceConfig()
+    if (cfg) {
+      complianceForm.adminRequire2faHighRisk = Boolean(cfg.adminRequire2faHighRisk)
+      complianceForm.requireAgeTerms = Boolean(cfg.requireAgeTerms)
+      complianceForm.enableCookieBanner = Boolean(cfg.enableCookieBanner)
+      complianceForm.enableResponsibleGaming = Boolean(cfg.enableResponsibleGaming)
+      complianceForm.requireKycForWithdraw = Boolean(cfg.requireKycForWithdraw)
+    }
+  } catch {
+    // 静默忽略，避免阻塞主配置中心
+  } finally {
+    complianceLoading.value = false
+  }
+}
+
+async function handleSaveCompliance(): Promise<void> {
+  complianceSaving.value = true
+  try {
+    const payload: ComplianceConfig = {
+      adminRequire2faHighRisk: Boolean(complianceForm.adminRequire2faHighRisk),
+      requireAgeTerms: Boolean(complianceForm.requireAgeTerms),
+      enableCookieBanner: Boolean(complianceForm.enableCookieBanner),
+      enableResponsibleGaming: Boolean(complianceForm.enableResponsibleGaming),
+      requireKycForWithdraw: Boolean(complianceForm.requireKycForWithdraw)
+    }
+    const saved = await saveComplianceConfig(payload)
+    if (saved) {
+      complianceForm.adminRequire2faHighRisk = Boolean(saved.adminRequire2faHighRisk)
+      complianceForm.requireAgeTerms = Boolean(saved.requireAgeTerms)
+      complianceForm.enableCookieBanner = Boolean(saved.enableCookieBanner)
+      complianceForm.enableResponsibleGaming = Boolean(saved.enableResponsibleGaming)
+      complianceForm.requireKycForWithdraw = Boolean(saved.requireKycForWithdraw)
+    }
+    ElMessage.success('安全与合规开关已保存生效')
+  } finally {
+    complianceSaving.value = false
+  }
+}
+
 async function loadAll(): Promise<void> {
   loading.value = true
   try {
-    const [cfg, cl] = await Promise.all([getSiteConfig(), getSiteSetupChecklist()])
+    const [cfg, cl] = await Promise.all([
+      getSiteConfig(),
+      getSiteSetupChecklist(),
+      loadCompliance()
+    ])
     applyBundle(cfg)
     checklist.value = cl
   } finally {
@@ -1050,6 +1113,133 @@ onMounted(() => {
               </div>
             </div>
           </el-tab-pane>
+          <!-- Tab 7: 安全与合规开关（Spec 53） -->
+          <el-tab-pane label="安全与合规开关" name="compliance">
+            <div v-loading="complianceLoading" class="pt-2 space-y-4">
+              <el-alert
+                type="warning"
+                :closable="false"
+                show-icon
+                title="此区块独立存储于系统参数（GET/PUT /admin/system/compliance-config），修改后立即生效并写入审计快照。"
+              />
+
+              <div class="grid grid-cols-1 gap-3">
+                <div class="flex items-center justify-between gap-4 rounded-lg border border-slate-200 px-4 py-3">
+                  <div>
+                    <div class="text-sm font-medium text-slate-800">
+                      高危角色操作强制 Google 2FA
+                      <el-tag size="small" type="danger" effect="plain" class="ml-1.5">
+                        admin_require_2fa_high_risk
+                      </el-tag>
+                    </div>
+                    <div class="mt-0.5 text-xs text-slate-500">
+                      开启后，未启用 2FA 的高危管理员在仪表盘/个人中心显示红色强制警示，配置回滚必须校验 6 位动态码。
+                    </div>
+                  </div>
+                  <el-switch
+                    v-model="complianceForm.adminRequire2faHighRisk"
+                    :disabled="!canEditCompliance"
+                  />
+                </div>
+
+                <div class="flex items-center justify-between gap-4 rounded-lg border border-slate-200 px-4 py-3">
+                  <div>
+                    <div class="text-sm font-medium text-slate-800">
+                      注册强制勾选 18+ 与法律协议
+                      <el-tag size="small" type="info" effect="plain" class="ml-1.5">
+                        compliance_require_age_terms
+                      </el-tag>
+                    </div>
+                    <div class="mt-0.5 text-xs text-slate-500">
+                      开启后，C 端新用户注册必须显式勾选已满 18 周岁并同意《服务条款》与《隐私政策》，否则服务端拦截。
+                    </div>
+                  </div>
+                  <el-switch
+                    v-model="complianceForm.requireAgeTerms"
+                    :disabled="!canEditCompliance"
+                  />
+                </div>
+
+                <div class="flex items-center justify-between gap-4 rounded-lg border border-slate-200 px-4 py-3">
+                  <div>
+                    <div class="text-sm font-medium text-slate-800">
+                      显示 Cookie 隐私同意横幅
+                      <el-tag size="small" type="info" effect="plain" class="ml-1.5">
+                        compliance_enable_cookie_banner
+                      </el-tag>
+                    </div>
+                    <div class="mt-0.5 text-xs text-slate-500">
+                      控制 C 端首次访问时是否展示轻量 Cookie 偏好同意条，符合 GDPR / 海外基础合规披露要求。
+                    </div>
+                  </div>
+                  <el-switch
+                    v-model="complianceForm.enableCookieBanner"
+                    :disabled="!canEditCompliance"
+                  />
+                </div>
+
+                <div class="flex items-center justify-between gap-4 rounded-lg border border-slate-200 px-4 py-3">
+                  <div>
+                    <div class="text-sm font-medium text-slate-800">
+                      启用负责任博彩限额与冷静期拦截
+                      <el-tag size="small" type="warning" effect="plain" class="ml-1.5">
+                        compliance_enable_responsible_gaming
+                      </el-tag>
+                    </div>
+                    <div class="mt-0.5 text-xs text-slate-500">
+                      开启后，服务端在充值、彩票投注及三方真实游戏启动/下注时强制执行充值限额、净亏损限额与冷静期/自我排除校验。
+                    </div>
+                  </div>
+                  <el-switch
+                    v-model="complianceForm.enableResponsibleGaming"
+                    :disabled="!canEditCompliance"
+                  />
+                </div>
+
+                <div class="flex items-center justify-between gap-4 rounded-lg border border-slate-200 px-4 py-3">
+                  <div>
+                    <div class="text-sm font-medium text-slate-800">
+                      提现前强制完成 KYC 实名认证
+                      <el-tag size="small" type="danger" effect="plain" class="ml-1.5">
+                        compliance_require_kyc_for_withdraw
+                      </el-tag>
+                    </div>
+                    <div class="mt-0.5 text-xs text-slate-500">
+                      开启后，未通过 KYC 实名审核的会员发起提现申请时将被服务端拦截（错误码 40001）。
+                    </div>
+                  </div>
+                  <el-switch
+                    v-model="complianceForm.requireKycForWithdraw"
+                    :disabled="!canEditCompliance"
+                  />
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <div class="flex items-center gap-2 text-xs text-slate-500">
+                  <span>配套管理入口：</span>
+                  <el-button link type="primary" size="small" @click="router.push('/ops/legal-docs')">
+                    动态法律协议
+                  </el-button>
+                  <el-button link type="primary" size="small" @click="router.push('/member/kyc')">
+                    KYC 实名审核
+                  </el-button>
+                  <el-button link type="primary" size="small" @click="router.push('/system/audit-logs')">
+                    审计快照与回滚
+                  </el-button>
+                </div>
+                <el-button
+                  type="primary"
+                  :icon="Check"
+                  :loading="complianceSaving"
+                  :disabled="!canEditCompliance"
+                  @click="handleSaveCompliance"
+                >
+                  保存安全与合规开关
+                </el-button>
+              </div>
+            </div>
+          </el-tab-pane>
         </el-tabs>
       </div>
 
@@ -1199,6 +1389,17 @@ onMounted(() => {
     <div class="fixed bottom-0 left-0 right-0 z-20 flex items-center justify-end gap-3 border-t border-slate-200 bg-white/95 px-6 py-3 backdrop-blur">
       <el-button :icon="Refresh" @click="loadAll">恢复并刷新</el-button>
       <el-button
+        v-if="activeTab === 'compliance'"
+        type="primary"
+        :icon="Check"
+        :loading="complianceSaving"
+        :disabled="!canEditCompliance"
+        @click="handleSaveCompliance"
+      >
+        保存安全与合规开关
+      </el-button>
+      <el-button
+        v-else
         type="primary"
         :icon="Check"
         :loading="saving"

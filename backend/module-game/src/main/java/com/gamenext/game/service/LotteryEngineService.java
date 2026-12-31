@@ -238,6 +238,7 @@ public class LotteryEngineService {
         Long userId = SecurityUtils.getCurrentUserId();
         memberQueryApi.getRequiredActiveMember(userId);
         memberQueryApi.checkNotBlacklisted(userId, "BETTING", "您已被限制投注，请联系客服");
+        memberQueryApi.checkBetAllowed(userId);
 
         String roomCode = req.getRoomCode().trim();
         String issueNo = req.getIssueNo().trim();

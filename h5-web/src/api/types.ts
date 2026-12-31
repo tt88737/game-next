@@ -12,6 +12,10 @@ export interface RegisterPayload {
   nickname?: string;
   inviteCode?: string;
   areaCode?: string;
+  acceptTerms?: boolean;
+  termsVersion?: string;
+  privacyVersion?: string;
+  locale?: string;
 }
 
 /** 登录/注册响应 */
@@ -31,6 +35,7 @@ export interface MemberProfile {
   phone?: string | null;
   email?: string | null;
   totpEnabled?: boolean;
+  kycStatus?: KycStatus;
   status: number;
   createTime: string;
 }
@@ -1625,4 +1630,100 @@ export interface LandingClickResp {
   ok?: boolean;
   targetUrl?: string;
   clickCount?: number;
+}
+
+/* ==================== Spec 53：海外合规与负责任博彩 ==================== */
+
+export type LegalDocType = 'TERMS' | 'PRIVACY' | 'RESPONSIBLE_GAMING' | 'COOKIE';
+
+/** 动态法律协议文档 */
+export interface LegalDocItem {
+  id?: string | number;
+  docType: LegalDocType;
+  locale: string;
+  version: string;
+  title: string;
+  contentMd: string;
+  contentHtml?: string | null;
+  requireReconsent?: boolean | number;
+  published?: boolean | number;
+  updateTime?: string;
+}
+
+/** 协议签署确认请求 */
+export interface LegalConsentPayload {
+  docType: LegalDocType;
+  version: string;
+}
+
+/** 待生效放宽限额单项 */
+export interface ResponsibleGamingPendingLimitItem {
+  value: string | number;
+  effectiveAt: string;
+}
+
+export type ResponsibleGamingPendingLimitKey =
+  | 'dailyDepositLimit'
+  | 'weeklyDepositLimit'
+  | 'monthlyDepositLimit'
+  | 'dailyLossLimit';
+
+/** 待生效放宽限额配置（对齐后端 Map<fieldName, { value, effectiveAt }>） */
+export type ResponsibleGamingPendingLimits = Partial<
+  Record<ResponsibleGamingPendingLimitKey, ResponsibleGamingPendingLimitItem>
+>;
+
+/** 负责任博彩配置与状态 */
+export interface ResponsibleGamingInfo {
+  userId?: string | number;
+  enabled?: boolean;
+  restricted?: boolean;
+  dailyDepositLimit?: string | number | null;
+  weeklyDepositLimit?: string | number | null;
+  monthlyDepositLimit?: string | number | null;
+  dailyLossLimit?: string | number | null;
+  coolingOffUntil?: string | null;
+  selfExcludedUntil?: string | null;
+  pendingLimits?: ResponsibleGamingPendingLimits | null;
+  pendingLimitsJson?: string | null;
+  updateTime?: string | null;
+}
+
+/** 保存负责任博彩设置请求 */
+export interface SaveResponsibleGamingPayload {
+  dailyDepositLimit?: string | number | null;
+  weeklyDepositLimit?: string | number | null;
+  monthlyDepositLimit?: string | number | null;
+  dailyLossLimit?: string | number | null;
+  coolingOffHours?: number | null;
+  selfExcludeDays?: number | null;
+}
+
+export type KycStatus = 'UNSUBMITTED' | 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export type KycIdType = 'ID_CARD' | 'PASSPORT' | 'DRIVER_LICENSE';
+
+/** KYC 实名状态与最新提交记录（仅返脱敏证件号） */
+export interface KycSubmissionInfo {
+  id?: string | number | null;
+  status: KycStatus;
+  realName?: string | null;
+  idType?: KycIdType | string | null;
+  idNumberMasked?: string | null;
+  frontImageUrl?: string | null;
+  backImageUrl?: string | null;
+  selfieUrl?: string | null;
+  rejectReason?: string | null;
+  reviewTime?: string | null;
+  createTime?: string | null;
+}
+
+/** 提交 KYC 实名请求 */
+export interface SubmitKycPayload {
+  realName: string;
+  idType: KycIdType;
+  idNumber: string;
+  frontImageUrl: string;
+  backImageUrl?: string;
+  selfieUrl: string;
 }

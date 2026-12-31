@@ -7,6 +7,7 @@ import com.gamenext.system.dto.*;
 import com.gamenext.system.entity.SysI18nMessage;
 import com.gamenext.system.entity.SysNotifyChannel;
 import com.gamenext.system.entity.SysNotifyLog;
+import com.gamenext.system.service.ComplianceConfigService;
 import com.gamenext.system.service.SiteConfigService;
 import com.gamenext.system.service.SysAreaCodeService;
 import com.gamenext.system.service.SysAuditLogService;
@@ -41,6 +42,7 @@ public class AdminSystemController {
     private final SysNotifyChannelService sysNotifyChannelService;
     private final SysI18nMessageService sysI18nMessageService;
     private final SiteConfigService siteConfigService;
+    private final ComplianceConfigService complianceConfigService;
 
     // ==================== 管理员管理 ====================
 
@@ -227,11 +229,40 @@ public class AdminSystemController {
         return Result.ok(sysAuditLogService.pageAuditLogs(query));
     }
 
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @GetMapping("/audit-logs/{id}/diff")
+    public Result<AuditLogDiffVO> getAuditLogDiff(@PathVariable Long id) {
+        return Result.ok(sysAuditLogService.getDiff(id));
+    }
+
+    @AuditLog(module = "系统管理", action = "回滚高危配置快照")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @PostMapping("/audit-logs/{id}/rollback")
+    public Result<AuditLogRollbackRespVO> rollbackAuditLog(@PathVariable Long id,
+                                                           @Valid @RequestBody AuditLogRollbackReq req) {
+        return Result.ok(sysAuditLogService.rollback(id, req));
+    }
+
     @AuditLog(module = "系统管理", action = "导出操作审计日志CSV")
     @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/audit-logs/export")
     public void exportAuditLogs(SysAuditLogPageQuery query, HttpServletResponse response) throws IOException {
         sysAuditLogService.exportCsv(query, response);
+    }
+
+    // ==================== 安全与海外合规开关（Spec 53） ====================
+
+    @PreAuthorize("@perm.has('system:config:edit') or hasRole('SUPER_ADMIN')")
+    @GetMapping("/compliance-config")
+    public Result<ComplianceConfigDTO> getComplianceConfig() {
+        return Result.ok(complianceConfigService.getConfig());
+    }
+
+    @AuditLog(module = "系统管理", action = "更新安全与海外合规开关")
+    @PreAuthorize("@perm.has('system:config:edit') or hasRole('SUPER_ADMIN')")
+    @PutMapping("/compliance-config")
+    public Result<ComplianceConfigDTO> updateComplianceConfig(@RequestBody ComplianceConfigDTO req) {
+        return Result.ok(complianceConfigService.updateConfig(req));
     }
 
     // ==================== 国际区号配置 ====================

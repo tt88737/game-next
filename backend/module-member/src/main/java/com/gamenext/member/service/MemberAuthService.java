@@ -3,6 +3,7 @@ package com.gamenext.member.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.gamenext.common.api.LegalConsentApi;
 import com.gamenext.common.api.SysConfigQueryApi;
 import com.gamenext.common.api.WalletInitApi;
 import com.gamenext.common.exception.BizException;
@@ -72,6 +73,7 @@ public class MemberAuthService {
     private final MemberRiskService memberRiskService;
     private final OtpService otpService;
     private final SysConfigQueryApi sysConfigQueryApi;
+    private final LegalConsentApi legalConsentApi;
     private final ObjectMapper objectMapper;
     private final ObjectProvider<StringRedisTemplate> stringRedisTemplateProvider;
 
@@ -97,6 +99,11 @@ public class MemberAuthService {
         checkRegisterIpRateLimit(clientIp);
         String account = req.getAccount().trim();
         validateRegisterFeaturePolicy(account, req.getInviteCode());
+        String requireAgeTermsRaw = sysConfigQueryApi.getString("compliance_require_age_terms", "0");
+        boolean requireAgeTerms = "1".equals(requireAgeTermsRaw) || "true".equalsIgnoreCase(requireAgeTermsRaw);
+        if (requireAgeTerms && !Boolean.TRUE.equals(req.getAcceptTerms())) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "请确认已年满 18 周岁并同意服务条款与隐私政策");
+        }
         Long count = memberUserMapper.selectCount(
                 new LambdaQueryWrapper<MemberUser>().eq(MemberUser::getAccount, account)
         );
@@ -146,6 +153,22 @@ public class MemberAuthService {
 
         String effectiveFp = StringUtils.hasText(deviceFp) ? deviceFp : req.getDeviceFp();
         memberRiskService.recordLoginSuccess(user.getId(), user.getAccount(), clientIp, userAgent, effectiveFp);
+
+        if (Boolean.TRUE.equals(req.getAcceptTerms())) {
+            String reqLocale = StringUtils.hasText(req.getLocale()) ? req.getLocale().trim() : "zh-CN";
+            String termsVer = StringUtils.hasText(req.getTermsVersion())
+                    ? req.getTermsVersion().trim()
+                    : legalConsentApi.getPublishedVersion("TERMS", reqLocale);
+            String privacyVer = StringUtils.hasText(req.getPrivacyVersion())
+                    ? req.getPrivacyVersion().trim()
+                    : legalConsentApi.getPublishedVersion("PRIVACY", reqLocale);
+            if (StringUtils.hasText(termsVer)) {
+                legalConsentApi.recordConsent(user.getId(), "TERMS", termsVer, clientIp);
+            }
+            if (StringUtils.hasText(privacyVer)) {
+                legalConsentApi.recordConsent(user.getId(), "PRIVACY", privacyVer, clientIp);
+            }
+        }
 
         String token = jwtTokenProvider.generateToken(
                 new LoginUser(user.getId(), user.getAccount(), LoginUser.TYPE_H5, List.of("MEMBER"))

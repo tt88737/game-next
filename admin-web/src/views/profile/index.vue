@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { CopyDocument, Key, Lock, Refresh, User } from '@element-plus/icons-vue'
 import { ElMessage, type FormInstance, type FormRules, type InputInstance } from 'element-plus'
 import {
@@ -15,10 +16,13 @@ import { useAuthStore } from '@/stores/auth'
 import type { AdminProfileRecord } from '@/types/api'
 import { formatDateTime } from '@/utils/format'
 
+const route = useRoute()
 const authStore = useAuthStore()
 
 const loading = ref(false)
 const profile = ref<AdminProfileRecord | null>(null)
+const totpCardRef = ref<HTMLElement | null>(null)
+const totpHighlighted = ref(false)
 
 // 基本资料表单
 const profileFormRef = ref<FormInstance>()
@@ -76,6 +80,17 @@ const totpBindState = reactive({
 
 const isTotpBound = computed(() => Boolean(profile.value?.totpBound))
 const isTotpEnabled = computed(() => Boolean(profile.value?.totpEnabled))
+const show2faWarningBanner = computed(() => Boolean(profile.value?.highRiskRoleWithout2fa))
+const is2faForceRequired = computed(() => Boolean(profile.value?.require2faHighRisk))
+const twoFaWarningTitle = computed(() => {
+  const statusText = isTotpBound.value
+    ? '您已绑定 Google 2FA 但尚未启用'
+    : '您当前账号尚未绑定 Google 2FA'
+  if (is2faForceRequired.value) {
+    return `高危安全强制要求：${statusText}，系统已开启强制 2FA，请立即完成设置`
+  }
+  return `安全加固提醒：${statusText}，您拥有高危管理角色，强烈建议立即开启二步验证`
+})
 const displayRoles = computed(() => {
   const roles = profile.value?.roles
   if (Array.isArray(roles) && roles.length > 0) {
@@ -205,13 +220,46 @@ async function handleEnableMyTotp(): Promise<void> {
   }
 }
 
-onMounted(() => {
-  void loadProfile()
+async function scrollToTotpAnchor(): Promise<void> {
+  if (route.hash !== '#totp') {
+    return
+  }
+  await nextTick()
+  const el = document.getElementById('totp') || totpCardRef.value
+  if (el) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    totpHighlighted.value = true
+  }
+}
+
+watch(
+  () => route.hash,
+  () => {
+    void scrollToTotpAnchor()
+  }
+)
+
+onMounted(async () => {
+  await loadProfile()
+  await scrollToTotpAnchor()
 })
 </script>
 
 <template>
   <div v-loading="loading" class="profile-page space-y-5">
+    <el-alert
+      v-if="show2faWarningBanner"
+      :type="is2faForceRequired ? 'error' : 'warning'"
+      show-icon
+      :closable="false"
+      :title="twoFaWarningTitle"
+      :description="
+        isTotpBound
+          ? '请在下方「Google 二步验证（2FA）」卡片打开「启用状态」开关即可生效。'
+          : '请点击下方「绑定 2FA」按钮，使用 Google Authenticator 扫码并完成验证。'
+      "
+    />
+
     <!-- 顶部账号概览 -->
     <el-card shadow="never" class="profile-card">
       <template #header>
@@ -338,7 +386,8 @@ onMounted(() => {
     </el-row>
 
     <!-- Google 二步验证 -->
-    <el-card shadow="never" class="profile-card">
+    <div id="totp" ref="totpCardRef" :class="{ 'totp-anchor-highlight': totpHighlighted }">
+      <el-card shadow="never" class="profile-card">
       <template #header>
         <div class="flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-100">
           <el-icon class="text-amber-500"><Key /></el-icon>
@@ -379,7 +428,8 @@ onMounted(() => {
           </el-button>
         </div>
       </div>
-    </el-card>
+      </el-card>
+    </div>
 
     <!-- 绑定 Google 二步验证弹窗 -->
     <el-dialog
@@ -470,5 +520,11 @@ onMounted(() => {
 .totp-secret-code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   letter-spacing: 0.5px;
+}
+
+.totp-anchor-highlight {
+  border-radius: 8px;
+  box-shadow: 0 0 0 2px #f59e0b, 0 0 20px rgba(245, 158, 11, 0.25);
+  transition: box-shadow 0.3s ease;
 }
 </style>

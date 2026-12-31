@@ -129,6 +129,18 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '个人中心', requiresAuth: true, showTabbar: true },
   },
   {
+    path: '/responsible-gaming',
+    name: 'ResponsibleGaming',
+    component: () => import('@/pages/compliance/ResponsibleGamingPage.vue'),
+    meta: { title: '负责任博彩', requiresAuth: true, showTabbar: false },
+  },
+  {
+    path: '/kyc',
+    name: 'Kyc',
+    component: () => import('@/pages/compliance/KycPage.vue'),
+    meta: { title: 'KYC 实名认证', requiresAuth: true, showTabbar: false },
+  },
+  {
     path: '/:pathMatch(.*)*',
     redirect: '/home',
   },
@@ -155,16 +167,17 @@ router.beforeEach(async (to) => {
   }
 
   // 白标功能开关直达路由守卫（等待首屏配置拉取完成，避免冷启动竞态放行）
-  const GUARDED_PATHS = ['/safe', '/mall', '/lottery', '/game/play', '/promotion'];
+  const GUARDED_PATHS = ['/safe', '/mall', '/lottery', '/game/play', '/promotion', '/responsible-gaming'];
   if (GUARDED_PATHS.includes(to.path)) {
     await refreshPublicConfig();
-    const { features } = usePublicConfig();
+    const { features, compliance } = usePublicConfig();
     const routeGuardMap: Record<string, boolean> = {
       '/safe': features.value.enableSafe,
       '/mall': features.value.enableMall,
       '/lottery': features.value.enableLottery,
       '/game/play': features.value.enableThirdGames,
       '/promotion': features.value.enableAgentApply,
+      '/responsible-gaming': compliance.value.enableResponsibleGaming,
     };
     if (routeGuardMap[to.path] === false) {
       showToast('当前站点未开启该功能模块');

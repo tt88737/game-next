@@ -89,6 +89,7 @@ public class FinanceRechargeService {
         }
 
         BigDecimal amount = req.getAmount().setScale(4, RoundingMode.HALF_UP);
+        memberQueryApi.checkDepositAllowed(userId, amount);
         FinancePayChannel matchedChannel = payChannelService.findByNameOrCode(channelKey);
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         if (matchedChannel != null) {

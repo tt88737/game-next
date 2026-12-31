@@ -7,6 +7,7 @@ import type {
   CreateReplenishmentParams,
   CreateSiteMessageParams,
   DomainHealthCheckResult,
+  LegalDocumentRecord,
   OpsAppDownloadRecord,
   OpsBannerRecord,
   OpsChannelRecord,
@@ -27,6 +28,7 @@ import type {
   ReplyFeedbackParams,
   ReplyWorkOrderParams,
   SaveHelpArticleParams,
+  SaveLegalDocumentParams,
   SaveOpsAppDownloadParams,
   SaveOpsBannerParams,
   SaveOpsChannelParams,
@@ -702,6 +704,40 @@ export function updateAgentMentorConfig(
 ): Promise<AgentMentorConfig | void> {
   return http.put<AgentMentorConfig | void, AgentMentorConfig>(
     '/admin/ops/agent-mentor-config',
+    data,
+    { noMutationReplay: true }
+  )
+}
+
+/**
+ * ==================== Spec 53：动态多语言法律协议管理 ====================
+ */
+
+export interface LegalDocQuery {
+  docType?: string
+  locale?: string
+}
+
+/**
+ * 查询动态法律协议列表
+ */
+export function fetchLegalDocs(
+  params?: LegalDocQuery
+): Promise<LegalDocumentRecord[] | PageResult<LegalDocumentRecord>> {
+  return http.get<LegalDocumentRecord[] | PageResult<LegalDocumentRecord>>(
+    '/admin/ops/legal-docs',
+    { params }
+  )
+}
+
+/**
+ * 保存或发布动态法律协议
+ */
+export function saveLegalDoc(
+  data: SaveLegalDocumentParams
+): Promise<LegalDocumentRecord | void> {
+  return http.put<LegalDocumentRecord | void, SaveLegalDocumentParams>(
+    '/admin/ops/legal-docs',
     data,
     { noMutationReplay: true }
   )

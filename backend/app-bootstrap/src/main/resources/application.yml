@@ -31,3 +31,6 @@ game-next:
   game:
     seamless:
       allow-empty-callback-secret: ${ALLOW_EMPTY_CALLBACK_SECRET:false}
+  kyc:
+    # 生产环境务必通过环境变量 KYC_HASH_PEPPER 覆盖，代码内fallback仅限开发/测试联调
+    hash-pepper: ${KYC_HASH_PEPPER:}

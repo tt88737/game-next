@@ -2,13 +2,19 @@ package com.gamenext.member.controller;
 
 import com.gamenext.common.result.Result;
 import com.gamenext.member.dto.*;
+import com.gamenext.member.service.MemberComplianceService;
 import com.gamenext.member.service.MemberService;
 import com.gamenext.member.service.OtpService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.Resource;
+import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/h5/member")
@@ -16,6 +22,7 @@ import org.springframework.web.bind.annotation.*;
 public class H5MemberController {
 
     private final MemberService memberService;
+    private final MemberComplianceService memberComplianceService;
     private final OtpService otpService;
 
     @PostMapping("/send-otp")
@@ -77,5 +84,39 @@ public class H5MemberController {
     public Result<Void> disableTotp(@Valid @RequestBody TotpCodeReq req) {
         memberService.disableTotp(req);
         return Result.ok();
+    }
+
+    // ==================== 负责任博彩自助工具（Spec 53） ====================
+
+    @GetMapping("/responsible-gaming")
+    public Result<ResponsibleGamingVO> getResponsibleGaming() {
+        return Result.ok(memberComplianceService.getMyResponsibleGaming());
+    }
+
+    @PutMapping("/responsible-gaming")
+    public Result<ResponsibleGamingVO> updateResponsibleGaming(@Valid @RequestBody ResponsibleGamingUpdateReq req) {
+        return Result.ok(memberComplianceService.updateMyResponsibleGaming(req));
+    }
+
+    // ==================== KYC 实名认证（Spec 53） ====================
+
+    @PostMapping("/kyc/upload")
+    public Result<Map<String, String>> uploadKycFile(@RequestParam("file") MultipartFile file) {
+        return Result.ok(memberComplianceService.uploadKycImage(file));
+    }
+
+    @GetMapping("/kyc/file")
+    public ResponseEntity<Resource> readKycFile(@RequestParam("path") String path) {
+        return memberComplianceService.readKycFile(path, false);
+    }
+
+    @GetMapping("/kyc")
+    public Result<KycSubmissionVO> getMyKyc() {
+        return Result.ok(memberComplianceService.getMyLatestKyc());
+    }
+
+    @PostMapping("/kyc/submit")
+    public Result<KycSubmissionVO> submitKyc(@Valid @RequestBody KycSubmitReq req) {
+        return Result.ok(memberComplianceService.submitKyc(req));
     }
 }

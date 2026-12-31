@@ -159,6 +159,33 @@
           @click="openSecurityPopup('avatar')"
         />
         <van-cell
+          v-if="compliance.enableResponsibleGaming"
+          :title="t('rg.navTitle')"
+          icon="shield-o"
+          is-link
+          :value="t('rg.entryValue')"
+          @click="goPage('/responsible-gaming')"
+        />
+        <van-cell
+          :title="t('kyc.navTitle')"
+          icon="idcard"
+          is-link
+          @click="goPage('/kyc')"
+        >
+          <template #value>
+            <van-tag :type="kycStatusTagType" round plain>
+              {{ kycStatusLabel }}
+            </van-tag>
+          </template>
+        </van-cell>
+        <van-cell
+          :title="t('compliance.legalTitle')"
+          icon="description"
+          is-link
+          :value="t('compliance.entryValue')"
+          @click="openLegalCenter"
+        />
+        <van-cell
           :title="t('profile.messagesTitle')"
           icon="envelop-o"
           is-link
@@ -682,6 +709,12 @@
       v-model:show="customerServiceVisible"
       :fallback-url="serviceUrl"
     />
+
+    <legal-doc-popup
+      v-model:show="legalCenterVisible"
+      doc-type="TERMS"
+      allow-switch
+    />
   </div>
 </template>
 
@@ -691,12 +724,14 @@ import { useRoute, useRouter } from 'vue-router';
 import { showConfirmDialog, showSuccessToast, showToast } from 'vant';
 import { authApi } from '@/api/auth';
 import { commonApi } from '@/api/common';
+import { complianceApi } from '@/api/compliance';
 import { financeApi } from '@/api/finance';
 import { opsApi } from '@/api/ops';
 import type {
   FeedbackItem,
   HelpArticleCategory,
   HelpArticleItem,
+  KycStatus,
   WalletInfo,
 } from '@/api/types';
 import { usePublicConfig } from '@/shared/config/publicConfig';
@@ -704,6 +739,7 @@ import { useI18n } from '@/shared/i18n';
 import { hapticLight } from '@/shared/native/capacitorBridge';
 import { usePwaInstall } from '@/shared/pwa/usePwaInstall';
 import AppSkeleton from '@/shared/ui/AppSkeleton.vue';
+import LegalDocPopup from '@/shared/ui/LegalDocPopup.vue';
 import WalletSummaryCard from '@/shared/ui/WalletSummaryCard.vue';
 import { formatDateTime } from '@/shared/utils/format';
 import { useAuthStore } from '@/stores/auth';
@@ -714,7 +750,7 @@ import CustomerServicePopup from '@/components/CustomerServicePopup.vue';
 const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
-const { serviceUrl, apkDownloadUrl, features, refreshPublicConfig } = usePublicConfig();
+const { serviceUrl, apkDownloadUrl, features, compliance, refreshPublicConfig } = usePublicConfig();
 const { currentLocaleShortLabel, toggleLocale, t } = useI18n();
 const { isNativeApp, isInstalled, triggerPwaInstall } = usePwaInstall();
 
@@ -728,6 +764,29 @@ const wallet = ref<WalletInfo | null>(null);
 const loading = ref(false);
 const initialLoading = ref(true);
 const refreshing = ref(false);
+const legalCenterVisible = ref(false);
+const kycStatus = ref<KycStatus>('UNSUBMITTED');
+
+const kycStatusLabel = computed(() => {
+  const s = kycStatus.value;
+  if (s === 'APPROVED') return t('kyc.statusApproved');
+  if (s === 'PENDING') return t('kyc.statusPending');
+  if (s === 'REJECTED') return t('kyc.statusRejected');
+  return t('kyc.statusUnsubmitted');
+});
+
+const kycStatusTagType = computed<'success' | 'warning' | 'danger' | 'default'>(() => {
+  const s = kycStatus.value;
+  if (s === 'APPROVED') return 'success';
+  if (s === 'PENDING') return 'warning';
+  if (s === 'REJECTED') return 'danger';
+  return 'default';
+});
+
+function openLegalCenter(): void {
+  void hapticLight();
+  legalCenterVisible.value = true;
+}
 
 const profile = computed(() => authStore.profile);
 const securitySummaryText = computed(() =>
@@ -1051,6 +1110,18 @@ async function loadAll(): Promise<void> {
       authStore.fetchProfile(),
       financeApi.getWallet(),
       refreshPublicConfig(),
+      complianceApi
+        .getKycStatus()
+        .then((res) => {
+          if (epochSnapshot === authStore.sessionEpoch && res?.status) {
+            kycStatus.value = res.status;
+          }
+        })
+        .catch(() => {
+          if (epochSnapshot === authStore.sessionEpoch && authStore.profile?.kycStatus) {
+            kycStatus.value = authStore.profile.kycStatus;
+          }
+        }),
     ]);
     if (epochSnapshot !== authStore.sessionEpoch) return;
     wallet.value = walletData;

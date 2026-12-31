@@ -2,6 +2,11 @@ package com.gamenext.system.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.gamenext.common.audit.AuditSnapshotContext;
+import com.gamenext.common.audit.AuditSnapshotSanitizer;
+import com.gamenext.common.audit.ConfigRollbackHandler;
 import com.gamenext.common.exception.BizException;
 import com.gamenext.common.exception.ErrorCode;
 import com.gamenext.common.result.PageResult;
@@ -17,13 +22,16 @@ import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
-public class SysConfigService {
+public class SysConfigService implements ConfigRollbackHandler {
 
     private static final Set<String> MANAGED_SITE_GROUPS = Set.of(
             "brand", "currency", "theme", "feature", "locale", "storage", "layout"
@@ -43,6 +51,7 @@ public class SysConfigService {
     );
 
     private final SysConfigMapper sysConfigMapper;
+    private final ObjectMapper objectMapper;
 
     public PageResult<SysConfigVO> pageConfigs(SysConfigPageQuery query) {
         String keyword = StringUtils.hasText(query.getKeyword()) ? query.getKeyword().trim() : null;
@@ -93,12 +102,94 @@ public class SysConfigService {
         String newGroup = StringUtils.hasText(req.getConfigGroup()) ? req.getConfigGroup().trim() : "general";
         rejectManagedSiteConfig(config.getConfigKey(), config.getConfigGroup());
         rejectManagedSiteConfig(config.getConfigKey(), newGroup);
+        String beforeJson = snapshotConfig(config);
         config.setConfigName(req.getConfigName().trim());
-        config.setConfigValue(req.getConfigValue().trim());
+        String incomingVal = req.getConfigValue().trim();
+        if (!(AuditSnapshotSanitizer.isSensitiveKey(config.getConfigKey())
+                && AuditSnapshotSanitizer.isMaskedPlaceholder(incomingVal))) {
+            config.setConfigValue(incomingVal);
+        }
         config.setConfigGroup(newGroup);
         config.setRemark(req.getRemark() == null ? "" : req.getRemark().trim());
         config.setUpdateTime(LocalDateTime.now(ZoneOffset.UTC));
         sysConfigMapper.updateById(config);
+        AuditSnapshotContext.record("SYS_CONFIG", String.valueOf(id), beforeJson, snapshotConfig(config));
+    }
+
+    @Override
+    public String targetType() {
+        return "SYS_CONFIG";
+    }
+
+    @Override
+    public String captureSnapshot(String targetId) {
+        Long id = parseId(targetId);
+        SysConfig config = sysConfigMapper.selectById(id);
+        return config == null ? null : snapshotConfig(config);
+    }
+
+    @Override
+    public RollbackResult rollback(String targetId, String beforeJson) {
+        Long id = parseId(targetId);
+        SysConfig config = sysConfigMapper.selectById(id);
+        if (config == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "系统参数不存在");
+        }
+        String currentSnapshot = snapshotConfig(config);
+        List<String> preservedSecretFields = new ArrayList<>();
+        try {
+            JsonNode node = objectMapper.readTree(beforeJson);
+            if (node.hasNonNull("configName")) {
+                config.setConfigName(node.get("configName").asText());
+            }
+            if (node.hasNonNull("configGroup")) {
+                config.setConfigGroup(node.get("configGroup").asText());
+            }
+            if (node.hasNonNull("remark")) {
+                config.setRemark(node.get("remark").asText());
+            }
+            if (node.has("configValue") && !node.get("configValue").isNull()) {
+                String targetVal = node.get("configValue").asText();
+                if (AuditSnapshotSanitizer.isMaskedPlaceholder(targetVal)
+                        || (AuditSnapshotSanitizer.isSensitiveKey(config.getConfigKey()) && AuditSnapshotSanitizer.isMaskedPlaceholder(targetVal))) {
+                    preservedSecretFields.add("configValue");
+                } else {
+                    config.setConfigValue(targetVal);
+                }
+            }
+            config.setUpdateTime(LocalDateTime.now(ZoneOffset.UTC));
+            sysConfigMapper.updateById(config);
+        } catch (BizException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new BizException(ErrorCode.BIZ_ERROR, "解析系统参数快照失败: " + ex.getMessage());
+        }
+        return new RollbackResult(currentSnapshot, snapshotConfig(config), preservedSecretFields);
+    }
+
+    private Long parseId(String targetId) {
+        try {
+            return Long.parseLong(targetId.trim());
+        } catch (Exception ex) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "非法系统参数 ID: " + targetId);
+        }
+    }
+
+    private String snapshotConfig(SysConfig config) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("id", config.getId());
+        map.put("configKey", config.getConfigKey());
+        map.put("configName", config.getConfigName());
+        String key = config.getConfigKey() == null ? "" : config.getConfigKey().trim().toLowerCase(Locale.ROOT);
+        boolean isSecret = AuditSnapshotSanitizer.isSensitiveKey(key);
+        if (isSecret && StringUtils.hasText(config.getConfigValue())) {
+            map.put("configValue", AuditSnapshotSanitizer.MASK);
+        } else {
+            map.put("configValue", config.getConfigValue());
+        }
+        map.put("configGroup", config.getConfigGroup());
+        map.put("remark", config.getRemark());
+        return AuditSnapshotSanitizer.sanitizeToJson(objectMapper, map);
     }
 
     private void rejectManagedSiteConfig(String key, String group) {

@@ -18,3 +18,6 @@ game-next:
     seamless:
       # 生产环境严禁允许空回调密钥，必须强制校验三方签名
       allow-empty-callback-secret: false
+  kyc:
+    # 生产环境强制要求注入高强度 KYC 证件号 SHA-256 加盐胡椒值
+    hash-pepper: ${KYC_HASH_PEPPER}

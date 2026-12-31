@@ -6,6 +6,8 @@ import com.gamenext.common.result.PageResult;
 import com.gamenext.common.result.Result;
 import com.gamenext.member.dto.AdminBankCardVO;
 import com.gamenext.member.dto.AdminSubordinateVO;
+import com.gamenext.member.dto.KycAuditReq;
+import com.gamenext.member.dto.KycSubmissionVO;
 import com.gamenext.member.dto.MemberBatchActionReq;
 import com.gamenext.member.dto.MemberGroupAssignReq;
 import com.gamenext.member.dto.MemberGroupSaveReq;
@@ -20,12 +22,15 @@ import com.gamenext.member.dto.WakeupBatchResp;
 import com.gamenext.member.dto.WakeupRadarItemVO;
 import com.gamenext.member.entity.MemberGroup;
 import com.gamenext.member.entity.MemberReturnVisit;
+import com.gamenext.member.service.MemberComplianceService;
 import com.gamenext.member.service.MemberGroupVisitService;
 import com.gamenext.member.service.MemberService;
 import com.gamenext.member.service.MemberWakeupService;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.Resource;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
@@ -41,6 +46,7 @@ public class AdminMemberController {
     private final MemberService memberService;
     private final MemberGroupVisitService memberGroupVisitService;
     private final MemberWakeupService memberWakeupService;
+    private final MemberComplianceService memberComplianceService;
 
     @PreAuthorize("@perm.has('member:user:list')")
     @GetMapping("/page")
@@ -188,5 +194,36 @@ public class AdminMemberController {
     @PostMapping("/wakeup-batch")
     public Result<WakeupBatchResp> wakeupBatch(@Valid @RequestBody WakeupBatchReq req) {
         return Result.ok(memberWakeupService.wakeupBatch(req));
+    }
+
+    // ==================== KYC 实名认证审核（Spec 53） ====================
+
+    @PreAuthorize("@perm.has('member:kyc:list') or hasRole('SUPER_ADMIN')")
+    @GetMapping("/kyc/page")
+    public Result<PageResult<KycSubmissionVO>> pageKyc(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Long userId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Long page,
+            @RequestParam(required = false) Long size,
+            @RequestParam(required = false) Long pageNo,
+            @RequestParam(required = false) Long pageSize) {
+        long actualPage = page != null ? page : (pageNo != null ? pageNo : 1L);
+        long actualSize = size != null ? size : (pageSize != null ? pageSize : 15L);
+        return Result.ok(memberComplianceService.pageAdminKyc(status, userId, keyword, actualPage, actualSize));
+    }
+
+    @PreAuthorize("@perm.has('member:kyc:list') or hasRole('SUPER_ADMIN')")
+    @GetMapping("/kyc/file")
+    public ResponseEntity<Resource> readKycFile(@RequestParam("path") String path) {
+        return memberComplianceService.readKycFile(path, true);
+    }
+
+    @AuditLog(module = "会员管理", action = "审核KYC实名认证")
+    @PreAuthorize("@perm.has('member:kyc:audit') or hasRole('SUPER_ADMIN')")
+    @PostMapping("/kyc/{id}/audit")
+    public Result<Void> auditKyc(@PathVariable Long id, @Valid @RequestBody KycAuditReq req) {
+        memberComplianceService.auditKyc(id, req);
+        return Result.ok();
     }
 }

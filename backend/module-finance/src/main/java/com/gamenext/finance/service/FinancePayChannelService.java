@@ -2,8 +2,13 @@ package com.gamenext.finance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gamenext.common.api.SysConfigMutationApi;
 import com.gamenext.common.api.SysConfigQueryApi;
+import com.gamenext.common.audit.AuditSnapshotContext;
+import com.gamenext.common.audit.AuditSnapshotSanitizer;
+import com.gamenext.common.audit.ConfigRollbackHandler;
 import com.gamenext.common.exception.BizException;
 import com.gamenext.common.exception.ErrorCode;
 import com.gamenext.finance.dto.ChannelCircuitConfigDTO;
@@ -26,7 +31,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -35,7 +42,7 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
-public class FinancePayChannelService {
+public class FinancePayChannelService implements ConfigRollbackHandler {
 
     private static final Set<String> ALLOWED_TYPES = Set.of("BANK", "USDT", "FAST");
     private static final Set<String> ALLOWED_BIZ_SCENES = Set.of("RECHARGE", "WITHDRAW", "BOTH");
@@ -50,6 +57,7 @@ public class FinancePayChannelService {
     private final LegacyPaymentProfileRegistry legacyProfileRegistry;
     private final SysConfigQueryApi sysConfigQueryApi;
     private final SysConfigMutationApi sysConfigMutationApi;
+    private final ObjectMapper objectMapper;
 
     public List<FinancePayChannelVO> listAdminChannels() {
         List<FinancePayChannel> list = payChannelMapper.selectList(
@@ -160,6 +168,7 @@ public class FinancePayChannelService {
             throw new BizException(ErrorCode.NOT_FOUND, "支付通道不存在");
         }
         validateReq(req);
+        String beforeJson = snapshotChannel(existing);
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
 
         fillEntity(existing, req, now, existing.getGatewayConfigJson());
@@ -168,6 +177,7 @@ public class FinancePayChannelService {
         } catch (DuplicateKeyException ex) {
             throw new BizException(ErrorCode.DUPLICATE_DATA, "通道编码已存在");
         }
+        AuditSnapshotContext.record("PAY_CHANNEL", String.valueOf(id), beforeJson, snapshotChannel(existing));
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -224,6 +234,7 @@ public class FinancePayChannelService {
             throw new BizException(ErrorCode.PARAM_ERROR, "TG ChatID 长度不能超过 64");
         }
 
+        ChannelCircuitConfigDTO beforeCfg = getCircuitConfig();
         sysConfigMutationApi.upsertValue("pay_channel_circuit_1h_enabled", "支付通道1h熔断巡检是否启用",
                 Boolean.TRUE.equals(req.getEnabled()) ? "1" : "0", "finance", "1-启用，0-关闭");
         sysConfigMutationApi.upsertValue("pay_channel_circuit_1h_min_rate", "支付通道1h熔断最低成功率阈值(%)",
@@ -236,7 +247,138 @@ public class FinancePayChannelService {
                 Boolean.TRUE.equals(req.getTgAlertEnabled()) ? "1" : "0", "finance", "1-启用，0-关闭");
         sysConfigMutationApi.upsertValue("pay_channel_circuit_tg_chat_id", "支付通道熔断TG告警群ChatID",
                 chatId, "finance", "留空则仅记录日志不外发");
-        return getCircuitConfig();
+        ChannelCircuitConfigDTO afterCfg = getCircuitConfig();
+        AuditSnapshotContext.record(
+                "PAY_CHANNEL",
+                "CIRCUIT_CONFIG",
+                AuditSnapshotSanitizer.sanitizeToJson(objectMapper, beforeCfg),
+                AuditSnapshotSanitizer.sanitizeToJson(objectMapper, afterCfg)
+        );
+        return afterCfg;
+    }
+
+    @Override
+    public String targetType() {
+        return "PAY_CHANNEL";
+    }
+
+    @Override
+    public String captureSnapshot(String targetId) {
+        if ("CIRCUIT_CONFIG".equalsIgnoreCase(targetId)) {
+            return AuditSnapshotSanitizer.sanitizeToJson(objectMapper, getCircuitConfig());
+        }
+        Long id = parseChannelId(targetId);
+        FinancePayChannel channel = payChannelMapper.selectById(id);
+        return channel == null ? null : snapshotChannel(channel);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public RollbackResult rollback(String targetId, String beforeJson) {
+        if ("CIRCUIT_CONFIG".equalsIgnoreCase(targetId)) {
+            String current = AuditSnapshotSanitizer.sanitizeToJson(objectMapper, getCircuitConfig());
+            try {
+                ChannelCircuitConfigDTO target = objectMapper.readValue(beforeJson, ChannelCircuitConfigDTO.class);
+                ChannelCircuitConfigDTO after = updateCircuitConfig(target);
+                return new RollbackResult(current, AuditSnapshotSanitizer.sanitizeToJson(objectMapper, after), List.of());
+            } catch (BizException ex) {
+                throw ex;
+            } catch (Exception ex) {
+                throw new BizException(ErrorCode.BIZ_ERROR, "解析熔断配置快照失败: " + ex.getMessage());
+            }
+        }
+        Long id = parseChannelId(targetId);
+        FinancePayChannel existing = payChannelMapper.selectById(id);
+        if (existing == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "支付通道不存在");
+        }
+        String current = snapshotChannel(existing);
+        List<String> preservedSecretFields = new ArrayList<>();
+        try {
+            JsonNode node = objectMapper.readTree(beforeJson);
+            if (node.hasNonNull("channelCode")) existing.setChannelCode(node.get("channelCode").asText());
+            if (node.hasNonNull("channelName")) existing.setChannelName(node.get("channelName").asText());
+            if (node.hasNonNull("channelType")) existing.setChannelType(node.get("channelType").asText());
+            if (node.hasNonNull("bizScene")) existing.setBizScene(node.get("bizScene").asText());
+            if (node.hasNonNull("gatewayCode")) existing.setGatewayCode(node.get("gatewayCode").asText());
+            if (node.hasNonNull("currency")) existing.setCurrency(node.get("currency").asText());
+            if (node.hasNonNull("merchantId")) existing.setMerchantId(node.get("merchantId").asText());
+            if (node.hasNonNull("apiBaseUrl")) existing.setApiBaseUrl(node.get("apiBaseUrl").asText());
+            if (node.hasNonNull("notifyUrl")) existing.setNotifyUrl(node.get("notifyUrl").asText());
+            if (node.hasNonNull("returnUrl")) existing.setReturnUrl(node.get("returnUrl").asText());
+            if (node.hasNonNull("ipWhitelist")) existing.setIpWhitelist(node.get("ipWhitelist").asText());
+            if (node.hasNonNull("accountName")) existing.setAccountName(node.get("accountName").asText());
+            if (node.hasNonNull("accountNo")) existing.setAccountNo(node.get("accountNo").asText());
+            if (node.hasNonNull("minAmount")) existing.setMinAmount(node.get("minAmount").decimalValue());
+            if (node.hasNonNull("maxAmount")) existing.setMaxAmount(node.get("maxAmount").decimalValue());
+            if (node.hasNonNull("bonusRate")) existing.setBonusRate(node.get("bonusRate").decimalValue());
+            if (node.hasNonNull("feeRate")) existing.setFeeRate(node.get("feeRate").decimalValue());
+            if (node.hasNonNull("fixedFee")) existing.setFixedFee(node.get("fixedFee").decimalValue());
+            if (node.hasNonNull("dailyLimit")) existing.setDailyLimit(node.get("dailyLimit").decimalValue());
+            if (node.hasNonNull("weight")) existing.setWeight(node.get("weight").intValue());
+            if (node.hasNonNull("failThreshold")) existing.setFailThreshold(node.get("failThreshold").intValue());
+            if (node.hasNonNull("bonusTiersJson")) existing.setBonusTiersJson(node.get("bonusTiersJson").asText());
+            if (node.hasNonNull("sortOrder")) existing.setSortOrder(node.get("sortOrder").intValue());
+            if (node.hasNonNull("status")) existing.setStatus(node.get("status").intValue());
+            if (node.hasNonNull("remark")) existing.setRemark(node.get("remark").asText());
+            if (node.hasNonNull("gatewayConfigJson")) {
+                String merged = AuditSnapshotSanitizer.mergeJsonStringPreservingSecrets(
+                        objectMapper,
+                        existing.getGatewayConfigJson(),
+                        node.get("gatewayConfigJson").asText(),
+                        "gatewayConfigJson",
+                        preservedSecretFields
+                );
+                existing.setGatewayConfigJson(merged);
+            }
+            existing.setUpdateTime(LocalDateTime.now(ZoneOffset.UTC));
+            payChannelMapper.updateById(existing);
+        } catch (BizException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new BizException(ErrorCode.BIZ_ERROR, "解析支付通道快照失败: " + ex.getMessage());
+        }
+        return new RollbackResult(current, snapshotChannel(existing), preservedSecretFields);
+    }
+
+    private Long parseChannelId(String targetId) {
+        try {
+            return Long.parseLong(targetId.trim());
+        } catch (Exception ex) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "非法支付通道 ID: " + targetId);
+        }
+    }
+
+    private String snapshotChannel(FinancePayChannel c) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("id", c.getId());
+        map.put("channelCode", c.getChannelCode());
+        map.put("channelName", c.getChannelName());
+        map.put("channelType", c.getChannelType());
+        map.put("bizScene", c.getBizScene());
+        map.put("gatewayCode", c.getGatewayCode());
+        map.put("currency", c.getCurrency());
+        map.put("merchantId", c.getMerchantId());
+        map.put("apiBaseUrl", c.getApiBaseUrl());
+        map.put("gatewayConfigJson", AuditSnapshotSanitizer.sanitizeJsonString(objectMapper, c.getGatewayConfigJson()));
+        map.put("notifyUrl", c.getNotifyUrl());
+        map.put("returnUrl", c.getReturnUrl());
+        map.put("ipWhitelist", c.getIpWhitelist());
+        map.put("accountName", c.getAccountName());
+        map.put("accountNo", c.getAccountNo());
+        map.put("minAmount", c.getMinAmount());
+        map.put("maxAmount", c.getMaxAmount());
+        map.put("bonusRate", c.getBonusRate());
+        map.put("feeRate", c.getFeeRate());
+        map.put("fixedFee", c.getFixedFee());
+        map.put("dailyLimit", c.getDailyLimit());
+        map.put("weight", c.getWeight());
+        map.put("failThreshold", c.getFailThreshold());
+        map.put("bonusTiersJson", c.getBonusTiersJson());
+        map.put("sortOrder", c.getSortOrder());
+        map.put("status", c.getStatus());
+        map.put("remark", c.getRemark());
+        return AuditSnapshotSanitizer.sanitizeToJson(objectMapper, map);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)

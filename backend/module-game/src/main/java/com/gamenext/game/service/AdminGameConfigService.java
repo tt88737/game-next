@@ -2,6 +2,11 @@ package com.gamenext.game.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.gamenext.common.audit.AuditSnapshotContext;
+import com.gamenext.common.audit.AuditSnapshotSanitizer;
+import com.gamenext.common.audit.ConfigRollbackHandler;
 import com.gamenext.common.exception.BizException;
 import com.gamenext.common.exception.ErrorCode;
 import com.gamenext.common.result.PageResult;
@@ -35,7 +40,7 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
-public class AdminGameConfigService {
+public class AdminGameConfigService implements ConfigRollbackHandler {
 
     private final GameCategoryMapper categoryMapper;
     private final GameProviderMapper providerMapper;
@@ -43,6 +48,7 @@ public class AdminGameConfigService {
     private final GameLotteryPlayConfigMapper playConfigMapper;
     private final GameLotteryWinRateConfigMapper winRateConfigMapper;
     private final ThirdApiErrorLogMapper thirdApiErrorLogMapper;
+    private final ObjectMapper objectMapper;
 
     public List<GameCategoryVO> listCategories(Integer status) {
         return categoryMapper.selectList(
@@ -259,6 +265,7 @@ public class AdminGameConfigService {
         if (entity == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "彩票玩法配置不存在");
         }
+        String beforeJson = AuditSnapshotSanitizer.sanitizeToJson(objectMapper, toPlayVO(entity));
         entity.setPlayName(req.getPlayName().trim());
         entity.setOdds(req.getOdds());
         entity.setMinBet(req.getMinBet());
@@ -270,6 +277,60 @@ public class AdminGameConfigService {
         entity.setSortOrder(req.getSortOrder());
         entity.setUpdateTime(LocalDateTime.now(ZoneOffset.UTC));
         playConfigMapper.updateById(entity);
+        String afterJson = AuditSnapshotSanitizer.sanitizeToJson(objectMapper, toPlayVO(entity));
+        AuditSnapshotContext.record("GAME_PLAY_ODDS", String.valueOf(id), beforeJson, afterJson);
+    }
+
+    @Override
+    public String targetType() {
+        return "GAME_PLAY_ODDS";
+    }
+
+    @Override
+    public String captureSnapshot(String targetId) {
+        Long id = parsePlayId(targetId);
+        GameLotteryPlayConfig entity = playConfigMapper.selectById(id);
+        return entity == null ? null : AuditSnapshotSanitizer.sanitizeToJson(objectMapper, toPlayVO(entity));
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public RollbackResult rollback(String targetId, String beforeJson) {
+        Long id = parsePlayId(targetId);
+        GameLotteryPlayConfig entity = playConfigMapper.selectById(id);
+        if (entity == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "彩票玩法配置不存在");
+        }
+        String currentSnapshot = AuditSnapshotSanitizer.sanitizeToJson(objectMapper, toPlayVO(entity));
+        try {
+            JsonNode node = objectMapper.readTree(beforeJson);
+            if (node.hasNonNull("playName")) entity.setPlayName(node.get("playName").asText());
+            if (node.hasNonNull("odds")) entity.setOdds(node.get("odds").decimalValue());
+            if (node.hasNonNull("minBet")) entity.setMinBet(node.get("minBet").decimalValue());
+            if (node.hasNonNull("maxBet")) entity.setMaxBet(node.get("maxBet").decimalValue());
+            if (node.hasNonNull("periodMaxBet")) entity.setPeriodMaxBet(node.get("periodMaxBet").decimalValue());
+            if (node.hasNonNull("status")) entity.setStatus(node.get("status").intValue());
+            if (node.hasNonNull("sortOrder")) entity.setSortOrder(node.get("sortOrder").intValue());
+            if (entity.getOdds() == null || entity.getOdds().compareTo(BigDecimal.ONE) <= 0) {
+                throw new BizException(ErrorCode.PARAM_ERROR, "快照赔率非法，无法回滚");
+            }
+            entity.setUpdateTime(LocalDateTime.now(ZoneOffset.UTC));
+            playConfigMapper.updateById(entity);
+        } catch (BizException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new BizException(ErrorCode.BIZ_ERROR, "解析玩法赔率快照失败: " + ex.getMessage());
+        }
+        String afterJson = AuditSnapshotSanitizer.sanitizeToJson(objectMapper, toPlayVO(entity));
+        return new RollbackResult(currentSnapshot, afterJson, List.of());
+    }
+
+    private Long parsePlayId(String targetId) {
+        try {
+            return Long.parseLong(targetId.trim());
+        } catch (Exception ex) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "非法玩法 ID: " + targetId);
+        }
     }
 
     @Transactional(rollbackFor = Exception.class)

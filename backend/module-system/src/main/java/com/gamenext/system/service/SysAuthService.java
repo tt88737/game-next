@@ -435,18 +435,37 @@ public class SysAuthService {
         return user;
     }
 
+    private static final java.util.Set<String> HIGH_RISK_ROLE_CODES = java.util.Set.of(
+            "SUPER_ADMIN", "FINANCE", "FINANCE_ADMIN", "OPS", "RISK_ADMIN"
+    );
+
     private AdminProfileVO toAdminProfileVO(SysUser user) {
         List<SysRole> roles = sysRoleMapper.selectRolesByUserId(user.getId());
         List<String> roleNames = roles.stream()
                 .map(r -> StringUtils.hasText(r.getRoleName()) ? r.getRoleName() : r.getRoleCode())
                 .toList();
+        List<String> roleCodes = roles.stream()
+                .map(SysRole::getRoleCode)
+                .filter(StringUtils::hasText)
+                .distinct()
+                .toList();
+        boolean totpBound = StringUtils.hasText(user.getTotpSecret());
+        boolean totpEnabled = Integer.valueOf(1).equals(user.getTotpEnabled());
+        String reqRaw = sysConfigQueryApi.getString("admin_require_2fa_high_risk", "0");
+        boolean require2faHighRisk = "1".equals(reqRaw) || "true".equalsIgnoreCase(reqRaw);
+        boolean isHighRiskRole = roleCodes.stream()
+                .anyMatch(c -> HIGH_RISK_ROLE_CODES.contains(c.toUpperCase(java.util.Locale.ROOT)));
+
         AdminProfileVO vo = new AdminProfileVO();
         vo.setId(user.getId());
         vo.setUsername(user.getUsername());
         vo.setNickname(user.getNickname());
         vo.setRoles(roleNames);
-        vo.setTotpBound(StringUtils.hasText(user.getTotpSecret()));
-        vo.setTotpEnabled(Integer.valueOf(1).equals(user.getTotpEnabled()));
+        vo.setRoleCodes(roleCodes);
+        vo.setTotpBound(totpBound);
+        vo.setTotpEnabled(totpEnabled);
+        vo.setRequire2faHighRisk(require2faHighRisk);
+        vo.setHighRiskRoleWithout2fa(isHighRiskRole && !totpEnabled);
         vo.setCreateTime(user.getCreateTime());
         return vo;
     }

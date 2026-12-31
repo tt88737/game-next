@@ -72,6 +72,13 @@ export interface AgentMentorPublicConfig {
   url: string;
 }
 
+export interface CompliancePublicConfig {
+  requireAgeTerms: boolean;
+  enableCookieBanner: boolean;
+  enableResponsibleGaming: boolean;
+  requireKycForWithdraw: boolean;
+}
+
 export const DEFAULT_LOCALE_CONFIG: PublicLocaleConfig = {
   defaultLang: 'zh-CN',
   enabledLangs: ['zh-CN', 'en-US'],
@@ -109,6 +116,7 @@ export interface PublicConfig {
   homeLayout: HomeSectionConfig[];
   firstLossBack: FirstLossBackPublicConfig;
   agentMentor: AgentMentorPublicConfig;
+  compliance: CompliancePublicConfig;
 }
 
 interface RawAreaCodeItem {
@@ -151,6 +159,12 @@ interface RawPublicConfig {
     enabled?: boolean | number | string | null;
     label?: string | null;
     url?: string | null;
+  }> | null;
+  compliance?: Partial<{
+    requireAgeTerms?: boolean | number | string | null;
+    enableCookieBanner?: boolean | number | string | null;
+    enableResponsibleGaming?: boolean | number | string | null;
+    requireKycForWithdraw?: boolean | number | string | null;
   }> | null;
 }
 
@@ -206,6 +220,13 @@ export const DEFAULT_AGENT_MENTOR_CONFIG: AgentMentorPublicConfig = {
   url: '',
 };
 
+export const DEFAULT_COMPLIANCE_CONFIG: CompliancePublicConfig = {
+  requireAgeTerms: false,
+  enableCookieBanner: true,
+  enableResponsibleGaming: true,
+  requireKycForWithdraw: false,
+};
+
 export const DEFAULT_PUBLIC_CONFIG: PublicConfig = {
   siteName: '皇冠黑金',
   minWithdrawAmount: '100.00',
@@ -224,6 +245,7 @@ export const DEFAULT_PUBLIC_CONFIG: PublicConfig = {
   homeLayout: DEFAULT_HOME_LAYOUT.map((s) => ({ ...s })),
   firstLossBack: { ...DEFAULT_FIRST_LOSS_BACK_CONFIG },
   agentMentor: { ...DEFAULT_AGENT_MENTOR_CONFIG },
+  compliance: { ...DEFAULT_COMPLIANCE_CONFIG },
 };
 
 const CACHE_TTL_MS = 1_000;
@@ -372,6 +394,30 @@ function normalizeAgentMentor(raw?: RawPublicConfig['agentMentor']): AgentMentor
   };
 }
 
+function normalizeCompliance(raw?: RawPublicConfig['compliance']): CompliancePublicConfig {
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_COMPLIANCE_CONFIG };
+  }
+  return {
+    requireAgeTerms: normalizeBooleanFlag(
+      raw.requireAgeTerms,
+      DEFAULT_COMPLIANCE_CONFIG.requireAgeTerms,
+    ),
+    enableCookieBanner: normalizeBooleanFlag(
+      raw.enableCookieBanner,
+      DEFAULT_COMPLIANCE_CONFIG.enableCookieBanner,
+    ),
+    enableResponsibleGaming: normalizeBooleanFlag(
+      raw.enableResponsibleGaming,
+      DEFAULT_COMPLIANCE_CONFIG.enableResponsibleGaming,
+    ),
+    requireKycForWithdraw: normalizeBooleanFlag(
+      raw.requireKycForWithdraw,
+      DEFAULT_COMPLIANCE_CONFIG.requireKycForWithdraw,
+    ),
+  };
+}
+
 function normalizeConfig(raw?: RawPublicConfig | null): PublicConfig {
   if (!raw) return { ...DEFAULT_PUBLIC_CONFIG, areaCodes: [...DEFAULT_AREA_CODES] };
   const siteName = normalizeString(raw.siteName, DEFAULT_PUBLIC_CONFIG.siteName);
@@ -450,6 +496,7 @@ function normalizeConfig(raw?: RawPublicConfig | null): PublicConfig {
         : DEFAULT_HOME_LAYOUT.map((s) => ({ ...s })),
     firstLossBack: normalizeFirstLossBack(raw.firstLossBack),
     agentMentor: normalizeAgentMentor(raw.agentMentor),
+    compliance: normalizeCompliance(raw.compliance),
   };
 }
 
@@ -550,6 +597,7 @@ export function usePublicConfig() {
     areaCodes: computed(() => publicConfig.value.areaCodes),
     firstLossBack: computed(() => publicConfig.value.firstLossBack),
     agentMentor: computed(() => publicConfig.value.agentMentor),
+    compliance: computed(() => publicConfig.value.compliance),
     refreshPublicConfig,
   };
 }

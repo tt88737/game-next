@@ -1,5 +1,6 @@
 package com.gamenext.common.api;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -70,5 +71,23 @@ public interface MemberQueryApi {
             throw new com.gamenext.common.exception.BizException(
                     com.gamenext.common.exception.ErrorCode.FORBIDDEN, message);
         }
+    }
+
+    /**
+     * 负责任博彩充值前校验（冷静期/自我排除抛 40300，超充值限额抛 40001）。
+     */
+    default void checkDepositAllowed(Long userId, BigDecimal amount) {
+    }
+
+    /**
+     * 负责任博彩投注/进入真钱游戏前校验（冷静期/自我排除抛 40300，超当日净亏损限额抛 40001）。
+     */
+    default void checkBetAllowed(Long userId) {
+    }
+
+    /**
+     * 提现 KYC 强校验（开启 compliance_require_kyc_for_withdraw 且非 APPROVED 时抛 40001）。
+     */
+    default void checkWithdrawKycAllowed(Long userId) {
     }
 }

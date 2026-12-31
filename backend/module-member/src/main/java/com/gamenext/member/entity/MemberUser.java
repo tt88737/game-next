@@ -30,6 +30,7 @@ public class MemberUser {
     private String totpSecret;
     private Integer totpEnabled;
     private Integer makeupCards;
+    private String kycStatus;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
 }

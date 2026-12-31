@@ -17,8 +17,9 @@ import {
   Wallet,
   WarningFilled
 } from '@element-plus/icons-vue'
+import { fetchAdminProfile } from '@/api/auth'
 import { fetchDashboardReport } from '@/api/report'
-import type { DashboardReport } from '@/types/api'
+import type { AdminProfileRecord, DashboardReport } from '@/types/api'
 import { formatAmount } from '@/utils/format'
 import { useAuthStore } from '@/stores/auth'
 import { usePendingTodosStore } from '@/stores/pendingTodos'
@@ -30,6 +31,25 @@ const pendingTodosStore = usePendingTodosStore()
 const siteBrandStore = useSiteBrandStore()
 const loading = ref(false)
 const report = ref<DashboardReport | null>(null)
+const adminProfile = ref<AdminProfileRecord | null>(null)
+
+const show2faWarningBanner = computed(() => Boolean(adminProfile.value?.highRiskRoleWithout2fa))
+const is2faForceRequired = computed(() => Boolean(adminProfile.value?.require2faHighRisk))
+const is2faBound = computed(() => Boolean(adminProfile.value?.totpBound))
+const twoFaWarningTitle = computed(() => {
+  const statusText = is2faBound.value
+    ? '您已绑定 Google 2FA 但尚未启用'
+    : '您当前账号尚未绑定 Google 2FA'
+  if (is2faForceRequired.value) {
+    return `高危安全强制要求：${statusText}，系统已开启强制 2FA，高危操作将被拦截`
+  }
+  return `安全加固提醒：${statusText}，您拥有高危管理角色，强烈建议立即开启二步验证`
+})
+const twoFaWarningDesc = computed(() => {
+  return is2faBound.value
+    ? '请前往个人中心开启 Google 二步验证开关，以防止账号被盗后执行高危配置变更或资金操作。'
+    : '请立即前往个人中心扫描绑定 Google Authenticator 并启用二步验证，加固后台核心权限安全。'
+})
 
 interface KpiItem {
   label: string
@@ -176,14 +196,45 @@ async function loadDashboard(): Promise<void> {
   }
 }
 
+async function loadAdminProfile(): Promise<void> {
+  try {
+    adminProfile.value = await fetchAdminProfile()
+  } catch {
+    // 静默忽略，不干扰主仪表盘展示
+  }
+}
+
 onMounted(() => {
   void siteBrandStore.loadPublicBrand()
+  void loadAdminProfile()
   void loadDashboard()
 })
 </script>
 
 <template>
   <div class="dashboard-wrap">
+    <el-alert
+      v-if="show2faWarningBanner"
+      :type="is2faForceRequired ? 'error' : 'warning'"
+      show-icon
+      :closable="false"
+      class="totp-security-alert"
+    >
+      <template #title>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="font-semibold">{{ twoFaWarningTitle }}</span>
+          <el-button
+            :type="is2faForceRequired ? 'danger' : 'warning'"
+            size="small"
+            @click="router.push('/profile#totp')"
+          >
+            {{ is2faBound ? '前往启用 2FA' : '立即绑定 2FA' }}
+          </el-button>
+        </div>
+      </template>
+      <div class="mt-1 text-xs">{{ twoFaWarningDesc }}</div>
+    </el-alert>
+
     <div class="page-card welcome-banner">
       <div>
         <h2 class="welcome-title">欢迎回来，{{ authStore.displayName }}</h2>

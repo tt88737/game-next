@@ -12,7 +12,10 @@ public class SysAuditLogVO {
     private String operatorName;
     private String module;
     private String action;
+    private String targetType;
     private String targetId;
+    private Boolean hasSnapshot;
+    private Long rollbackOfId;
     private String requestMethod;
     private String requestUri;
     private String requestParams;

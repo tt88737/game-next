@@ -14,6 +14,7 @@ import com.gamenext.system.entity.OpsSitePartner;
 import com.gamenext.system.entity.OpsWorkOrderConfig;
 import com.gamenext.system.entity.SysNotice;
 import com.gamenext.system.service.AgentMentorConfigService;
+import com.gamenext.system.service.LegalDocumentService;
 import com.gamenext.system.service.OpsBannerService;
 import com.gamenext.system.service.OpsChannelService;
 import com.gamenext.system.service.OpsCustomerServiceService;
@@ -48,6 +49,7 @@ public class AdminOpsController {
     private final OpsPromotionHubService opsPromotionHubService;
     private final OpsLandingPageService opsLandingPageService;
     private final AgentMentorConfigService agentMentorConfigService;
+    private final LegalDocumentService legalDocumentService;
 
     @PreAuthorize("@perm.has('ops:notice:list')")
     @GetMapping("/notices")
@@ -457,5 +459,22 @@ public class AdminOpsController {
     public Result<Void> deleteSitePartner(@PathVariable Long id) {
         opsLandingPageService.deleteSitePartner(id);
         return Result.ok();
+    }
+
+    // ==================== Spec 53：动态多语言法律协议 ====================
+
+    @PreAuthorize("@perm.has('ops:legal:list') or hasRole('SUPER_ADMIN')")
+    @GetMapping("/legal-docs")
+    public Result<List<LegalDocumentVO>> listLegalDocs(
+            @RequestParam(name = "docType", required = false) String docType,
+            @RequestParam(name = "locale", required = false) String locale) {
+        return Result.ok(legalDocumentService.listAdminDocuments(docType, locale));
+    }
+
+    @AuditLog(module = "运营管理", action = "保存动态法律协议")
+    @PreAuthorize("@perm.has('ops:legal:save') or hasRole('SUPER_ADMIN')")
+    @PutMapping("/legal-docs")
+    public Result<LegalDocumentVO> saveLegalDoc(@Valid @RequestBody LegalDocumentSaveReq req) {
+        return Result.ok(legalDocumentService.saveDocument(req));
     }
 }

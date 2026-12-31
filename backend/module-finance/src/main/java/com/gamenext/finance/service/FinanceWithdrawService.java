@@ -83,6 +83,7 @@ public class FinanceWithdrawService {
         Long userId = SecurityUtils.getCurrentUserId();
         memberQueryApi.getRequiredActiveMember(userId);
         memberQueryApi.checkNotBlacklisted(userId, "WITHDRAW", "您的账户提现功能已被风控限制，请联系客服");
+        memberQueryApi.checkWithdrawKycAllowed(userId);
         BankCardSnapshotDTO bankCard = memberQueryApi.getOwnedBankCard(userId, req.getBankCardId());
         assertWithdrawAccountTypeEnabled(bankCard == null ? null : bankCard.getAccountType());
 

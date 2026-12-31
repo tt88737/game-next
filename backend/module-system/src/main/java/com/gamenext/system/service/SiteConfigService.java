@@ -1,9 +1,13 @@
 package com.gamenext.system.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gamenext.common.api.SysConfigMutationApi;
 import com.gamenext.common.api.SysConfigQueryApi;
+import com.gamenext.common.audit.AuditSnapshotContext;
+import com.gamenext.common.audit.AuditSnapshotSanitizer;
+import com.gamenext.common.audit.ConfigRollbackHandler;
 import com.gamenext.common.exception.BizException;
 import com.gamenext.common.exception.ErrorCode;
 import com.gamenext.common.security.PublicUrlGuard;
@@ -47,7 +51,7 @@ import java.util.stream.Collectors;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class SiteConfigService {
+public class SiteConfigService implements ConfigRollbackHandler {
 
     public static final Set<String> ALLOWED_THEME_PRESETS = Set.of(
             "black-gold", "emerald-light", "royal-blue", "crimson-vip"
@@ -203,6 +207,14 @@ public class SiteConfigService {
         if (req == null) {
             throw new BizException(ErrorCode.PARAM_ERROR, "配置请求体不能为空");
         }
+        String beforeJson = captureSnapshot("GLOBAL");
+        SiteConfigBundleVO result = applySiteConfigBundle(req);
+        String afterJson = AuditSnapshotSanitizer.sanitizeToJson(objectMapper, result);
+        AuditSnapshotContext.record("SITE_CONFIG", "GLOBAL", beforeJson, afterJson);
+        return result;
+    }
+
+    private SiteConfigBundleVO applySiteConfigBundle(SiteConfigSaveReq req) {
 
         if (req.getBrand() != null) {
             saveBrandConfig(req.getBrand());
@@ -910,7 +922,9 @@ public class SiteConfigService {
         boolean shouldUpdateSecret = false;
         if (s.getS3SecretKey() != null) {
             String incoming = s.getS3SecretKey().trim();
-            if (StringUtils.hasText(incoming) && !incoming.equals(existingMasked)) {
+            if (StringUtils.hasText(incoming)
+                    && !incoming.equals(existingMasked)
+                    && !AuditSnapshotSanitizer.isMaskedPlaceholder(incoming)) {
                 effectiveSecretKey = incoming;
                 shouldUpdateSecret = true;
             }
@@ -944,7 +958,7 @@ public class SiteConfigService {
         if (s.getS3Region() != null) {
             upsert("storage_s3_region", "S3 区域", s.getS3Region().trim(), "storage", "区域代码");
         }
-        if (s.getS3AccessKey() != null) {
+        if (s.getS3AccessKey() != null && !AuditSnapshotSanitizer.isMaskedPlaceholder(s.getS3AccessKey())) {
             upsert("storage_s3_access_key", "S3 Access Key", effectiveAccessKey, "storage", "访问密钥 ID");
         }
         if (shouldUpdateSecret) {
@@ -987,6 +1001,90 @@ public class SiteConfigService {
 
     private void assertSafePublicStorageUrl(String raw, String label) {
         PublicUrlGuard.assertSafePublicHttpsUrl(raw, label);
+    }
+
+    @Override
+    public String targetType() {
+        return "SITE_CONFIG";
+    }
+
+    @Override
+    public String captureSnapshot(String targetId) {
+        return AuditSnapshotSanitizer.sanitizeToJson(objectMapper, getSiteConfigBundle());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public RollbackResult rollback(String targetId, String beforeJson) {
+        String currentSnapshot = captureSnapshot("GLOBAL");
+        List<String> preservedSecretFields = new ArrayList<>();
+        SiteConfigSaveReq req = new SiteConfigSaveReq();
+        try {
+            JsonNode root = objectMapper.readTree(beforeJson);
+            if (root.has("brand") && root.get("brand").isObject()) {
+                req.setBrand(objectMapper.treeToValue(root.get("brand"), SiteConfigSaveReq.BrandReq.class));
+            }
+            if (root.has("currency") && root.get("currency").isObject()) {
+                req.setCurrency(objectMapper.treeToValue(root.get("currency"), SiteConfigSaveReq.CurrencyReq.class));
+            }
+            if (root.has("theme") && root.get("theme").isObject()) {
+                req.setTheme(objectMapper.treeToValue(root.get("theme"), SiteConfigSaveReq.ThemeReq.class));
+            }
+            if (root.has("features") && root.get("features").isObject()) {
+                req.setFeatures(objectMapper.treeToValue(root.get("features"), SiteConfigSaveReq.FeatureFlagsReq.class));
+            }
+            if (root.has("locale") && root.get("locale").isObject()) {
+                req.setLocale(objectMapper.treeToValue(root.get("locale"), SiteConfigSaveReq.LocaleReq.class));
+            }
+            if (root.has("storage") && root.get("storage").isObject()) {
+                JsonNode storageNode = root.get("storage");
+                SiteConfigSaveReq.StorageReq sr = new SiteConfigSaveReq.StorageReq();
+                if (storageNode.hasNonNull("provider")) sr.setProvider(storageNode.get("provider").asText());
+                if (storageNode.hasNonNull("s3Endpoint")) sr.setS3Endpoint(storageNode.get("s3Endpoint").asText());
+                if (storageNode.hasNonNull("s3Bucket")) sr.setS3Bucket(storageNode.get("s3Bucket").asText());
+                if (storageNode.hasNonNull("s3Region")) sr.setS3Region(storageNode.get("s3Region").asText());
+                if (storageNode.hasNonNull("cdnBaseUrl")) sr.setCdnBaseUrl(storageNode.get("cdnBaseUrl").asText());
+                if (storageNode.hasNonNull("s3AccessKey")) {
+                    String ak = storageNode.get("s3AccessKey").asText();
+                    if (AuditSnapshotSanitizer.isMaskedPlaceholder(ak)) {
+                        preservedSecretFields.add("storage.s3AccessKey");
+                    } else {
+                        sr.setS3AccessKey(ak);
+                    }
+                }
+                if (storageNode.hasNonNull("s3SecretKeyMasked")) {
+                    String sk = storageNode.get("s3SecretKeyMasked").asText();
+                    if (AuditSnapshotSanitizer.isMaskedPlaceholder(sk)) {
+                        preservedSecretFields.add("storage.s3SecretKey");
+                    }
+                } else if (storageNode.hasNonNull("s3SecretKey")) {
+                    String sk = storageNode.get("s3SecretKey").asText();
+                    if (AuditSnapshotSanitizer.isMaskedPlaceholder(sk)) {
+                        preservedSecretFields.add("storage.s3SecretKey");
+                    } else {
+                        sr.setS3SecretKey(sk);
+                    }
+                }
+                req.setStorage(sr);
+            }
+            if (root.has("homeLayout") && root.get("homeLayout").isArray()) {
+                List<SiteConfigSaveReq.HomeSectionReq> sections = objectMapper.convertValue(
+                        root.get("homeLayout"), new TypeReference<>() {});
+                req.setHomeLayout(sections);
+            }
+            if (root.hasNonNull("serviceUrl")) req.setServiceUrl(root.get("serviceUrl").asText());
+            if (root.hasNonNull("apkDownloadUrl")) req.setApkDownloadUrl(root.get("apkDownloadUrl").asText());
+            if (root.hasNonNull("minWithdrawAmount")) req.setMinWithdrawAmount(root.get("minWithdrawAmount").decimalValue());
+            if (root.hasNonNull("withdrawFeeRate")) req.setWithdrawFeeRate(root.get("withdrawFeeRate").decimalValue());
+            if (root.hasNonNull("safeDailyRate")) req.setSafeDailyRate(root.get("safeDailyRate").decimalValue());
+            if (root.hasNonNull("checkinMinRecharge")) req.setCheckinMinRecharge(root.get("checkinMinRecharge").decimalValue());
+            if (root.hasNonNull("lotteryFeeRate")) req.setLotteryFeeRate(root.get("lotteryFeeRate").decimalValue());
+        } catch (Exception ex) {
+            throw new BizException(ErrorCode.BIZ_ERROR, "解析站点配置快照失败: " + ex.getMessage());
+        }
+        SiteConfigBundleVO after = applySiteConfigBundle(req);
+        String afterJson = AuditSnapshotSanitizer.sanitizeToJson(objectMapper, after);
+        return new RollbackResult(currentSnapshot, afterJson, preservedSecretFields);
     }
 
     private String toJson(Object obj) {

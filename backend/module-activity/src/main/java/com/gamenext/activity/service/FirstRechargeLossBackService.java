@@ -1,6 +1,7 @@
 package com.gamenext.activity.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gamenext.activity.dto.FirstLossBackConfigDTO;
 import com.gamenext.activity.dto.FirstLossBackInfoVO;
 import com.gamenext.activity.entity.ActRewardClaim;
@@ -11,6 +12,9 @@ import com.gamenext.common.api.SysConfigMutationApi;
 import com.gamenext.common.api.SysConfigQueryApi;
 import com.gamenext.common.api.WalletMutationApi;
 import com.gamenext.common.api.WalletQueryApi;
+import com.gamenext.common.audit.AuditSnapshotContext;
+import com.gamenext.common.audit.AuditSnapshotSanitizer;
+import com.gamenext.common.audit.ConfigRollbackHandler;
 import com.gamenext.common.exception.BizException;
 import com.gamenext.common.exception.ErrorCode;
 import com.gamenext.common.security.SecurityUtils;
@@ -37,7 +41,7 @@ import java.util.Map;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class FirstRechargeLossBackService {
+public class FirstRechargeLossBackService implements ConfigRollbackHandler {
 
     public static final String ACT_CODE_FIRST_LOSS_BACK = "FIRST_LOSS_BACK";
     private static final String PERIOD_ALL = "ALL";
@@ -56,6 +60,7 @@ public class FirstRechargeLossBackService {
     private final MemberQueryApi memberQueryApi;
     private final JdbcTemplate jdbcTemplate;
     private final PlatformTransactionManager transactionManager;
+    private final ObjectMapper objectMapper;
 
     public FirstLossBackConfigDTO getConfig() {
         return FirstLossBackConfigDTO.builder()
@@ -95,6 +100,7 @@ public class FirstRechargeLossBackService {
             throw new BizException(ErrorCode.PARAM_ERROR, "打码倍数须在 0 ~ 50 之间");
         }
 
+        FirstLossBackConfigDTO beforeCfg = getConfig();
         sysConfigMutationApi.upsertValue("first_recharge_loss_back_enabled", "首充负盈利兜底是否启用",
                 Boolean.TRUE.equals(req.getEnabled()) ? "1" : "0", "activity", "1-启用，0-关闭");
         sysConfigMutationApi.upsertValue("first_recharge_loss_back_rate", "首充负盈利兜底返还比例",
@@ -109,7 +115,39 @@ public class FirstRechargeLossBackService {
                 turnoverMult.toPlainString(), "activity", "派发体验金需完成的流水倍数");
         sysConfigMutationApi.upsertValue("first_recharge_loss_back_auto_payout_enabled", "首充负盈利兜底是否自动派发",
                 Boolean.TRUE.equals(req.getAutoPayoutEnabled()) ? "1" : "0", "activity", "1-定时自动派发，0-仅手动");
-        return getConfig();
+        FirstLossBackConfigDTO afterCfg = getConfig();
+        AuditSnapshotContext.record(
+                "ACTIVITY_FIRST_LOSS",
+                ACT_CODE_FIRST_LOSS_BACK,
+                AuditSnapshotSanitizer.sanitizeToJson(objectMapper, beforeCfg),
+                AuditSnapshotSanitizer.sanitizeToJson(objectMapper, afterCfg)
+        );
+        return afterCfg;
+    }
+
+    @Override
+    public String targetType() {
+        return "ACTIVITY_FIRST_LOSS";
+    }
+
+    @Override
+    public String captureSnapshot(String targetId) {
+        return AuditSnapshotSanitizer.sanitizeToJson(objectMapper, getConfig());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public RollbackResult rollback(String targetId, String beforeJson) {
+        String current = AuditSnapshotSanitizer.sanitizeToJson(objectMapper, getConfig());
+        try {
+            FirstLossBackConfigDTO target = objectMapper.readValue(beforeJson, FirstLossBackConfigDTO.class);
+            FirstLossBackConfigDTO after = updateConfig(target);
+            return new RollbackResult(current, AuditSnapshotSanitizer.sanitizeToJson(objectMapper, after), List.of());
+        } catch (BizException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new BizException(ErrorCode.BIZ_ERROR, "解析首充负盈利配置快照失败: " + ex.getMessage());
+        }
     }
 
     @Scheduled(cron = "0 15 * * * ?")

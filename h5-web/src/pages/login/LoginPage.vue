@@ -102,6 +102,32 @@
           />
         </van-cell-group>
 
+        <div
+          v-if="activeTab === 'register' && compliance.requireAgeTerms"
+          class="age-terms-row"
+        >
+          <van-checkbox v-model="acceptTerms" icon-size="16px">
+            <span class="age-terms-text">
+              {{ t('compliance.ageTermsPrefix') }}
+              <button
+                type="button"
+                class="age-terms-link"
+                @click.stop="openLegalDoc('TERMS')"
+              >
+                {{ t('compliance.docTerms') }}
+              </button>
+              {{ t('compliance.ageTermsAnd') }}
+              <button
+                type="button"
+                class="age-terms-link"
+                @click.stop="openLegalDoc('PRIVACY')"
+              >
+                {{ t('compliance.docPrivacy') }}
+              </button>
+            </span>
+          </van-checkbox>
+        </div>
+
         <div class="submit-wrap">
           <van-button
             round
@@ -254,6 +280,8 @@
         </van-form>
       </div>
     </van-popup>
+
+    <legal-doc-popup v-model:show="showLegalPopup" :doc-type="legalDocType" />
   </div>
 </template>
 
@@ -262,23 +290,33 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { showSuccessToast, showToast } from 'vant';
 import { authApi } from '@/api/auth';
+import { complianceApi } from '@/api/compliance';
+import type { LegalDocType } from '@/api/types';
 import { usePublicConfig } from '@/shared/config/publicConfig';
 import { useI18n } from '@/shared/i18n';
 import { hapticLight } from '@/shared/native/capacitorBridge';
+import LegalDocPopup from '@/shared/ui/LegalDocPopup.vue';
 import { useAuthStore } from '@/stores/auth';
 import { ApiError } from '@/utils/http';
 
 const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
-const { siteName, brand, features, areaCodes, refreshPublicConfig } = usePublicConfig();
-const { toggleLocale, currentLocaleShortLabel, t } = useI18n();
+const { siteName, brand, features, compliance, areaCodes, refreshPublicConfig } = usePublicConfig();
+const { locale, toggleLocale, currentLocaleShortLabel, t } = useI18n();
 
 const activeTab = ref<'login' | 'register'>('login');
 const showPassword = ref(false);
 const submitting = ref(false);
 const showAreaCodePopup = ref(false);
 const showForgotPopup = ref(false);
+const acceptTerms = ref(false);
+const showLegalPopup = ref(false);
+const legalDocType = ref<LegalDocType>('TERMS');
+const legalVersions = reactive({
+  termsVersion: '',
+  privacyVersion: '',
+});
 const submittingForgot = ref(false);
 const sendingForgotOtp = ref(false);
 const forgotOtpCountdown = ref(0);
@@ -364,6 +402,24 @@ function selectAreaCode(dialCode: string): void {
   void hapticLight();
   form.areaCode = dialCode;
   showAreaCodePopup.value = false;
+}
+
+function openLegalDoc(type: LegalDocType): void {
+  void hapticLight();
+  legalDocType.value = type;
+  showLegalPopup.value = true;
+}
+
+async function loadLegalVersions(): Promise<void> {
+  try {
+    const docs = await complianceApi.getLegalDocs({ locale: locale.value });
+    const terms = docs.find((d) => d.docType === 'TERMS');
+    const privacy = docs.find((d) => d.docType === 'PRIVACY');
+    legalVersions.termsVersion = terms?.version || '';
+    legalVersions.privacyVersion = privacy?.version || '';
+  } catch {
+    // 静默降级，交由后端兜底校验
+  }
 }
 
 function validatePasswordLength(val: string): boolean {
@@ -468,12 +524,20 @@ async function handleSubmit(): Promise<void> {
       });
       showSuccessToast(t('login.loginSuccess'));
     } else {
+      if (compliance.value.requireAgeTerms && !acceptTerms.value) {
+        showToast(t('compliance.acceptTermsRequired'));
+        return;
+      }
       await authStore.register({
         account: form.account,
         password: form.password,
         nickname: form.nickname || undefined,
         inviteCode: form.inviteCode || undefined,
         areaCode: form.areaCode,
+        acceptTerms: compliance.value.requireAgeTerms ? acceptTerms.value : undefined,
+        termsVersion: legalVersions.termsVersion || undefined,
+        privacyVersion: legalVersions.privacyVersion || undefined,
+        locale: locale.value,
       });
       showSuccessToast(t('login.registerSuccess'));
     }
@@ -489,7 +553,11 @@ async function handleSubmit(): Promise<void> {
 }
 
 onMounted(() => {
-  void refreshPublicConfig();
+  void refreshPublicConfig().then(() => {
+    if (compliance.value.requireAgeTerms) {
+      void loadLegalVersions();
+    }
+  });
 });
 
 onUnmounted(() => {
@@ -664,5 +732,27 @@ onUnmounted(() => {
   font-size: 12px;
   line-height: 1.5;
   color: var(--text-secondary);
+}
+
+.age-terms-row {
+  margin-top: 14px;
+  padding: 0 4px;
+}
+
+.age-terms-text {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.age-terms-link {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--gold-light);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
 }
 </style>

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.gamenext.common.result.Result;
 import com.gamenext.common.security.LoginUser;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
@@ -42,7 +43,7 @@ public class AuditLogAspect {
 
     private static final int MAX_PARAMS_LENGTH = 2000;
     private static final int MAX_ERROR_MSG_LENGTH = 500;
-    private static final int MAX_TARGET_ID_LENGTH = 64;
+    private static final int MAX_TARGET_ID_LENGTH = 128;
     private static final int MAX_IP_LENGTH = 64;
     private static final int MAX_URI_LENGTH = 255;
 
@@ -70,9 +71,11 @@ public class AuditLogAspect {
 
         Integer status = 1;
         String errorMsg = "";
+        Object result = null;
 
         try {
-            return joinPoint.proceed();
+            result = joinPoint.proceed();
+            return result;
         } catch (Throwable ex) {
             status = 0;
             String rawMsg = ex.getMessage();
@@ -83,25 +86,31 @@ public class AuditLogAspect {
             throw ex;
         } finally {
             long costMs = System.currentTimeMillis() - startTime;
-            saveAuditLogSafely(auditLog, requestMethod, requestUri, requestParams,
-                    clientIp, targetId, usernameFromArgs, status, errorMsg, costMs);
+            AuditSnapshotContext.SnapshotHolder snapshot = AuditSnapshotContext.consume();
+            Long savedId = saveAuditLogSafely(auditLog, requestMethod, requestUri, requestParams,
+                    clientIp, targetId, usernameFromArgs, status, errorMsg, costMs, snapshot);
+            if (savedId != null && result instanceof Result<?> res
+                    && res.getData() instanceof AuditRollbackIdReceiver receiver) {
+                receiver.setNewAuditLogId(savedId);
+            }
         }
     }
 
-    private void saveAuditLogSafely(AuditLog auditLog,
-                                     String requestMethod,
-                                     String requestUri,
-                                     String requestParams,
-                                     String clientIp,
-                                     String targetId,
-                                     String usernameFromArgs,
-                                     Integer status,
-                                     String errorMsg,
-                                     long costMs) {
+    private Long saveAuditLogSafely(AuditLog auditLog,
+                                    String requestMethod,
+                                    String requestUri,
+                                    String requestParams,
+                                    String clientIp,
+                                    String targetId,
+                                    String usernameFromArgs,
+                                    Integer status,
+                                    String errorMsg,
+                                    long costMs,
+                                    AuditSnapshotContext.SnapshotHolder snapshot) {
         try {
             AuditLogWriterApi writer = auditLogWriterApiProvider.getIfAvailable();
             if (writer == null) {
-                return;
+                return null;
             }
             AuditLogRecord record = new AuditLogRecord();
             LoginUser currentUser = getLoginUserOrNull();
@@ -114,7 +123,16 @@ public class AuditLogAspect {
             }
             record.setModule(truncate(auditLog.module(), 50));
             record.setAction(truncate(auditLog.action(), 100));
-            record.setTargetId(targetId);
+            if (snapshot != null) {
+                record.setTargetType(truncate(snapshot.targetType(), 64));
+                String effectiveTargetId = StringUtils.hasText(snapshot.targetId()) ? snapshot.targetId() : targetId;
+                record.setTargetId(truncate(effectiveTargetId, MAX_TARGET_ID_LENGTH));
+                record.setBeforeJson(snapshot.beforeJson());
+                record.setAfterJson(snapshot.afterJson());
+                record.setRollbackOfId(snapshot.rollbackOfId());
+            } else {
+                record.setTargetId(targetId);
+            }
             record.setRequestMethod(requestMethod);
             record.setRequestUri(requestUri);
             record.setRequestParams(requestParams);
@@ -123,9 +141,10 @@ public class AuditLogAspect {
             record.setErrorMsg(errorMsg);
             record.setCostMs(costMs);
 
-            writer.write(record);
+            return writer.writeAndReturnId(record);
         } catch (Throwable ex) {
             log.warn("写入操作审计日志失败，已忽略以保障主业务: {}", ex.getMessage());
+            return null;
         }
     }
 
@@ -254,13 +273,7 @@ public class AuditLogAspect {
     }
 
     private boolean isSensitiveKey(String key) {
-        if (!StringUtils.hasText(key)) {
-            return false;
-        }
-        String lower = key.toLowerCase(Locale.ROOT);
-        return lower.contains("password")
-                || lower.contains("secret")
-                || lower.contains("token");
+        return AuditSnapshotSanitizer.isSensitiveKey(key);
     }
 
     private String truncate(String value, int maxLength) {

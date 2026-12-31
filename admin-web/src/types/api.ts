@@ -56,8 +56,11 @@ export interface AdminProfileRecord {
   username: string
   nickname?: string
   roles?: string[]
+  roleCodes?: string[]
   totpBound?: boolean
   totpEnabled?: boolean | number
+  require2faHighRisk?: boolean
+  highRiskRoleWithout2fa?: boolean
   createTime?: string
 }
 
@@ -228,7 +231,10 @@ export interface SysAuditLogRecord {
   operatorName?: string | null
   module: string
   action: string
+  targetType?: string | null
   targetId?: string | null
+  hasSnapshot?: boolean
+  rollbackOfId?: string | number | null
   requestMethod?: string | null
   requestUri?: string | null
   requestParams?: string | null
@@ -243,6 +249,59 @@ export interface SysAuditLogPageQuery extends PageQuery {
   operatorName?: string
   module?: string
   status?: number | ''
+  targetType?: string
+  targetId?: string
+  hasSnapshot?: boolean | ''
+}
+
+export interface AuditDiffField {
+  field: string
+  path?: string
+  beforeValue?: unknown
+  afterValue?: unknown
+  before?: unknown
+  after?: unknown
+  changeType?: 'ADDED' | 'REMOVED' | 'MODIFIED' | 'UNCHANGED' | string
+  maskedSecret?: boolean
+  masked?: boolean
+  isSecret?: boolean
+}
+
+export interface SysAuditLogDiffVO {
+  auditLogId?: string | number
+  id?: string | number
+  targetType?: string | null
+  targetId?: string | null
+  action?: string | null
+  module?: string | null
+  operatorName?: string | null
+  createTime?: string | null
+  rollbackOfId?: string | number | null
+  hasSnapshot?: boolean
+  canRollback?: boolean
+  cannotRollbackReason?: string | null
+  diffs?: AuditDiffField[]
+  fields?: AuditDiffField[]
+  beforeJson?: string | null
+  afterJson?: string | null
+  preservedSecretKeys?: string[]
+  preservedSecretFields?: string[]
+}
+
+export interface AuditLogRollbackParams {
+  confirm: boolean
+  reason: string
+  totpCode?: string
+}
+
+export interface AuditLogRollbackResult {
+  newAuditLogId?: string | number
+  auditLogId?: string | number
+  rollbackOfId?: string | number
+  targetType?: string
+  targetId?: string
+  preservedSecretFields?: string[]
+  message?: string
 }
 
 /**
@@ -2780,4 +2839,69 @@ export interface AgentMentorConfig {
   enabled: boolean
   label: string
   url: string
+}
+
+/**
+ * ==================== Spec 53：波次 3 审计回滚、安全加固与合规基线 ====================
+ */
+
+export interface ComplianceConfig {
+  adminRequire2faHighRisk: boolean
+  requireAgeTerms: boolean
+  enableCookieBanner: boolean
+  enableResponsibleGaming: boolean
+  requireKycForWithdraw: boolean
+}
+
+export type LegalDocType = 'TERMS' | 'PRIVACY' | 'RESPONSIBLE_GAMING' | 'COOKIE'
+
+export interface LegalDocumentRecord {
+  id?: string | number
+  docType: LegalDocType | string
+  locale: string
+  version: string
+  title: string
+  contentMd: string
+  contentHtml?: string | null
+  requireReconsent: boolean | number
+  published: boolean | number
+  updateTime?: string
+}
+
+export interface SaveLegalDocumentParams {
+  id?: string | number
+  docType: LegalDocType | string
+  locale: string
+  version: string
+  title: string
+  contentMd: string
+  requireReconsent: boolean
+  published: boolean
+}
+
+export type KycStatus = 'UNSUBMITTED' | 'PENDING' | 'APPROVED' | 'REJECTED'
+
+export interface KycSubmissionRecord {
+  id: string | number
+  userId: string | number
+  account?: string
+  memberAccount?: string
+  username?: string
+  realName: string
+  idType: string
+  idNumberMasked: string
+  frontImageUrl?: string | null
+  backImageUrl?: string | null
+  selfieUrl?: string | null
+  status: KycStatus | string
+  rejectReason?: string | null
+  reviewerId?: string | number | null
+  reviewerName?: string | null
+  reviewTime?: string | null
+  createTime: string
+}
+
+export interface AuditKycParams {
+  decision: 'APPROVED' | 'REJECTED'
+  rejectReason?: string
 }

@@ -1,10 +1,12 @@
 import { http } from '@/utils/http'
 import type {
+  AuditKycParams,
   BatchActionResultVO,
   BrushMonitorRecord,
   CreateMemberBlacklistParams,
   CreateMemberVisitParams,
   CreateRiskPenaltyParams,
+  KycSubmissionRecord,
   LargePayoutMonitorRecord,
   ManualAdjustParams,
   MemberBankCardRecord,
@@ -405,4 +407,36 @@ export function batchSameDeviceAction(
     data,
     { noMutationReplay: true }
   )
+}
+
+/**
+ * ==================== Spec 53：KYC 实名审核 ====================
+ */
+
+export interface KycSubmissionQuery extends PageQuery {
+  status?: string
+  userId?: string | number
+  account?: string
+  keyword?: string
+}
+
+/**
+ * 分页查询 KYC 实名提交记录（仅返脱敏证件号）
+ */
+export function fetchKycSubmissions(
+  params: KycSubmissionQuery
+): Promise<PageResult<KycSubmissionRecord>> {
+  return http.get<PageResult<KycSubmissionRecord>>('/admin/member/kyc/page', { params })
+}
+
+/**
+ * 审核 KYC 实名提交（通过 / 驳回，CAS 防并发双审，禁止重放）
+ */
+export function auditKycSubmission(
+  id: string | number,
+  data: AuditKycParams
+): Promise<void> {
+  return http.post<void, AuditKycParams>(`/admin/member/kyc/${id}/audit`, data, {
+    noMutationReplay: true
+  })
 }

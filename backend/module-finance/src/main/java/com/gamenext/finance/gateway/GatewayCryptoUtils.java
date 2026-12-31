@@ -212,7 +212,9 @@ public final class GatewayCryptoUtils {
             for (Map.Entry<String, Object> entry : incomingMap.entrySet()) {
                 String k = entry.getKey();
                 Object v = entry.getValue();
-                if (v != null && isSensitiveKey(k) && v.toString().contains("****") && existingMap.containsKey(k)) {
+                if (v != null && isSensitiveKey(k)
+                        && (v.toString().contains("****") || "***".equals(v.toString().trim()))
+                        && existingMap.containsKey(k)) {
                     merged.put(k, existingMap.get(k));
                 } else {
                     merged.put(k, v);

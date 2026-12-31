@@ -142,6 +142,14 @@ public class ThirdGameService {
         MemberBriefDTO member = memberQueryApi.getRequiredActiveMember(userId);
         memberQueryApi.checkNotBlacklisted(userId, "BETTING", "您已被限制投注，请联系客服");
 
+        String mode = StringUtils.hasText(req.getMode()) ? req.getMode().trim().toUpperCase() : "REAL";
+        if (!"REAL".equals(mode) && !"DEMO".equals(mode)) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "mode 仅支持 REAL 或 DEMO");
+        }
+        if ("REAL".equals(mode)) {
+            memberQueryApi.checkBetAllowed(userId);
+        }
+
         String gameCode = req.getGameCode().trim().toUpperCase();
         GameThirdCatalog catalog = catalogMapper.selectOne(
                 new LambdaQueryWrapper<GameThirdCatalog>()
@@ -169,10 +177,6 @@ public class ThirdGameService {
         }
         checkThirdProviderBlacklist(userId, provider.getProviderCode());
 
-        String mode = StringUtils.hasText(req.getMode()) ? req.getMode().trim().toUpperCase() : "REAL";
-        if (!"REAL".equals(mode) && !"DEMO".equals(mode)) {
-            throw new BizException(ErrorCode.PARAM_ERROR, "mode 仅支持 REAL 或 DEMO");
-        }
         if ("DEMO".equals(mode) && Objects.equals(catalog.getSupportDemo(), 0)) {
             throw new BizException(ErrorCode.BIZ_ERROR, "该游戏暂不支持试玩");
         }
@@ -234,6 +238,7 @@ public class ThirdGameService {
         Long userId = SecurityUtils.getCurrentUserId();
         memberQueryApi.getRequiredActiveMember(userId);
         memberQueryApi.checkNotBlacklisted(userId, "BETTING", "您已被限制投注，请联系客服");
+        memberQueryApi.checkBetAllowed(userId);
 
         String roundOrderNo = req.getRoundOrderNo().trim();
         String gameCode = req.getGameCode().trim().toUpperCase();

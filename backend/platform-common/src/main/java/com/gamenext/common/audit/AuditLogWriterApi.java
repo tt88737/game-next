@@ -6,4 +6,9 @@ package com.gamenext.common.audit;
 public interface AuditLogWriterApi {
 
     void write(AuditLogRecord record);
+
+    default Long writeAndReturnId(AuditLogRecord record) {
+        write(record);
+        return null;
+    }
 }

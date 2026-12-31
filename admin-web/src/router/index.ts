@@ -112,6 +112,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '会员分组与回访' }
       },
       {
+        path: 'member/kyc',
+        name: 'MemberKycAudit',
+        component: () => import('@/views/member/KycAuditView.vue'),
+        meta: { title: 'KYC 实名审核' }
+      },
+      {
         path: 'finance/manual-adjust',
         redirect: '/member/list'
       },
@@ -408,6 +414,12 @@ const routes: RouteRecordRaw[] = [
         name: 'OpsLandingPages',
         component: () => import('@/views/ops/LandingPagesView.vue'),
         meta: { title: '落地页与站点模板' }
+      },
+      {
+        path: 'ops/legal-docs',
+        name: 'OpsLegalDocs',
+        component: () => import('@/views/ops/LegalDocsView.vue'),
+        meta: { title: '动态法律协议' }
       }
     ]
   },

@@ -2,6 +2,9 @@ import { http } from '@/utils/http'
 import type {
   AdminGoogleAuthSwitchResponse,
   AdminUserTotpSetupResponse,
+  AuditLogRollbackParams,
+  AuditLogRollbackResult,
+  ComplianceConfig,
   CreateIpWhitelistParams,
   CreateSysConfigParams,
   CreateSysMenuParams,
@@ -13,6 +16,7 @@ import type {
   SaveSysI18nMessageParams,
   SaveSysNotifyChannelParams,
   SysAreaCodeRecord,
+  SysAuditLogDiffVO,
   SysAuditLogPageQuery,
   SysAuditLogRecord,
   SysConfigRecord,
@@ -268,6 +272,45 @@ export function fetchSystemAuditLogs(
   params: SysAuditLogPageQuery
 ): Promise<PageResult<SysAuditLogRecord>> {
   return http.get<PageResult<SysAuditLogRecord>>('/admin/system/audit-logs', { params })
+}
+
+/**
+ * 查询单条审计日志的脱敏配置快照 Diff（仅超管）
+ */
+export function fetchAuditLogDiff(id: string | number): Promise<SysAuditLogDiffVO> {
+  return http.get<SysAuditLogDiffVO>(`/admin/system/audit-logs/${id}/diff`)
+}
+
+/**
+ * 一键回滚审计日志对应的高危配置快照（仅超管，禁止重放）
+ */
+export function rollbackAuditLog(
+  id: string | number,
+  data: AuditLogRollbackParams
+): Promise<AuditLogRollbackResult> {
+  return http.post<AuditLogRollbackResult, AuditLogRollbackParams>(
+    `/admin/system/audit-logs/${id}/rollback`,
+    data,
+    { noMutationReplay: true }
+  )
+}
+
+/**
+ * 查询安全与合规 5 项全局开关
+ */
+export function fetchComplianceConfig(): Promise<ComplianceConfig> {
+  return http.get<ComplianceConfig>('/admin/system/compliance-config')
+}
+
+/**
+ * 保存安全与合规 5 项全局开关
+ */
+export function saveComplianceConfig(data: ComplianceConfig): Promise<ComplianceConfig | void> {
+  return http.put<ComplianceConfig | void, ComplianceConfig>(
+    '/admin/system/compliance-config',
+    data,
+    { noMutationReplay: true }
+  )
 }
 
 /**

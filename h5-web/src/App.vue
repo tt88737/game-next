@@ -9,6 +9,8 @@
     </main>
     <app-tabbar v-if="showTabbar" />
     <pwa-install-guide-popup />
+    <cookie-consent-banner />
+    <legal-reconsent-modal />
   </van-config-provider>
 </template>
 
@@ -19,6 +21,8 @@ import { showToast } from 'vant';
 import { disposeNativeBridge, initNativeBridge } from '@/shared/native/capacitorBridge';
 import { initPwa } from '@/shared/pwa/usePwaInstall';
 import AppTabbar from '@/shared/ui/AppTabbar.vue';
+import CookieConsentBanner from '@/shared/ui/CookieConsentBanner.vue';
+import LegalReconsentModal from '@/shared/ui/LegalReconsentModal.vue';
 import PwaInstallGuidePopup from '@/shared/ui/PwaInstallGuidePopup.vue';
 import { onUnauthorized } from '@/shared/events/auth-events';
 import { useSiteTheme } from '@/shared/theme/themeEngine';
